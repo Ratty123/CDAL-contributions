@@ -188,7 +188,7 @@ Oben zeigt Prüfen **Vollständig portiert** oder **Teilweise portiert** mit dem
 
 Rote Zeilen müssen vor dem Veröffentlichen behoben sein. Gelbe sind einen Blick wert. Jede Zeile nennt die Datei und Zeile, die sie gefunden hat. Der Schritt ermittelt auch die Zeile **„Requires CDAL x.y“** (z. B. `0.8` für `func_start` / `find_in_func`, `0.9` für `find_ptr`, `0.9.2` für `read store32`) für deine Mod-Seite aus den Funktionen, die du nutzt, und vergleicht sie mit der `cdal.dll` in deinem Spiel: Wenn deine älter ist, sagt er es, bevor du testest. **Als Checkliste kopieren** gibt die Liste als Markdown aus.
 
-Lua-Skripte prüfen `script.json`, synchronisierte `uses`/`needs_ids`-Bündel (einschließlich `"photo"`), `locales/*.json`-Kataloge, `game.photo.*`-Aufrufe und fehlende oder stillgelegte IDs.
+Lua-Skripte prüfen `script.json`, synchronisierte `uses`/`needs_ids`-Bündel (einschließlich `"photo"`), `locales/*.json`-Kataloge, `game.photo.*`-Aufrufe und fehlende oder stillgelegte IDs. Für Skripte mit `game.focused_player()` oder `character_changed` zeigt Studio die Voraussetzung `[Lua] SnapshotProvider=1` an.
 
 #### Bauen und ins Spiel legen
 
