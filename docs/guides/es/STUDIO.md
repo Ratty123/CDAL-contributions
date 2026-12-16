@@ -1,4 +1,4 @@
-<!-- translated from STUDIO.md @ 6c74c091 -->
+<!-- translated from STUDIO.md @ b3b0a002 -->
 # CDAL Studio: porta o empieza un mod en una sola ventana
 
 > Esta página se tradujo automáticamente. La [versión en inglés](../STUDIO.md) es la referencia; avisa de un error en #porting-help en el Discord de CDAL. Las páginas enlazadas están en inglés, salvo las marcadas en español.

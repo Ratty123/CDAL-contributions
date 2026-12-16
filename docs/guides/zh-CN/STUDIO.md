@@ -1,4 +1,4 @@
-<!-- translated from STUDIO.md @ 6c74c091 -->
+<!-- translated from STUDIO.md @ b3b0a002 -->
 # CDAL Studio：在一个窗口里移植或新建模组
 
 > 本页为自动翻译，以[英文版](../STUDIO.md)为准；发现错误请在 CDAL Discord 的 #porting-help 中反馈。所链接的页面为英文，标明中文的除外。

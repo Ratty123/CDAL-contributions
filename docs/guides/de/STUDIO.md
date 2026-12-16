@@ -1,4 +1,4 @@
-<!-- translated from STUDIO.md @ 6c74c091 -->
+<!-- translated from STUDIO.md @ b3b0a002 -->
 # CDAL Studio: einen Mod in einem Fenster portieren oder neu beginnen
 
 > Diese Seite wurde automatisch übersetzt. Maßgeblich ist die [englische Fassung](../STUDIO.md); melde Fehler in #porting-help auf dem CDAL-Discord. Die verlinkten Seiten sind auf Englisch, außer die als deutsch markierten.

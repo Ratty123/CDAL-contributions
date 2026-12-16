@@ -1,4 +1,4 @@
-<!-- translated from STUDIO.md @ 6c74c091 -->
+<!-- translated from STUDIO.md @ b3b0a002 -->
 # CDAL Studio: 창 하나에서 모드 포팅하거나 시작하기
 
 > 이 페이지는 자동 번역이에요. [영어 원문](../STUDIO.md)이 기준이에요. 오류는 CDAL Discord의 #porting-help에 알려 주세요. 링크된 페이지는 한국어라고 적힌 것 외에는 영어예요.
