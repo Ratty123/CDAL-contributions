@@ -4,6 +4,8 @@ Library and tool versions follow the `vX.Y.Z` release tags. Database updates for
 
 ## Unreleased
 
+- **BSX and Lua** now check the shared load path for [CoSave](bsx/COSAVE.md#native-pipeline-and-refusals) on manual title loads. [Player reads](bsx/lua/GAME_READS.md#focused-character-observation-gamefocused_player-and-character_changed) follow the controlled character. Added opt-in [split-actor readiness and save recovery](bsx/EVENTS.md#world-readiness-api-3) for character switches and verified resets ([#38](https://github.com/cdal-dev/CDAL/issues/38)).
+
 - **BSX Lua / CoSave Proton Compatibility & Linux Script Approval ([PF-160](docs/pitfalls/README.md#pf-160-bsx-lua-and-cosave-rejected-wineproton-drive-and-host-mount-ancestors))**:
   - Allowed Wine's `Z:` drive root and Linux host mount-point ancestors (`IO_REPARSE_TAG_MOUNT_POINT` via handle `FileAttributeTagInfo`) strictly above the sandbox root under Wine/Proton only in `bsx/lua/filesystem.cpp` and `bsx/src/cosave_io.cpp`; the sandbox root, every entry below it, Unix directory symlinks, and all native Windows paths keep strict reparse-point and hard-link rejection.
   - Added Linux/Proton approval helpers `tools/Approve_BSX_scripts.sh` and standalone `tools/bsx-approve.py` (parity-checked against `tools/bsx-approve.ps1` and `cdal_tools bsx-approve`) and packaged them into the BSX release zip alongside `Approve BSX scripts.cmd` and `bsx-approve.ps1`.
