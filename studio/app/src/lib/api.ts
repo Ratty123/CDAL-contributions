@@ -32,23 +32,92 @@ export interface Settings {
 }
 
 /** What a player has, what is out and the next thing to do (studio/core/src/status.rs). */
+export interface PlayerMod {
+  name: string;
+  script_id?: string | null;
+  version?: string | null;
+  ran: boolean;
+  features_off: number;
+  needs_approval: boolean;
+  needs_native_approval: boolean;
+  missing_caps?: string[];
+  needs_bsx: boolean;
+}
+export interface HubMod {
+  name: string;
+  author: string;
+  url: string;
+  state: "ok" | "partly" | "broken" | "unknown";
+  features_ok: number;
+  features_total: number;
+}
 export interface PlayerStatus {
   local: {
     bin64: string; game_build: string | null; game_running: boolean; cdal_installed: boolean; cdal: string | null;
     data_matches: boolean; bsx: boolean; bsx_version: string | null; bsx_release: string | null; bsx_lua: boolean;
-    bsx_overlay: boolean; auto_update: boolean;
+    bsx_overlay_installed: boolean; bsx_overlay: boolean; has_collect_report: boolean; auto_update: boolean;
     last_run: { notes: number } | null;
     /** The player's own mods that use CDAL. */
-    mods: { name: string; ran: boolean; features_off: number; needs_approval: boolean; needs_bsx: boolean }[];
+    mods: PlayerMod[];
   } | null;
-  loader: { state: "working" | "switched-off" | "opti-scaler" | "missing"; files: string[]; duplicate: boolean; can_install: boolean; detail: string; fix: string } | null;
+  loader: { state: "working" | "switched-off" | "opti-scaler" | "missing"; files: string[]; version?: string | null; duplicate: boolean; can_install: boolean; detail: string; fix: string } | null;
   online: {
     data: string; newest: string | null; error: string | null;
-    hub: { mods: { name: string; url: string; state: "ok" | "partly" | "broken" | "unknown" }[]; updating: boolean; ready: number; total: number } | null;
+    hub: { mods: HubMod[]; updating: boolean; ready: number; fixing: number; total: number; game_version: string; date: string } | null;
   } | null;
   next: "choose-game" | "install" | "install-loader" | "fix-loader" | "update" | "wait-for-data" | "ready";
   /** Every copy of the game Steam has, when the player has to pick one. */
   games: string[];
+  /** Running CDAL Companion / Studio version (e.g. "0.9.2"). */
+  app_version: string;
+}
+export interface GameDirEntry {
+  name: string;
+  rel: string;
+  is_dir: boolean;
+  size: number;
+  modified_ms?: number | null;
+  ext: string;
+  role: string;
+  relevant: boolean;
+}
+export interface GamePlace {
+  id: string;
+  rel: string;
+  exists: boolean;
+  count?: number | null;
+}
+export interface GameScriptShortcut {
+  id: string;
+  name: string;
+  rel: string;
+  entry_file?: string | null;
+}
+export interface GameDirListing {
+  root: string;
+  rel: string;
+  abs_path: string;
+  exists: boolean;
+  places: GamePlace[];
+  scripts: GameScriptShortcut[];
+  entries: GameDirEntry[];
+}
+export interface AsiFileInfo {
+  uses_cdal: boolean;
+  file_version?: string | null;
+  companion_files: string[];
+}
+export interface GameFilePreview {
+  name: string;
+  rel: string;
+  abs_path: string;
+  size: number;
+  modified_ms?: number | null;
+  binary: boolean;
+  truncated: boolean;
+  tail_read: boolean;
+  text: string;
+  asi_info?: AsiFileInfo | null;
 }
 export type PlayerAction =
   | { kind: "install"; bsx: boolean }
@@ -517,8 +586,13 @@ export const api = {
   installMod: (output: string, bin64: string) => call<Installed>("install_mod", { output, bin64 }),
   startRequestTool: (sdk: string) => call<void>("start_request_tool", { sdk }),
   openFolder: (path: string) => call<void>("open_folder", { path }),
+  revealInExplorer: (path: string) => call<void>("reveal_in_explorer", { path }),
+  gameDirList: (game: string, rel: string) => call<GameDirListing>("game_dir_list", { game, rel }),
+  gameFilePreview: (game: string, rel: string) => call<GameFilePreview>("game_file_preview", { game, rel }),
+  runCollectReport: (game: string) => call<void>("run_collect_report", { game }),
   openUrl: (url: string) => call<void>("open_url", { url }),
   logTail: (max = 200) => call<{ path: string; lines: string[]; errors: number }>("log_tail", { max }),
+  logClear: () => call<void>("log_clear"),
   diagnostics: () => call<string>("diagnostics"),
 };
 

@@ -25,13 +25,24 @@ pub struct Run {
 pub struct MyMod {
     /// The name it gives CDAL; its file's name when it hasn't run yet.
     pub name: String,
+    /// Installed BSX Lua script folder ID, when this mod is a Lua script.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub script_id: Option<String>,
+    /// Installed Lua script version, when known.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
     /// It used CDAL in the last run, and that run was on the game build that is installed now.
     pub ran: bool,
     /// Its features that were off then.
     pub features_off: usize,
     /// A Lua script that waits for the player's approval.
     pub needs_approval: bool,
-    /// It loads through BSX, which isn't installed (any more).
+    /// The waiting Lua script requests Native-tier approval (not approvable in the BSX Overlay).
+    pub needs_native_approval: bool,
+    /// Extra BSX INI capabilities the Lua script requests (e.g. `Lua.ServerCommands`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub missing_caps: Vec<String>,
+    /// It loads through BSX (or BSX Lua), which isn't installed (any more).
     pub needs_bsx: bool,
 }
 
@@ -39,8 +50,11 @@ pub struct MyMod {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct HubMod {
     pub name: String,
+    pub author: String,
     pub url: String,
     pub state: String,
+    pub features_ok: u64,
+    pub features_total: u64,
 }
 
 /// The Hub's results for the player's game build.
@@ -49,9 +63,13 @@ pub struct Hub {
     pub mods: Vec<HubMod>,
     /// CDAL is still being updated for this build, so these are early results.
     pub updating: bool,
-    /// CDAL's addresses that are ready for this build, of how many.
+    /// CDAL's addresses that are ready for this build, being fixed, and in total.
     pub ready: u64,
+    pub fixing: u64,
     pub total: u64,
+    /// Public display game version (e.g. "2.07.03") and data date (e.g. "2026-12-17"), when known.
+    pub game_version: String,
+    pub date: String,
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -71,8 +89,12 @@ pub struct Local {
     /// The CDAL release the BSX files came from, when the updater installed them.
     pub bsx_release: Option<String>,
     pub bsx_lua: bool,
+    /// BSX.Overlay.dll is present in BSX/plugins.
+    pub bsx_overlay_installed: bool,
     /// BSX.Overlay.dll is installed and Overlay.Enabled=1 in BSX.Overlay.dll.ini.
     pub bsx_overlay: bool,
+    /// bin64/CDAL/Collect report.cmd is present.
+    pub has_collect_report: bool,
     pub auto_update: bool,
     pub last_run: Option<Run>,
     pub mods: Vec<MyMod>,
@@ -134,10 +156,11 @@ fn read_local(bin: &Path) -> Local {
     let bsx = bsx_path.is_file();
     let overlay_on = || bsx_config::read(bin).settings.iter().any(|s| s.key == "Overlay.Enabled" && s.value == "1");
     let bsx_lua = plugins.join("BSX.Lua.dll").is_file();
+    let bsx_overlay_installed = plugins.join("BSX.Overlay.dll").is_file();
     let game_build = pe::exe_version(&exe);
     let run = lastrun::read(bin, None);
-    let scripts = if bsx_lua || !bsx { scripter::list_installed_scripts(bin).unwrap_or_default() } else { vec![] };
-    let mods = my_mods(run.selected.as_ref(), game_build.as_deref(), &scripts, &asi_using_cdal(bin), bsx);
+    let scripts = scripter::list_installed_scripts(bin).unwrap_or_default();
+    let mods = my_mods(run.selected.as_ref(), game_build.as_deref(), &scripts, &asi_using_cdal(bin), bsx, bsx_lua);
     Local {
         bin64: bin.display().to_string(),
         game_build,
@@ -149,7 +172,9 @@ fn read_local(bin: &Path) -> Local {
         bsx_version: bsx.then(|| pe::file_version(&bsx_path).map(short).filter(|v| v != "0.0.0")).flatten(),
         bsx_release: bsx_release(bin),
         bsx_lua,
-        bsx_overlay: plugins.join("BSX.Overlay.dll").is_file() && overlay_on(),
+        bsx_overlay_installed,
+        bsx_overlay: bsx_overlay_installed && overlay_on(),
+        has_collect_report: bin.join("CDAL").join("Collect report.cmd").is_file(),
         auto_update: installer::auto_update_on(),
         last_run: run.runs.first().map(|r| Run { notes: r.notes_count }),
         mods,
@@ -170,27 +195,48 @@ fn asi_using_cdal(bin: &Path) -> Vec<String> {
 }
 
 /// The player's mods: what CDAL wrote down in the last run, then installed scripts and .asi files it didn't see.
-fn my_mods(run: Option<&lastrun::RunDetail>, build: Option<&str>, scripts: &[scripter::InstalledScript], asi: &[String], bsx: bool) -> Vec<MyMod> {
+fn my_mods(
+    run: Option<&lastrun::RunDetail>,
+    build: Option<&str>,
+    scripts: &[scripter::InstalledScript],
+    asi: &[String],
+    bsx: bool,
+    bsx_lua: bool,
+) -> Vec<MyMod> {
     // CDAL and BSX use CDAL too, but aren't mods the player looks for.
     let own = |n: &str| n.is_empty() || ["cdal", "bsx"].contains(&n.split('.').next().unwrap_or("").to_lowercase().as_str());
+    // BSX.Lua.dll reports script folder IDs (e.g. "action_inspector") while script.json gives display names ("Action Inspector").
+    let norm = |s: &str| -> String { s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect() };
+    let same_mod = |a: &str, b: &str| {
+        a.eq_ignore_ascii_case(b) || {
+            let (na, nb) = (norm(a), norm(b));
+            !na.is_empty() && na == nb
+        }
+    };
     let mut all: Vec<MyMod> = Vec::new();
-    let mut add = |name: &str| -> usize {
-        all.iter().position(|m| m.name.eq_ignore_ascii_case(name)).unwrap_or_else(|| {
-            all.push(MyMod { name: name.to_string(), ..Default::default() });
-            all.len() - 1
-        })
+    let upsert = |all: &mut Vec<MyMod>, name: &str, alias: Option<&str>| -> usize {
+        all.iter()
+            .position(|m| same_mod(&m.name, name) || alias.is_some_and(|a| same_mod(&m.name, a)))
+            .unwrap_or_else(|| {
+                all.push(MyMod { name: name.to_string(), ..Default::default() });
+                all.len() - 1
+            })
     };
     // BSX loads the .dll plugins and runs the Lua scripts. A script that was deleted along with BSX is gone.
     let by_bsx = |f: &str| f.to_lowercase().starts_with("bsx.") || f.to_lowercase().ends_with(".dll");
-    let deleted = |f: &lastrun::SessionFeature| !bsx && f.module.eq_ignore_ascii_case("BSX.Lua.dll") && !scripts.iter().any(|s| s.name.eq_ignore_ascii_case(&f.owner));
-    let (mut through_bsx, mut without): (Vec<usize>, Vec<usize>) = Default::default();
+    let deleted = |f: &lastrun::SessionFeature| {
+        (!bsx || !bsx_lua)
+            && f.module.eq_ignore_ascii_case("BSX.Lua.dll")
+            && !scripts.iter().any(|s| same_mod(&s.name, &f.owner) || same_mod(&s.id, &f.owner))
+    };
+    let (mut through_bsx, mut through_lua, mut without): (Vec<usize>, Vec<usize>, Vec<usize>) = Default::default();
     let mut seen: Vec<(usize, usize)> = Vec::new();
     let mut files: Vec<&str> = Vec::new();
     if let Some(r) = run {
         for m in &r.modules {
             files.push(&m.file);
             for o in m.owners.iter().filter(|o| !own(o)) {
-                let i = add(o);
+                let i = upsert(&mut all, o, None);
                 seen.push((i, 0));
                 if by_bsx(&m.file) { &mut through_bsx } else { &mut without }.push(i);
             }
@@ -198,24 +244,26 @@ fn my_mods(run: Option<&lastrun::RunDetail>, build: Option<&str>, scripts: &[scr
         for f in &r.features {
             files.push(&f.module);
             if !own(&f.owner) && !deleted(f) {
-                let i = add(&f.owner);
+                let i = upsert(&mut all, &f.owner, None);
                 seen.push((i, (f.state != "on") as usize));
+                if f.module.eq_ignore_ascii_case("BSX.Lua.dll") {
+                    through_lua.push(i);
+                }
                 if by_bsx(&f.module) { &mut through_bsx } else { &mut without }.push(i);
             }
         }
     }
-    let mut waiting: Vec<usize> = Vec::new();
+    let mut script_meta: Vec<(usize, &scripter::InstalledScript)> = Vec::new();
     for s in scripts.iter().filter(|s| s.enabled) {
-        let i = add(&s.name);
+        let i = upsert(&mut all, &s.name, Some(&s.id));
+        script_meta.push((i, s));
         through_bsx.push(i);
-        if s.needs_approval {
-            waiting.push(i);
-        }
+        through_lua.push(i);
     }
     for a in asi.iter().filter(|a| !files.iter().any(|f| f.eq_ignore_ascii_case(a))) {
         let stem = a.rsplit_once('.').map_or(a.as_str(), |(s, _)| s);
         if !own(stem) {
-            add(stem);
+            upsert(&mut all, stem, None);
         }
     }
     // An older game build's run says nothing about this one.
@@ -225,11 +273,29 @@ fn my_mods(run: Option<&lastrun::RunDetail>, build: Option<&str>, scripts: &[scr
             all[i].features_off += off;
         }
     }
-    for i in waiting {
-        all[i].needs_approval = true;
+    for (i, s) in script_meta {
+        if !s.name.is_empty() {
+            all[i].name = s.name.clone();
+        }
+        all[i].script_id = Some(s.id.clone());
+        if !s.version.is_empty() {
+            all[i].version = Some(s.version.clone());
+        }
+        all[i].missing_caps = s.missing_caps.clone();
+        if s.needs_approval {
+            all[i].needs_approval = true;
+            if s.native && !s.approved_native {
+                all[i].needs_native_approval = true;
+            }
+        }
     }
     if !bsx {
         for i in through_bsx.into_iter().filter(|i| !without.contains(i)) {
+            all[i].needs_bsx = true;
+        }
+    }
+    if !bsx_lua {
+        for i in through_lua.into_iter().filter(|i| !without.contains(i)) {
             all[i].needs_bsx = true;
         }
     }
@@ -308,27 +374,50 @@ fn hub(json: &[u8], build: &str) -> Option<Hub> {
         .iter()
         .filter(|m| m["group"] == "enrolled")
         .filter_map(|m| {
+            let build_row = m["builds"].get(build);
             let state = match early {
                 Some(p) => &p["mods"][m["key"].as_str()?],
-                None => &m["builds"].get(build)?["status"],
+                None => &build_row?["status"],
             };
+            let feats = build_row.map(|r| &r["features"]);
             Some(HubMod {
                 name: m["name"].as_str()?.to_string(),
+                author: m["author"].as_str().unwrap_or("").to_string(),
                 url: m["nexus"].as_str().unwrap_or("").to_string(),
                 state: state.as_str().filter(|s| ["ok", "partly", "broken"].contains(s)).unwrap_or("unknown").to_string(),
+                features_ok: feats.and_then(|f| f["available"].as_u64()).unwrap_or(0),
+                features_total: feats.and_then(|f| f["total"].as_u64()).unwrap_or(0),
             })
         })
         .collect();
     if mods.is_empty() {
         return None;
     }
-    let (ready, total) = match early {
-        Some(p) => (&p["resolved"], &p["total"]),
-        None if v["patch"]["build"] == build => (&v["patch"]["ids"]["found"], &v["patch"]["ids"]["total"]),
-        None => (&serde_json::Value::Null, &serde_json::Value::Null),
+    let gb = v["game_builds"].as_array().and_then(|arr| arr.iter().find(|g| g["build"] == build));
+    let (ready, fixing, total, game_version, date) = match early {
+        Some(p) => {
+            let r = p["resolved"].as_u64().unwrap_or(0);
+            let t = p["total"].as_u64().unwrap_or(0);
+            let q = p["quarantined"].as_u64().unwrap_or_else(|| t.saturating_sub(r));
+            (r, q, t, String::new(), String::new())
+        }
+        None if v["patch"]["build"] == build => (
+            v["patch"]["ids"]["found"].as_u64().unwrap_or(0),
+            v["patch"]["under_review"].as_u64().unwrap_or(0),
+            v["patch"]["ids"]["total"].as_u64().unwrap_or(0),
+            v["patch"]["game_version"].as_str().unwrap_or("").to_string(),
+            v["patch"]["date"].as_str().unwrap_or("").to_string(),
+        ),
+        None => (
+            gb.and_then(|g| g["ids"]["found"].as_u64()).unwrap_or(0),
+            0,
+            gb.and_then(|g| g["ids"]["total"].as_u64()).unwrap_or(0),
+            gb.and_then(|g| g["game_version"].as_str()).unwrap_or("").to_string(),
+            gb.and_then(|g| g["added"].as_str()).unwrap_or("").to_string(),
+        ),
     };
     let updating = early.is_some() || (latest["version"] == build && latest["repairs_in_progress"] == true);
-    Some(Hub { mods, updating, ready: ready.as_u64().unwrap_or(0), total: total.as_u64().unwrap_or(0) })
+    Some(Hub { mods, updating, ready, fixing, total, game_version, date })
 }
 
 /// The newest CDAL release in GitHub's list: `vX.Y.Z`, not a draft or a data release.
@@ -478,35 +567,80 @@ mod tests {
             ..Default::default()
         };
         let asi = ["jump.asi".to_string(), "New Mod.asi".into(), "BSX.asi".into()];
-        let got = |build: &str| my_mods(Some(&detail), Some(build), &[], &asi, true).into_iter().map(|m| (m.name, m.ran, m.features_off)).collect::<Vec<_>>();
+        let got = |build: &str| my_mods(Some(&detail), Some(build), &[], &asi, true, true).into_iter().map(|m| (m.name, m.ran, m.features_off)).collect::<Vec<_>>();
         let row = |n: &str, ran, off| (n.to_string(), ran, off);
         assert_eq!(got("1.0.0.4"), [row("Frame", true, 1), row("New Mod", false, 0), row("Super Jump", true, 0)]);
         assert_eq!(got("1.0.0.5"), [row("Frame", false, 0), row("New Mod", false, 0), row("Super Jump", false, 0)]);
-        assert_eq!(my_mods(None, None, &[], &[], true), []);
+        assert_eq!(my_mods(None, None, &[], &[], true, true), []);
         // Without BSX its plugins don't load, and a Lua script that was deleted with it is gone. An .asi still runs.
         let plugin = lastrun::SessionFeature { module: "BSX.asi".into(), owner: "Glow".into(), state: "on".into(), ..Default::default() };
         let detail = lastrun::RunDetail { features: [detail.features.clone(), vec![plugin]].concat(), ..detail.clone() };
-        let gone = my_mods(Some(&detail), Some("1.0.0.4"), &[], &asi, false);
+        let gone = my_mods(Some(&detail), Some("1.0.0.4"), &[], &asi, false, false);
         assert_eq!(gone.iter().map(|m| (m.name.as_str(), m.needs_bsx)).collect::<Vec<_>>(), [("Glow", true), ("New Mod", false), ("Super Jump", false)]);
+        // Installed Lua scripts still appear when BSX.asi is present without BSX.Lua.dll, and Native approval stays distinct.
+        let native_script = scripter::InstalledScript {
+            id: "raw_native".into(),
+            name: "Raw Native".into(),
+            version: "1.0".into(),
+            lua_api: 9,
+            folder: String::new(),
+            enabled: true,
+            changes: false,
+            native: true,
+            approved_changes: false,
+            approved_native: false,
+            needs_approval: true,
+            missing_caps: vec![],
+            current_sha256: None,
+        };
+        let partial = my_mods(None, Some("1.0.0.4"), &[native_script], &[], true, false);
+        assert_eq!(partial.len(), 1);
+        assert!(partial[0].needs_bsx && partial[0].needs_approval && partial[0].needs_native_approval);
+        // Lua folder ID in session.json ("action_inspector") merges with script.json display name ("Action Inspector").
+        let script = scripter::InstalledScript {
+            id: "action_inspector".into(),
+            name: "Action Inspector".into(),
+            version: "1.0".into(),
+            lua_api: 9,
+            folder: String::new(),
+            enabled: true,
+            changes: false,
+            native: false,
+            approved_changes: false,
+            approved_native: false,
+            needs_approval: false,
+            missing_caps: vec![],
+            current_sha256: None,
+        };
+        let lua_run = lastrun::RunDetail {
+            build: "1.0.0.4".into(),
+            features: vec![feature("action_inspector", "off")],
+            ..Default::default()
+        };
+        let merged = my_mods(Some(&lua_run), Some("1.0.0.4"), &[script], &[], true, true);
+        assert_eq!(merged.len(), 1);
+        assert_eq!((merged[0].name.as_str(), merged[0].ran, merged[0].features_off), ("Action Inspector", true, 1));
     }
 
     #[test]
     fn reads_the_hubs_mods_early_and_final() {
         let j = br#"{
-            "latest_game": {"version":"1.0.0.5","progress":{"resolved":90,"total":100,"mods":{"a":"ok","b":"broken"}}},
-            "patch": {"build":"1.0.0.4","ids":{"found":99,"total":100}},
+            "latest_game": {"version":"1.0.0.5","progress":{"resolved":90,"total":100,"quarantined":4,"mods":{"a":"ok","b":"broken"}}},
+            "patch": {"build":"1.0.0.4","game_version":"2.07.03","date":"2026-12-17","under_review":1,"ids":{"found":99,"total":100}},
             "mods": [
-                {"key":"a","name":"A","group":"enrolled","nexus":"https://www.nexusmods.com/x","builds":{"1.0.0.4":{"status":"ok"}}},
-                {"key":"b","name":"B","group":"enrolled","nexus":null,"builds":{"1.0.0.4":{"status":"partly"},"1.0.0.3":{"status":"new word"}}},
+                {"key":"a","name":"A","author":"Alice","group":"enrolled","nexus":"https://www.nexusmods.com/x","builds":{"1.0.0.4":{"status":"ok","features":{"available":6,"total":6}}}},
+                {"key":"b","name":"B","author":"Bob","group":"enrolled","nexus":null,"builds":{"1.0.0.4":{"status":"partly","features":{"available":2,"total":4}},"1.0.0.3":{"status":"new word"}}},
                 {"key":"c","name":"C","group":"scanned","builds":{"1.0.0.4":{"status":"ok"}}}
             ]}"#;
         let states = |h: &Hub| h.mods.iter().map(|m| format!("{} {}", m.name, m.state)).collect::<Vec<_>>();
         let early = hub(j, "1.0.0.5").unwrap();
         assert_eq!(states(&early), ["A ok", "B broken"]);
-        assert_eq!((early.updating, early.ready, early.total), (true, 90, 100));
+        assert_eq!((early.updating, early.ready, early.fixing, early.total), (true, 90, 4, 100));
         let done = hub(j, "1.0.0.4").unwrap();
         assert_eq!(states(&done), ["A ok", "B partly"]);
-        assert_eq!((done.updating, done.ready, done.total), (false, 99, 100));
+        assert_eq!((done.updating, done.ready, done.fixing, done.total), (false, 99, 1, 100));
+        assert_eq!((done.game_version.as_str(), done.date.as_str()), ("2.07.03", "2026-12-17"));
+        assert_eq!((done.mods[0].author.as_str(), done.mods[0].features_ok, done.mods[0].features_total), ("Alice", 6, 6));
         assert_eq!(states(&hub(j, "1.0.0.3").unwrap()), ["B unknown"]);
         assert_eq!(hub(j, "1.0.0.2"), None);
         assert_eq!(hub(b"<html>", "1.0.0.4"), None);

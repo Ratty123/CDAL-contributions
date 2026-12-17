@@ -1,6 +1,6 @@
-# CDAL Studio: port or start a mod in one window
+# CDAL Companion (formerly CDAL Studio)
 
-CDAL Studio is a desktop app for players and mod authors. Players install, update and check CDAL in the [player view](#player-view). For authors it has a [basic mode](#basic-and-advanced-mode) with three choices: port your mod with your AI agent, ask the maintainer to port it, or enroll a mod already on CDAL. It does what [AGENTS.md](../../AGENTS.md), [PORTING.md](../agents/PORTING.md), [ENROLL.md](ENROLL.md) and the port scan do, in one place, without Python or a terminal.
+CDAL Companion is a desktop app for players and mod authors. It opens in the [player view](#player-view) to install, update and check CDAL and BSX, with **Mod author tools** one click away. For authors it keeps [basic mode](#basic-and-advanced-mode) with three choices: port your mod with your AI agent, ask the maintainer to port it, or enroll a mod already on CDAL. It does what [AGENTS.md](../../AGENTS.md), [PORTING.md](../agents/PORTING.md), [ENROLL.md](ENROLL.md) and the port scan do, in one place, without Python or a terminal.
 
 It is Public Beta software. Nothing it does changes your mod's source: it reads the source and writes new files next to it, and only when you press a button.
 
@@ -8,9 +8,9 @@ There is also a command-line version, `cdal-studio`, with the same checks. AI co
 
 ## Install
 
-1. Open the CDAL [releases](https://github.com/cdal-dev/CDAL/releases) page and download `CDAL-Studio-<version>-setup.exe` from the newest release. Releases from 0.7.1 on have it; for 0.7.0 and older, build Studio yourself as below.
-2. Run it. It installs Studio for your Windows user only, so it needs no administrator rights, and adds it to the Start menu. Keep the folder it suggests: nothing of Studio goes into the game folder, and Set up warns when it is there.
-3. The installer isn't signed yet, so Windows may say "Windows protected your PC". Click **More info**, then **Run anyway**. To check the file first, compare `Get-FileHash CDAL-Studio-<version>-setup.exe` in PowerShell with its line in the release's `SHA256SUMS.txt`.
+1. Open the CDAL [releases](https://github.com/cdal-dev/CDAL/releases) page and download `CDAL-Companion-<version>-setup.exe` from the newest release (called `CDAL-Studio-<version>-setup.exe` in 0.7.1 through 0.9.2).
+2. Run it. It installs Companion for your Windows user only, so it needs no administrator rights, and adds it to the Start menu. Keep the folder it suggests: nothing of Companion goes into the game folder, and Set up warns when it is there.
+3. The installer isn't signed yet, so Windows may say "Windows protected your PC". Click **More info**, then **Run anyway**. To check the file first, compare `Get-FileHash CDAL-Companion-<version>-setup.exe` in PowerShell with its line in the release's `SHA256SUMS.txt`.
 
 Where each download goes:
 
@@ -19,7 +19,7 @@ Where each download goes:
 | `CDAL-<version>.zip` | Unzip into the game's `bin64` | `cdal.dll` and the `CDAL` folder: what players install too |
 | `CDAL-BSX-<version>.zip` | Unzip into the game's `bin64`, only for BSX plugins and Lua scripts | `BSX.asi` and the `BSX` folder |
 | `CDAL-SDK-<version>.zip` | Unzip into a folder of its own **outside the game**, such as `C:\CDAL-SDK`, then choose that folder in Studio | Headers, `cdal.lib`, docs and tools for building mods |
-| `CDAL-Studio-<version>-setup.exe` | Run it and keep its folder | The Studio app |
+| `CDAL-Companion-<version>-setup.exe` | Run it and keep its folder | The CDAL Companion desktop app |
 
 The SDK never goes into the game folder: its `lib\cdal.dll` would be a second `cdal.dll`, and its `bsx` folder mixes into the game's `BSX` folder. If that happened, see [The SDK unzipped into the game](#the-sdk-unzipped-into-the-game).
 
@@ -34,7 +34,7 @@ To build Studio yourself on Windows 10 or 11:
    npm ci
    npm run tauri build
    ```
-4. The installers are in `target/release/bundle/` at the repository root (`nsis/` for the setup `.exe`, `msi/` for the `.msi`). The app on its own is `target/release/cdal-studio-app.exe`.
+4. The installers are in `target/release/bundle/` at the repository root (`nsis/` for the setup `.exe`, `msi/` for the `.msi`). The app on its own is `target/release/cdal-companion.exe`.
 
 While working on Studio itself, `npm run tauri dev` starts it with live reload.
 
@@ -42,12 +42,13 @@ On a maintainer PC with the Command Center, the task **CDAL app update** rebuild
 
 ## Player view
 
-A new install of Studio opens here. If you already worked on a mod in Studio, it opens in the author tools. **Mod author tools** and **Player view** in the sidebar switch between them, and Studio remembers your choice.
+CDAL Companion opens here by default. **Mod author tools** in the top bar and **Player view** in the Author sidebar switch between them, and Companion remembers your choice.
 
-- **Home** finds the game through Steam and shows one thing to do next: **Install CDAL**, **Update**, or nothing. If the game has no ASI loader, it adds the official Ultimate ASI Loader; one you already have is never changed. When CDAL isn't ready for your game version yet, it says so in red.
-- **Your mods on CDAL** lists the mods of yours that use CDAL, with the result from the [mod status website](https://cdal-dev.github.io/status/mods.html). **Working** means CDAL has the addresses the mod needs, not that the mod was tested in the game.
-- **More** has the versions, automatic address updates, the BSX Overlay switch, **Repair** and **Uninstall**. You can remove only BSX and Lua, or CDAL too. Other mods and the ASI loader stay.
-- **Diagnostics** shows what happened when you played: crashes, freezes, the mods that ran and features that were off. **Copy report** copies it for Discord.
+- **Home** finds the game via Steam and shows the next action (**Install CDAL**, **Update**, **Add the ASI loader**, or **Check for updates**) plus `Loader`, `CDAL`, `BSX` and `Lua` tiles. Auto-updates are opt-in. If no ASI loader is installed, Companion adds Ultimate ASI Loader (SHA-256 checked) without replacing existing loaders.
+- **Status** shows live ID progress (`status.json`), installed versions with CDAL and UAL release links, **Your mods on CDAL** (with a **Review** dialog for Changes-tier Lua scripts; Native stays in `Approve BSX scripts.cmd`), and **All enrolled mods**. **Working** means CDAL has the addresses, not an in-game test.
+- **Files** browses `bin64` (mod files by default), lists `.asi` mods and BSX Lua scripts, previews highlighted `.lua`, `.json`, `.ini` and `.log` files, reveals files in Explorer, and opens scripts in **Lua Scripter**.
+- **Help** shows quick fixes (**Repair CDAL**, **See status**, **Review**, **Report a bug**), folder shortcuts, and last-run diagnostics.
+- **Settings** has switches for auto-updates and default-off BSX Overlay, **Repair CDAL**, **Uninstall** (BSX only or CDAL and BSX; other mods and the loader stay), language, appearance, **App log** (**Copy** and **Clear**), and **Report a bug**.
 
 Close the game before you install, update or uninstall.
 
@@ -243,9 +244,9 @@ Studio remembers the window's size and place.
 
 Studio says what failed and what to do next, on the screen where it happened. Behind that:
 
-- **A black window opens and closes at once.** You started `tools\cdal-studio.exe` from the SDK. That is Studio's [command line](#the-command-line), not the app. Install the app from `CDAL-Studio-<version>-setup.exe` ([Install](#install)) and start **CDAL Studio** from the Start menu. Since 0.7.5, double-clicking `cdal-studio.exe` opens the installed app, or explains this and waits for Enter.
-- **The Studio log.** Studio writes everything it does, and every error with its reason, to `studio.log`. On Windows it is in `%LOCALAPPDATA%\dev.cdal.studio\logs\`. **Settings > Studio log** shows the end of it and has **Open folder**. If Studio itself crashes, the log has a `PANIC` line saying where.
-- **Report a bug.** **Settings > Make a report for a bug**, then **Copy report**. The report has the Studio version, the game build, the catalog, the set-up checks and the end of the Studio log, with your user folder replaced by `%USERPROFILE%`. Paste it into a GitHub issue or the Discord server.
+- **A black window opens and closes at once.** You started `tools\cdal-studio.exe` from the SDK. That is the [command line](#the-command-line), not the app. Install the app from `CDAL-Companion-<version>-setup.exe` ([Install](#install)) and start **CDAL Companion** from the Start menu. Since 0.7.5, double-clicking `cdal-studio.exe` opens the installed app, or explains this and waits for Enter.
+- **The App / Studio log.** Companion writes everything it does, and every error with its reason, to `studio.log`. On Windows it is in `%LOCALAPPDATA%\dev.cdal.studio\logs\`. **Settings > App log** shows the end of it with **Copy**, **Clear**, **Refresh** and **Open folder**. If the app itself crashes, the log has a `PANIC` line saying where.
+- **Report a bug.** Click **Report a bug** in **Help** or **Settings**. It pre-fills the GitHub bug report with your game and CDAL/BSX versions, mods, last-run summary and redacted log (`%USERPROFILE%` hidden), offers **Run Collect report.cmd** for crashes, and lets you copy the full report for Discord.
 - **"Holds more than 60000 files and folders".** You chose a drive or your whole user folder. Choose the folder with the mod's own source.
 - **No patterns found.** The scan found no byte patterns, addresses or hooks. Check you chose the source folder, not the folder with the built `.asi`. If you only have the `.asi`, the [ID request tool](REQUEST_IDS.md) finds the addresses it uses by running it in the game.
 - **"Studio hit a bug here".** Something inside Studio failed. The window keeps working; the details are in the Studio log. Make a report for a bug (above) and send it.

@@ -9,14 +9,12 @@ const files = import.meta.glob("../../../locales/*.json", { eager: true, import:
 const catalogs: Record<string, Catalog> = {};
 for (const [path, doc] of Object.entries(files)) catalogs[path.replace(/^.*\/([^/]+)\.json$/, "$1")] = doc;
 
-export const PSEUDO = "pseudo";
 /** Each language's name in itself, for Settings. */
 export const LANGUAGE_NAMES: Record<string, string> = {
   en: "English", fr: "Français", de: "Deutsch", es: "Español", "zh-CN": "简体中文", ja: "日本語", ko: "한국어",
-  [PSEUDO]: "Pseudo (layout check)",
 };
-/** English first, then every other catalog, then the pseudo-language. */
-export const LANGUAGES: string[] = ["en", ...Object.keys(catalogs).filter((l) => l !== "en").sort(), PSEUDO];
+/** English first, then every other catalog. */
+export const LANGUAGES: string[] = ["en", ...Object.keys(catalogs).filter((l) => l !== "en").sort()];
 
 const current = $state({ code: "en" });
 
@@ -24,7 +22,7 @@ const current = $state({ code: "en" });
 export function systemLanguage(): string {
   for (const want of navigator.languages ?? [navigator.language]) {
     const w = (want || "").toLowerCase();
-    const hit = LANGUAGES.find((l) => l.toLowerCase() === w) ?? LANGUAGES.find((l) => l !== PSEUDO && l.split("-")[0].toLowerCase() === w.split("-")[0]);
+    const hit = LANGUAGES.find((l) => l.toLowerCase() === w) ?? LANGUAGES.find((l) => l.split("-")[0].toLowerCase() === w.split("-")[0]);
     if (hit) return hit;
   }
   return "en";
@@ -34,7 +32,7 @@ export function systemLanguage(): string {
 export function setLanguage(choice: string | null | undefined): void {
   const code = choice && LANGUAGES.includes(choice) ? choice : systemLanguage();
   current.code = code;
-  document.documentElement.lang = code === PSEUDO ? "en" : code;
+  document.documentElement.lang = code;
   invoke("set_language", { lang: code }).catch(() => {});
 }
 
@@ -47,22 +45,19 @@ function fill(text: string, values?: Record<string, string | number>): string {
 }
 
 function lookup(key: string): string | undefined {
-  return current.code === PSEUDO ? undefined : catalogs[current.code]?.[key];
+  return catalogs[current.code]?.[key];
 }
 
 /** `text` in the current language. */
 export function t(text: string, values?: Record<string, string | number>): string {
-  if (current.code === PSEUDO) return `[${fill(text, values)} ${"~".repeat(Math.max(1, Math.floor(text.length / 3)))}]`;
   return fill(lookup(text) ?? catalogs.en?.[text] ?? text, values);
 }
 
 /** `text` for `n` of something: "<text>#one" when the language says n is "one", else `text`. {n} is filled. */
 export function tn(text: string, n: number, values?: Record<string, string | number>): string {
-  const lang = current.code === PSEUDO ? "en" : current.code;
-  const form = new Intl.PluralRules(lang).select(n);
+  const form = new Intl.PluralRules(current.code).select(n);
   const key = `${text}#${form}`;
   const all = { n, ...values };
-  if (current.code === PSEUDO) return t(text, all);
   return fill(lookup(key) ?? lookup(text) ?? catalogs.en?.[key] ?? catalogs.en?.[text] ?? text, all);
 }
 

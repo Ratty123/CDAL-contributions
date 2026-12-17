@@ -553,7 +553,7 @@
     }
   }
 
-  async function openFolder(dir: string) {
+  async function openFolder(dir: string, preferredFile?: string) {
     try {
       const list = await api.scripterListFiles(dir);
       folder = dir;
@@ -565,7 +565,10 @@
       lastDeploy = null;
       await store.openProject(dir);
       void refreshPreflight(dir);
+      const norm = (p: string) => p.replace(/\\/g, "/").toLowerCase();
+      const requested = preferredFile ? list.find((f) => norm(f) === norm(preferredFile)) : undefined;
       const preferred =
+        requested ??
         list.find((f) => f === "flow.json") ??
         list.find((f) => f === "main.lua") ??
         list.find((f) => f === "tweaks.json") ??
@@ -1732,9 +1735,20 @@
   onMount(() => {
     void refreshInstalled();
     void refreshGallery();
-    if (folder) {
+    if (store.pendingScriptOpen) {
+      const req = store.pendingScriptOpen;
+      store.pendingScriptOpen = null;
+      void openFolder(req.folder, req.file);
+    } else if (folder) {
       void openFolder(folder);
     }
+  });
+
+  $effect(() => {
+    const req = store.pendingScriptOpen;
+    if (!req) return;
+    store.pendingScriptOpen = null;
+    void openFolder(req.folder, req.file);
   });
 
   async function enableDevModeFromConsole() {

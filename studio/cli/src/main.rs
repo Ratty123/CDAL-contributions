@@ -977,20 +977,26 @@ fn print_todos(list: &[autoport::Todo]) {
     }
 }
 
-/// Where the Studio installer puts the app: `%LOCALAPPDATA%\CDAL Studio\<app>.exe`.
+/// Where the installer puts the app: `%LOCALAPPDATA%\CDAL Companion\<app>.exe` (or legacy `CDAL Studio`).
 fn installed_app() -> Option<PathBuf> {
-    let dir = PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("CDAL Studio");
-    let mut exes: Vec<PathBuf> = std::fs::read_dir(&dir)
-        .ok()?
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| {
-            let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("").to_ascii_lowercase();
-            name.ends_with(".exe") && !name.starts_with("uninstall")
-        })
-        .collect();
-    exes.sort();
-    exes.into_iter().next()
+    let base = PathBuf::from(std::env::var_os("LOCALAPPDATA")?);
+    for folder in ["CDAL Companion", "CDAL Studio"] {
+        let dir = base.join(folder);
+        let Ok(rd) = std::fs::read_dir(&dir) else { continue };
+        let mut exes: Vec<PathBuf> = rd
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| {
+                let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("").to_ascii_lowercase();
+                name.ends_with(".exe") && !name.starts_with("uninstall")
+            })
+            .collect();
+        exes.sort();
+        if let Some(found) = exes.into_iter().next() {
+            return Some(found);
+        }
+    }
+    None
 }
 
 /// True when this program has its console window to itself: someone double-clicked `cdal-studio.exe`
@@ -1019,14 +1025,14 @@ fn wait_for_enter(what: &str) {
     let _ = std::io::stdin().lock().read_line(&mut String::new());
 }
 
-const DOUBLE_CLICKED: &str = "This is cdal-studio.exe, the COMMAND-LINE version of CDAL Studio. It has no window of
+const DOUBLE_CLICKED: &str = "This is cdal-studio.exe, the COMMAND-LINE tool for CDAL Companion / Studio. It has no window of
 its own: it runs one command typed in a terminal and closes.
 
-To open CDAL Studio, the app with a window:
-  1. Download CDAL-Studio-<version>-setup.exe from the CDAL releases page
+To open CDAL Companion, the app with a window:
+  1. Download CDAL-Companion-<version>-setup.exe from the CDAL releases page
      (https://github.com/cdal-dev/CDAL/releases), the same page as the SDK zip.
   2. Run it. It installs for your Windows user only.
-  3. Start \"CDAL Studio\" from the Start menu.
+  3. Start \"CDAL Companion\" from the Start menu.
 
 To use this command-line version instead: in this folder, click the address bar, type cmd and
 press Enter, then type for example
@@ -1043,7 +1049,7 @@ fn main() -> ExitCode {
     if alone && std::env::args().len() == 1 {
         if let Some(app) = installed_app() {
             println!(
-                "This is the command-line version of CDAL Studio. Opening the CDAL Studio app instead:\n  {}",
+                "This is the command-line tool. Opening CDAL Companion instead:\n  {}",
                 app.display()
             );
             match std::process::Command::new(&app)

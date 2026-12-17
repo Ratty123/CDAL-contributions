@@ -2673,3 +2673,37 @@ def test_pinned_addresses_hybrid_mod_shows_amber_badge_and_note(site_db, tmp_pat
     assert "Hybrid mod: also keeps private build-pinned addresses" in index_html
     assert "Hybrid mod: also keeps private build-pinned addresses" in mods_html
     assert "\u2014" not in index_html and "\u2014" not in mods_html
+
+
+def test_status_json_keeps_fields_studio_reads(site_db):
+    """studio/core/src/status.rs relies on these status.json keys for the player view and patch-day progress."""
+    published = json.loads(site.data_json(site.build_data(site_db, repairs_open=True)))
+    assert published["latest_game"]["version"] == "2.0"
+    assert published["latest_game"]["repairs_in_progress"] is True
+    assert published["patch"]["build"] == "2.0"
+    assert isinstance(published["patch"]["ids"]["found"], int)
+    assert isinstance(published["patch"]["ids"]["total"], int)
+    assert isinstance(published["patch"]["under_review"], int)
+    assert "game_version" in published["patch"] and "date" in published["patch"]
+    row = next(m for m in published["mods"] if m["group"] == "enrolled")
+    assert isinstance(row["key"], str) and row["key"]
+    assert isinstance(row["name"], str) and row["name"]
+    assert isinstance(row["author"], str)
+    assert "nexus" in row
+    assert row["builds"]["2.0"]["status"] in ("ok", "partly", "broken")
+    assert isinstance(row["builds"]["2.0"]["features"]["available"], int)
+    assert isinstance(row["builds"]["2.0"]["features"]["total"], int)
+
+    pending = json.loads(site.data_json(site.build_data(
+        site_db,
+        patch_day={
+            "version": "3.0",
+            "state": "running",
+            "progress": {"stage": "analyzed", "resolved": 9, "total": 10, "quarantined": 1,
+                         "mods": {row["key"]: "ok", "private_mod": "broken"}},
+        },
+    )))
+    assert pending["latest_game"]["version"] == "3.0"
+    prog = pending["latest_game"]["progress"]
+    assert prog["resolved"] == 9 and prog["total"] == 10 and prog["quarantined"] == 1
+    assert prog["mods"] == {row["key"]: "ok"}

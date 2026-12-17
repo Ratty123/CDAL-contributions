@@ -111,6 +111,14 @@
   const when = (s: string) => { const d = new Date(s); return s && !isNaN(d.getTime()) ? d.toLocaleString() : s; };
   const crashed = $derived(!!run && (run.state === "crashed" || run.notes.some((n) => n.kind === "crash")));
   const froze = $derived(!!run && !crashed && (run.state === "hung" || run.notes.some((n) => n.kind === "hang")));
+  const playerLocal = $derived(store.player?.local ?? null);
+  const playerBlocked = $derived(!!store.playerBusy || !!playerLocal?.game_running);
+  const pendingApprovals = $derived((playerLocal?.mods ?? []).filter((m) => m.needs_approval && !m.needs_bsx).length);
+
+  async function repairFromHelp() {
+    store.page = "player";
+    await store.runPlayerAction({ kind: "repair", bsx: false }, t("CDAL is repaired."));
+  }
 
   function runPillClass(r: RunDetail | { failed: boolean; state: string }): string {
     if (r.failed) return "fail";
@@ -494,15 +502,173 @@
 
 <svelte:window onfocus={() => { if (store.playerView && store.game && !busy) void load(); }} />
 
-<div class="page wide">
+<div class={store.playerView ? "page help-page" : "page wide"}>
   <div class="page-head">
-    <h1>{t("Last game run")}</h1>
+    <h1>{store.playerView ? t("Help") : t("Last game run")}</h1>
     <p class="lead">
-      {#if store.playerView}{t("What happened when you played: crashes, freezes and mod features that were off.")}{:else}{t("Inspect the latest CDAL session, crash or hang notes, off features, duplicate ASIs, and logs from your game folder.")}{/if}
+      {#if store.playerView}{t("Quick fixes, plus what happened the last time you played.")}{:else}{t("Inspect the latest CDAL session, crash or hang notes, off features, duplicate ASIs, and logs from your game folder.")}{/if}
     </p>
   </div>
 
-  {#if !store.game}
+  {#if store.playerView}
+    <div class="help-grid">
+      <div class="col">
+        <div class="card section quick-fixes">
+          {#if playerLocal?.cdal_installed}
+            <div class="fix-row">
+              <div class="grow">
+                <strong>{t("CDAL or BSX files are missing or damaged")}</strong>
+                <div class="muted small">{t("Reinstalls CDAL, BSX and game data if an antivirus or another app removed them. Doesn't update or fix individual mods.")}</div>
+              </div>
+              <button disabled={playerBlocked} onclick={repairFromHelp}>{t("Repair CDAL")}</button>
+            </div>
+          {/if}
+          <div class="fix-row">
+            <div class="grow">
+              <strong>{t("Something stopped after a game update")}</strong>
+              <div class="muted small">{t("Check which IDs and mods are ready for your game version.")}</div>
+            </div>
+            <button onclick={() => (store.page = "player-status")}>{t("See status")}</button>
+          </div>
+          {#if pendingApprovals > 0}
+            <div class="fix-row">
+              <div class="grow">
+                <strong>{t("A Lua mod does nothing")}</strong>
+                <div class="muted small">{tn("{n} Lua mods are waiting for your approval before they run.", pendingApprovals)}</div>
+              </div>
+              <button onclick={() => (store.reviewModal = true)}>{t("Review")}</button>
+            </div>
+          {/if}
+          <div class="fix-row">
+            <div class="grow">
+              <strong>{t("Something else went wrong")}</strong>
+              <div class="muted small">{t("Opens a pre-filled bug report on GitHub with your versions and redacted logs.")}</div>
+            </div>
+            <button class="primary" onclick={() => (store.bugReportModal = true)}>{t("Report a bug")}</button>
+          </div>
+          {#if store.game}
+            <div class="fix-row">
+              <div class="grow">
+                <strong>{t("Game and mod folders")}</strong>
+                <div class="row wrap folder-links">
+                  <button class="small" onclick={() => store.openFiles("")}><Icon name="folder" size={13} />bin64</button>
+                  <button class="small" onclick={() => store.openFiles("@asi")}><Icon name="ship" size={13} />{t("ASI mods")}</button>
+                  <button class="small" onclick={() => store.openFiles("CDAL")}><Icon name="folder" size={13} />CDAL</button>
+                  <button class="small" onclick={() => store.openFiles("BSX/scripts")}><Icon name="folder" size={13} />{t("BSX scripts")}</button>
+                  <button class="small ghost" onclick={() => store.game && api.openFolder(store.game).catch((e) => store.toast(String(e), "error"))}>
+                    <Icon name="external" size={13} />{t("Explorer")}
+                  </button>
+                </div>
+              </div>
+            </div>
+          {/if}
+        </div>
+
+        {#if error}
+          <div class="card section">
+            <span class="pill fail">{error}</span>
+          </div>
+        {/if}
+
+        {#if report?.exists && run}
+          <div class="card section">
+            <div class="row wrap">
+              {#if report.runs.length > 0}
+                <label class="row grow">
+                  <span class="muted">{t("Played")}:</span>
+                  <select
+                    bind:value={selectedRunId}
+                    onchange={() => load(selectedRunId)}
+                    disabled={busy}
+                  >
+                    {#each report.runs as item}
+                      <option value={item.id}>{when(item.started) || item.id}</option>
+                    {/each}
+                  </select>
+                </label>
+              {/if}
+              {#if summaryText}
+                <CopyButton text={summaryText} label={t("Copy report")} />
+              {/if}
+            </div>
+            <h2>{crashed ? t("The game crashed") : froze ? t("The game froze") : run.failed ? t("The game didn't close normally") : offFeatures.length ? tn("{n} mod features were off", offFeatures.length) : t("No problems found")}</h2>
+            {#if crashed || froze || run.failed}
+              <p class="muted">{t("CDAL wrote down what it saw. Click Report a bug to open a pre-filled GitHub issue, or Copy report for Discord.")}</p>
+            {/if}
+            <p class="muted small">{t("Game version {build}, CDAL {cdal}", { build: run.build || "?", cdal: run.cdal || "?" })}</p>
+          </div>
+        {/if}
+
+        {#if report && report.disabled_switches.length > 0}
+          <div class="card section">
+            <div class="row wrap">
+              <span class="pill warn">{t("Diagnostic switches active")}</span>
+              {#each report.disabled_switches as sw}
+                <span class="kind mono">{sw}</span>
+              {/each}
+            </div>
+          </div>
+        {/if}
+
+        {#if report?.parse_warning}
+          <div class="card section">
+            <span class="pill warn">{report.parse_warning}</span>
+          </div>
+        {/if}
+
+        {#if report && report.init_failures.length > 0}
+          <div class="card section">
+            <div class="section-title">{t("Early init failures")}</div>
+            <pre class="mono logbox">{report.init_failures.join("\n")}</pre>
+          </div>
+        {/if}
+      </div>
+
+      <div class="col">
+        {#if !store.game}
+          <div class="card empty">
+            <p>{t("No game folder set yet. Pick your game's bin64 folder to inspect its last CDAL session.")}</p>
+            <button class="primary" onclick={pickGameFolder}>
+              <Icon name="folder" size={14} /> {t("Choose game folder")}
+            </button>
+          </div>
+        {:else if report && !report.exists}
+          <div class="card empty">
+            <p>{t("Nothing to show yet. Install CDAL, play once, then look here.")}</p>
+          </div>
+        {:else if report && !run}
+          <div class="card empty">
+            <p>{t("Nothing to show yet. Play the game once, then look here.")}</p>
+          </div>
+        {:else if run}
+          <div class="card section">
+            <h2>{t("Mods that ran")}</h2>
+            {#if ran.length}
+              {#if offFeatures.length}<p class="muted">{t("CDAL or the mod turned some features off. The rest of the mod can still run.")}</p>{/if}
+              <div class="ran">
+                {#each ran as m (m.name)}
+                  <div class="item">
+                    <StateIcon state={m.off.length ? "warn" : "ok"} />
+                    <div class="grow"><strong>{m.name}</strong>{#each m.off as f}<div class="muted small">{f.feature || "-"}{f.reason ? `: ${f.reason}` : ""}</div>{/each}</div>
+                    <span class="muted small">{m.off.length ? tn("{n} features off", m.off.length) : t("No problems")}</span>
+                  </div>
+                {/each}
+              </div>
+            {:else}
+              <p class="muted">{t("No mod used CDAL in this run.")}</p>
+            {/if}
+          </div>
+        {/if}
+      </div>
+    </div>
+
+    {#if report?.exists && run}
+      <details class="card section">
+        <summary>{t("Technical details")} <span class="muted">{t("For a mod's author or whoever is helping you")}</span></summary>
+        <div class="stack tech">{@render details(run)}</div>
+      </details>
+    {/if}
+  {:else if !store.game}
     <div class="card empty">
       <p>{t("No game folder set yet. Pick your game's bin64 folder to inspect its last CDAL session.")}</p>
       <button class="primary" onclick={pickGameFolder}>
@@ -510,11 +676,11 @@
       </button>
     </div>
   {:else}
-    <div class={store.playerView ? "card section" : "card"}>
+    <div class="card">
       <div class="row wrap">
         {#if report && report.runs.length > 0}
           <label class="row">
-            <span class="muted">{store.playerView ? t("Played") : t("Run")}:</span>
+            <span class="muted">{t("Run")}:</span>
             <select
               bind:value={selectedRunId}
               onchange={() => load(selectedRunId)}
@@ -522,14 +688,13 @@
             >
               {#each report.runs as item}
                 <option value={item.id}>
-                  {#if store.playerView}{when(item.started) || item.id}{:else}{item.current ? t("Current session") : item.id} ({item.ended || item.state}){/if}
+                  {item.current ? t("Current session") : item.id} ({item.ended || item.state})
                 </option>
               {/each}
             </select>
           </label>
         {/if}
 
-        {#if !store.playerView}
         <button class="small" onclick={() => load()} disabled={busy}>
           <Icon name="refresh" size={14} /> {busy ? t("Loading...") : t("Refresh")}
         </button>
@@ -543,13 +708,15 @@
         <button class="small" onclick={pickGameFolder}>
           <Icon name="folder" size={14} /> {t("Change game folder")}
         </button>
-        {/if}
 
         <span class="grow"></span>
 
         {#if summaryText}
-          <CopyButton text={summaryText} label={store.playerView ? t("Copy report") : t("Copy summary")} />
+          <CopyButton text={summaryText} label={t("Copy summary")} />
         {/if}
+        <button class="small" onclick={() => (store.bugReportModal = true)}>
+          <Icon name="external" size={14} /> {t("Report a bug")}
+        </button>
       </div>
     </div>
 
@@ -562,7 +729,7 @@
     {#if report}
       {#if !report.exists}
         <div class="card empty">
-          <p>{store.playerView ? t("Nothing to show yet. Install CDAL, play once, then look here.") : t("No CDAL folder found in this game directory yet. Launch the game once with CDAL installed.")}</p>
+          <p>{t("No CDAL folder found in this game directory yet. Launch the game once with CDAL installed.")}</p>
         </div>
       {:else}
         {#if report.disabled_switches.length > 0}
@@ -591,41 +758,10 @@
 
         {#if !run}
           <div class="card empty">
-            <p>{store.playerView ? t("Nothing to show yet. Play the game once, then look here.") : t("No game sessions recorded yet.")}</p>
+            <p>{t("No game sessions recorded yet.")}</p>
           </div>
         {:else}
-          {#if store.playerView}
-            <div class="card section">
-              <h2>{crashed ? t("The game crashed") : froze ? t("The game froze") : run.failed ? t("The game didn't close normally") : offFeatures.length ? tn("{n} mod features were off", offFeatures.length) : t("No problems found")}</h2>
-              {#if crashed || froze || run.failed}
-                <p class="muted">{t("CDAL wrote down what it saw. To get help, click Copy report and paste it on Discord.")}</p>
-              {/if}
-              <p class="muted">{t("Game version {build}, CDAL {cdal}", { build: run.build || "?", cdal: run.cdal || "?" })}</p>
-            </div>
-            <div class="card section">
-              <h2>{t("Mods that ran")}</h2>
-              {#if ran.length}
-                {#if offFeatures.length}<p class="muted">{t("CDAL or the mod turned some features off. The rest of the mod can still run.")}</p>{/if}
-                <div class="ran">
-                  {#each ran as m (m.name)}
-                    <div class="item">
-                      <StateIcon state={m.off.length ? "warn" : "ok"} />
-                      <div class="grow"><strong>{m.name}</strong>{#each m.off as f}<div class="muted">{f.feature || "-"}{f.reason ? `: ${f.reason}` : ""}</div>{/each}</div>
-                      <span>{m.off.length ? tn("{n} features off", m.off.length) : t("No problems")}</span>
-                    </div>
-                  {/each}
-                </div>
-              {:else}
-                <p class="muted">{t("No mod used CDAL in this run.")}</p>
-              {/if}
-            </div>
-            <details class="card section">
-              <summary>{t("Technical details")} <span class="muted">{t("For a mod's author or whoever is helping you")}</span></summary>
-              <div class="stack tech">{@render details(run)}</div>
-            </details>
-          {:else}
-            {@render details(run)}
-          {/if}
+          {@render details(run)}
         {/if}
       {/if}
     {/if}
@@ -633,6 +769,20 @@
 </div>
 
 <style>
+  .help-page { max-width: 1480px; margin: 0 auto; }
+  .help-grid {
+    display: grid;
+    grid-template-columns: minmax(360px, 480px) minmax(0, 1fr);
+    gap: 20px;
+    align-items: start;
+  }
+  @media (max-width: 960px) { .help-grid { grid-template-columns: 1fr; } }
+  .col { display: grid; gap: 18px; min-width: 0; align-content: start; }
+  .quick-fixes { background: var(--side); padding: 4px 16px; gap: 0; }
+  .fix-row { display: flex; align-items: center; gap: 14px; padding: 12px 0; border-top: 1px solid var(--line); }
+  .fix-row:first-child { border-top: none; }
+  .folder-links { margin-top: 6px; gap: 6px; }
+  .small { font-size: 12px; }
   .tech { margin-top: 12px; }
   .ran .item { display: flex; gap: 10px; align-items: flex-start; padding: 8px 2px; border-top: 1px solid var(--line); }
   .ran .item:first-child { border-top: 0; }

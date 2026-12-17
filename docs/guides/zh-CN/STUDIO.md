@@ -1,9 +1,9 @@
-<!-- translated from STUDIO.md @ c9b7d434 -->
-# CDAL Studio：在一个窗口里移植或新建模组
+<!-- translated from STUDIO.md @ aa740a85 -->
+# CDAL Companion（原 CDAL Studio）
 
 > 本页为自动翻译，以[英文版](../STUDIO.md)为准；发现错误请在 CDAL Discord 的 #porting-help 中反馈。所链接的页面为英文，标明中文的除外。
 
-CDAL Studio 是给玩家和模组作者用的桌面应用。玩家在[玩家视图](#玩家视图)中安装、更新和检查 CDAL。作者则使用[基础模式](#基础模式和高级模式)，有三个选择：用你的 AI 智能体移植模组、请维护者来移植，或登记一个已经基于 CDAL 的模组。它把 [AGENTS.md](../../../AGENTS.md)、[PORTING.md](../../agents/PORTING.md)、[登记模组](ENROLL.md)（中文）和移植扫描所做的事集中在一处完成，不需要 Python，也不需要终端。
+CDAL Companion 是给玩家和模组作者用的桌面应用。它默认打开[玩家视图](#玩家视图)来安装、更新和检查 CDAL 与 BSX，点击顶部即可切换到**模组作者工具**。作者端保留了[基础模式](#基础模式和高级模式)的三个选择：用你的 AI 智能体移植模组、请维护者来移植，或登记一个已经基于 CDAL 的模组。它把 [AGENTS.md](../../../AGENTS.md)、[PORTING.md](../../agents/PORTING.md)、[登记模组](ENROLL.md)（中文）和移植扫描所做的事集中在一处完成，不需要 Python，也不需要终端。
 
 它处于 Public Beta 阶段。它做的任何事都不会改动你的模组源码：它只读取源码，在旁边写入新文件，而且只在你按下按钮时才写。
 
@@ -11,9 +11,9 @@ CDAL Studio 是给玩家和模组作者用的桌面应用。玩家在[玩家视�
 
 ## 安装
 
-1. 打开 CDAL 的[发布页](https://github.com/cdal-dev/CDAL/releases)，从最新的发布中下载 `CDAL-Studio-<version>-setup.exe`。0.7.1 及以后的发布都带有它；0.7.0 及更早的版本请按下文自己构建 Studio。
-2. 运行它。它只为你的 Windows 用户安装 Studio，所以不需要管理员权限，并会把它加入开始菜单。请保留它建议的文件夹：Studio 的任何东西都不放进游戏文件夹，若放在那里，“准备”会发出警告。
-3. 安装程序还没有签名，所以 Windows 可能会提示“Windows 已保护你的电脑”。点击 **更多信息**，再点击 **仍要运行**。想先检查文件，可以在 PowerShell 中运行 `Get-FileHash CDAL-Studio-<version>-setup.exe`，与该发布的 `SHA256SUMS.txt` 中对应的那一行比较。
+1. 打开 CDAL 的[发布页](https://github.com/cdal-dev/CDAL/releases)，从最新的发布中下载 `CDAL-Companion-<version>-setup.exe`（0.7.1 到 0.9.2 中名为 `CDAL-Studio-<version>-setup.exe`）。
+2. 运行它。它只为你的 Windows 用户安装 Companion，所以不需要管理员权限，并会把它加入开始菜单。请保留它建议的文件夹：Companion 的任何东西都不放进游戏文件夹，若放在那里，“准备”会发出警告。
+3. 安装程序还没有签名，所以 Windows 可能会提示“Windows 已保护你的电脑”。点击 **更多信息**，再点击 **仍要运行**。想先检查文件，可以在 PowerShell 中运行 `Get-FileHash CDAL-Companion-<version>-setup.exe`，与该发布的 `SHA256SUMS.txt` 中对应的那一行比较。
 
 每个下载放在哪里：
 
@@ -22,7 +22,7 @@ CDAL Studio 是给玩家和模组作者用的桌面应用。玩家在[玩家视�
 | `CDAL-<version>.zip` | 解压到游戏的 `bin64` | `cdal.dll` 和 `CDAL` 文件夹：玩家也会安装这些 |
 | `CDAL-BSX-<version>.zip` | 解压到游戏的 `bin64`，仅用于 BSX 插件和 Lua 脚本 | `BSX.asi` 和 `BSX` 文件夹 |
 | `CDAL-SDK-<version>.zip` | 解压到**游戏之外**的单独文件夹，例如 `C:\CDAL-SDK`，然后在 Studio 中选择该文件夹 | 头文件、`cdal.lib`、文档和用于构建模组的工具 |
-| `CDAL-Studio-<version>-setup.exe` | 运行它并保留它的文件夹 | Studio 应用 |
+| `CDAL-Companion-<version>-setup.exe` | 运行它并保留它的文件夹 | CDAL Companion 桌面应用 |
 
 SDK 永远不要放进游戏文件夹：它的 `lib\cdal.dll` 会成为第二个 `cdal.dll`，它的 `bsx` 文件夹也会混进游戏的 `BSX` 文件夹。如果已经这样了，请看 [SDK 被解压到了游戏中](#sdk-被解压到了游戏中)。
 
@@ -37,7 +37,7 @@ SDK 永远不要放进游戏文件夹：它的 `lib\cdal.dll` 会成为第二个
    npm ci
    npm run tauri build
    ```
-4. 安装程序在仓库根目录的 `target/release/bundle/` 中（`nsis/` 是安装用的 `.exe`，`msi/` 是 `.msi`）。单独的应用是 `target/release/cdal-studio-app.exe`。
+4. 安装程序在仓库根目录的 `target/release/bundle/` 中（`nsis/` 是安装用的 `.exe`，`msi/` 是 `.msi`）。单独的应用是 `target/release/cdal-companion.exe`。
 
 开发 Studio 本身时，`npm run tauri dev` 会以实时重载的方式启动它。
 
@@ -45,12 +45,13 @@ SDK 永远不要放进游戏文件夹：它的 `lib\cdal.dll` 会成为第二个
 
 ## 玩家视图
 
-新安装的 Studio 会以此视图打开。如果你已经在 Studio 里做过模组，它会打开作者工具。用侧边栏的**模组作者工具**和**玩家视图**切换，Studio 会记住你的选择。
+CDAL Companion 默认打开此视图。通过顶栏的**模组作者工具**和作者侧栏的**玩家视图**相互切换，Companion 会记住你的选择。
 
-- **主页**通过 Steam 找到游戏，并只显示下一步要做的一件事：**安装 CDAL**、**更新**，或无需操作。如果游戏没有 ASI 加载器，它会添加官方的 Ultimate ASI Loader；你已有的加载器绝不会被改动。如果 CDAL 尚未适配你的游戏版本，会以红色提示。
-- **你使用 CDAL 的模组**列出你使用 CDAL 的模组，以及[模组状态网站](https://cdal-dev.github.io/status/mods.html)上的结果。**可用**表示 CDAL 拥有该模组所需的地址，并不表示模组已在游戏内测试。
-- **更多**包含版本、地址自动更新、BSX 覆盖层开关、**修复**和**卸载**。你可以只移除 BSX 和 Lua，也可以连同 CDAL 一起移除。其他模组和 ASI 加载器会保留。
-- **诊断**显示你游玩时发生的情况：崩溃、卡死、运行过的模组以及被关闭的功能。**复制报告**可将其复制到 Discord。
+- **主页**通过 Steam 找到游戏，显示下一步操作（**安装 CDAL**、**更新**、**添加 ASI 加载器**或**检查更新**）以及 `Loader`、`CDAL`、`BSX` 和 `Lua` 状态卡片。自动更新为可选开启。如果没有 ASI 加载器，Companion 会安装官方 Ultimate ASI Loader（经 SHA-256 校验），绝不替换已有加载器。
+- **状态**显示来自 `status.json` 的实时 ID 进度、附带 CDAL 和 UAL 发布页链接的已安装版本、**你使用 CDAL 的模组**（Changes 级 Lua 脚本提供**审核**弹窗，Native 级保留在 `Approve BSX scripts.cmd` 中）以及**所有已登记的 Mod**。**可用**表示 CDAL 拥有所需地址，并不代表已在游戏内实测。
+- **文件**浏览 `bin64`（默认仅显示 Mod 相关文件），直接列出 `.asi` 模组和 BSX Lua 脚本，提供语法高亮的 `.lua`、`.json`、`.ini` 和 `.log` 预览、在资源管理器中定位，以及一键在 **Lua Scripter** 中打开脚本。
+- **帮助**提供快捷处理（**修复 CDAL**、**查看状态**、**审核**、**报告问题**）、文件夹快捷入口和上次运行诊断。
+- **设置**包含自动更新和默认关闭的 BSX 覆盖层开关、**修复 CDAL**、**卸载**（仅 BSX 或同时移除 CDAL 和 BSX；其他模组和加载器会保留）、语言、外观、**应用日志**（支持**复制**和**清空**）以及**报告问题**。
 
 安装、更新或卸载前，请先关闭游戏。
 
@@ -246,9 +247,9 @@ Studio 会记住窗口的大小和位置。
 
 Studio 会在出问题的界面上说明什么失败了、接下来该做什么。除此之外：
 
-- **黑色窗口打开后立刻关闭。** 你启动的是 SDK 中的 `tools\cdal-studio.exe`。那是 Studio 的[命令行](#命令行)，不是应用。请用 `CDAL-Studio-<version>-setup.exe` 安装应用（[安装](#安装)），然后从开始菜单启动 **CDAL Studio**。从 0.7.5 起，双击 `cdal-studio.exe` 会打开已安装的应用，或者说明这一点并等待你按回车。
-- **Studio 日志。** Studio 会把它做的每件事，以及每个错误及其原因，写入 `studio.log`。在 Windows 上，它位于 `%LOCALAPPDATA%\dev.cdal.studio\logs\`。**设置 > Studio 日志** 会显示它的末尾，并带有 **打开文件夹**。如果 Studio 本身崩溃，日志中会有一行 `PANIC` 说明崩溃位置。
-- **报告错误。** **设置 > 生成错误报告**，然后点击 **复制报告**。报告包含 Studio 版本、游戏版本、ID 目录、准备步骤的检查结果和 Studio 日志的末尾，其中你的用户文件夹会被替换为 `%USERPROFILE%`。把它粘贴到 GitHub issue 或 Discord 服务器中。
+- **黑色窗口打开后立刻关闭。** 你启动的是 SDK 中的 `tools\cdal-studio.exe`。那是[命令行](#命令行)，不是应用。请用 `CDAL-Companion-<version>-setup.exe` 安装应用（[安装](#安装)），然后从开始菜单启动 **CDAL Companion**。从 0.7.5 起，双击 `cdal-studio.exe` 会打开已安装的应用，或者说明这一点并等待你按回车。
+- **应用 / Studio 日志。** Companion 会把它做的每件事，以及每个错误及其原因，写入 `studio.log`。在 Windows 上，它位于 `%LOCALAPPDATA%\dev.cdal.studio\logs\`。**设置 > 应用日志**会显示末尾内容，并提供**复制**、**清空**、**刷新**和**打开文件夹**。如果应用本身崩溃，日志中会有一行 `PANIC` 说明崩溃位置。
+- **报告问题。** 在**帮助**或**设置**中点击**报告问题**。它会自动填入游戏和 CDAL/BSX 版本、模组列表、上次运行摘要以及脱敏日志（已隐藏 `%USERPROFILE%`）打开 GitHub 报告页，崩溃时可一键**运行 Collect report.cmd**，也可复制完整报告发到 Discord。
 - **"Holds more than 60000 files and folders"（包含超过 60000 个文件和文件夹）。** 你选择了一个驱动器或整个用户文件夹。请选择包含模组自身源码的文件夹。
 - **没有找到特征码。** 扫描没有找到任何字节特征码、地址或 hook。请确认你选择的是源码文件夹，而不是放构建好的 `.asi` 的文件夹。如果你只有 `.asi`，[ID 申请工具](../REQUEST_IDS.md)会在游戏中运行它，找出它用到的地址。
 - **“Studio 在这里遇到了错误”。** Studio 内部有东西失败了。窗口仍然可以继续使用；详情在 Studio 日志中。请生成错误报告（见上文）并发送。

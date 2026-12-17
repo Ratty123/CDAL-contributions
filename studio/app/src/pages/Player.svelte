@@ -1,26 +1,21 @@
 <script lang="ts">
-  // The player's page: what is installed, what is out, and one button for the next thing to do. The core decides
-  // what that is (studio/core/src/status.rs) and does the work (installer.rs, loader.rs).
+  // Companion Home: centered hero status, one primary button, live progress bar, and the 4 component tiles
+  // (Loader, CDAL, BSX, Lua). Core decides the next step (studio/core/src/status.rs) and runs changes.
   import { onMount } from "svelte";
   import Icon from "../lib/Icon.svelte";
-  import StateIcon from "../lib/StateIcon.svelte";
-  import { api, pickFolder, type PlayerAction, type State } from "../lib/api";
-  import { store, DISCORD_INVITE, HUB } from "../lib/store.svelte";
+  import { api, pickFolder, type State } from "../lib/api";
+  import { store, UAL_RELEASES_URL } from "../lib/store.svelte";
   import { t, tn } from "../lib/i18n.svelte";
 
   const s = $derived(store.player);
   const local = $derived(s?.local ?? null);
   const online = $derived(s?.online ?? null);
   const loader = $derived(s?.loader ?? null);
+  const hub = $derived(online?.hub ?? null);
   const busy = $derived(store.playerBusy);
-  const blocked = $derived(!!busy || !!local?.game_running);
 
   let addBsx = $state(false);
-  let keepCurrent = $state(true);
-  let removing = $state(false);
-  let deleteMine = $state(false);
-  let onlyBsx = $state(false);
-  let kept = $state<string[]>([]);
+  let keepCurrent = $state(false);
 
   onMount(() => void store.refreshPlayer());
 
@@ -29,123 +24,20 @@
     if (f) await store.useGame(f);
   }
 
-  async function run(action: PlayerAction, done: string) {
-    kept = [];
-    const o = await store.runPlayer(action);
-    if (!o) return false;
-    if (o.code === 0) {
-      kept = o.kept;
-      const none = t("Everything was already up to date.");
-      store.toast(o.status === "up-to-date" ? none : o.data_pending ? t("Done. CDAL's data for your game version isn't out yet.") : done);
-      return true;
-    }
-    const data = o.reason.startsWith("data-");
-    store.toast(
-      o.reason === "game-running" ? t("Close the game first, then try again.")
-        : o.reason === "bad-download" ? t("A downloaded file was damaged, so Studio didn't use it. Try again.")
-          : data ? t("CDAL's data for your game version isn't out yet. Nothing was changed.")
-            : o.message || o.reason || o.status,
-      "error",
-    );
-    return false;
-  }
-
-  // Opens More once when the loader needs a look; the details are there.
-  const loaderTrouble = $derived(s?.next === "fix-loader");
-  $effect(() => { if (loaderTrouble) store.playerMore = true; });
-
   async function install() {
     const needsLoader = !!loader?.can_install;
-    if (await run({ kind: "install", bsx: addBsx }, t("CDAL is installed."))) {
-      if (needsLoader) await store.addLoader();
-      if (keepCurrent && !local?.auto_update) await run({ kind: "auto-update", on: true }, t("Automatic address updates are on."));
+    const o = await store.runPlayerAction({ kind: "install", bsx: addBsx }, null);
+    if (o) {
+      let loaderOk = true;
+      if (needsLoader) loaderOk = await store.addLoader(true);
+      let autoOk = true;
+      if (keepCurrent && !local?.auto_update) autoOk = !!(await store.runPlayerAction({ kind: "auto-update", on: true }, null));
+      if (loaderOk && autoOk) {
+        store.toast(o.data_pending ? t("Done. CDAL's data for your game version isn't out yet.") : t("CDAL is installed."));
+      }
     }
     addBsx = false;
   }
-  async function uninstall() {
-    const bsx_only = onlyBsx && !!local?.bsx;
-    const done = bsx_only ? t("BSX and Lua are removed. CDAL is still there.")
-      : deleteMine ? t("CDAL and BSX are removed.") : t("CDAL and BSX are removed. Your scripts and settings are still there.");
-    if (await run({ kind: "uninstall", bsx_only, delete_user_files: deleteMine }, done)) {
-      removing = false;
-      deleteMine = false;
-      onlyBsx = false;
-    }
-  }
-  async function setOverlay(on: boolean) {
-    if (!local) return;
-    try {
-      await api.bsxConfigSet(local.bin64, [["Overlay.Enabled", on ? "1" : "0"]]);
-    } catch (e) {
-      store.toast(String(e), "error");
-    }
-    await store.refreshPlayer();
-  }
-
-  // The card at the top: one sentence, one line of detail, one button.
-  type Main = { state: State; title: string; text: string; button?: string; icon?: string; run?: () => unknown; free?: boolean };
-  const main = $derived.by((): Main => {
-    switch (s?.next) {
-      case "install":
-        return { state: "info", title: t("Your game needs CDAL first"), text: t("Some mods need CDAL to run. It helps them keep working when the game updates. Studio downloads it and puts it in your game folder."), button: t("Install CDAL"), icon: "ship", run: install };
-      case "install-loader":
-        return { state: "warn", title: t("Your game has no ASI loader"), text: t("Without one, the game doesn't load CDAL or other .asi mods. Studio can add the official Ultimate ASI Loader (winmm.dll)."), button: t("Add the ASI loader"), icon: "plus", run: () => store.addLoader() };
-      case "fix-loader":
-        return { state: "warn", title: t("Your ASI loader needs a look"), text: `${loader?.detail ?? ""} ${loader?.fix ?? ""}`.trim(), button: t("Open the game folder"), icon: "folder", run: () => local && api.openFolder(local.bin64).catch((e) => store.toast(String(e), "error")), free: true };
-      case "update":
-        return { state: "warn", title: t("An update is ready"), text: t("Studio updates CDAL, its data for your game version, and BSX if you have it."), button: t("Update"), icon: "refresh", run: () => run({ kind: "install", bsx: false }, t("CDAL is up to date.")) };
-      case "wait-for-data":
-        return { state: "fail", title: t("Not ready: CDAL is still being updated"), text: t("The game just updated, so your mods may not work yet. Nothing is wrong with your PC. Check again later."), button: t("Check again"), icon: "refresh", run: () => store.refreshPlayer(true), free: true };
-      case "ready":
-        return look
-          ? { state: "warn", title: tn("CDAL is ready, but {n} of your mods need a look", look), text: t("The list below shows which ones and why.") }
-          : { state: "ok", title: crashed ? t("CDAL is ready") : t("You're all set"), text: t("CDAL matches your game version. Start the game as you always do.") };
-      default:
-        return { state: "warn", title: t("Where is Crimson Desert?"), text: s?.games.length ? t("Steam has the game in more than one folder. Choose the one you play from.") : t("Studio didn't find the game through Steam. Choose its bin64 folder, the one with CrimsonDesert.exe."), button: t("Choose game folder…"), icon: "folder", run: chooseGame, free: true };
-    }
-  });
-
-  const dataOnline = $derived.by((): string => {
-    switch (online?.data) {
-      case "available": return t("Ready to install");
-      case "checking": return t("Being checked after the game update");
-      case "publishing": return t("Coming out now");
-      case "failed": return t("The CDAL team is fixing it");
-      case "unlisted": return t("Not out yet");
-      default: return t("Couldn't check");
-    }
-  });
-
-  // The mods on CDAL's website, with its own words. Problems come first.
-  let allMods = $state(false);
-  type Mod = { name: string; url: string; state: "ok" | "partly" | "broken" | "unknown" };
-  const hub = $derived(online?.hub ?? null);
-  const ORDER = { broken: 0, partly: 1, unknown: 2, ok: 3 };
-  const listed = $derived([...((hub?.mods ?? []) as Mod[])].sort((a, b) => ORDER[a.state] - ORDER[b.state] || a.name.localeCompare(b.name)));
-  const count = (state: string) => listed.filter((m) => m.state === state).length;
-  const counts = $derived([
-    tn("{n} working", count("ok")),
-    count("partly") ? tn("{n} partial", count("partly")) : "",
-    count("broken") ? tn("{n} broken", count("broken")) : "",
-  ].filter(Boolean).join(" · "));
-  const word = (state: Mod["state"]) => state === "ok" ? t("Working") : state === "partly" ? t("Partial") : state === "broken" ? t("Broken") : t("Not checked yet");
-  const icon = (state: Mod["state"]): State => state === "ok" ? "ok" : state === "broken" ? "fail" : state === "partly" ? "warn" : "info";
-
-  // The player's own mods: the website's result when it has one, and what the last game run showed.
-  type Mine = { name: string; url: string; icon: State; text: string; hint?: string; look: boolean; more?: boolean };
-  const plain = (n: string) => n.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
-  const mine = $derived((local?.mods ?? []).map((m): Mine => {
-    const h = listed.find((x) => plain(x.name) === plain(m.name));
-    const base = { name: m.name, url: h?.url ?? "" };
-    if (m.needs_bsx) return { ...base, icon: "warn", text: t("Needs BSX and Lua"), hint: t("They aren't installed. You can add them under More."), look: true };
-    if (m.needs_approval) return { ...base, icon: "warn", text: t("Needs your approval"), hint: t("This script wants to change the game. Run Approve BSX scripts.cmd in bin64\\BSX, or use the BSX Overlay in the game."), look: true };
-    if (h && (h.state === "broken" || h.state === "partly")) return { ...base, icon: icon(h.state), text: word(h.state), look: true };
-    if (m.features_off) return { ...base, icon: "warn", text: tn("{n} features were off last time", m.features_off), look: true, more: true };
-    if (h?.state === "ok") return { ...base, icon: "ok", text: word("ok"), look: false };
-    return m.ran ? { ...base, icon: "ok", text: t("Ran last time you played"), look: false } : { ...base, icon: "info", text: t("Not played on this game version yet"), look: false };
-  }).sort((a, b) => Number(b.look) - Number(a.look)));
-  const look = $derived(s?.next === "ready" ? mine.filter((m) => m.look).length : 0);
-  const crashed = $derived(s?.next === "ready" && !!local?.last_run?.notes);
 
   async function checkNow() {
     await store.refreshPlayer(true);
@@ -153,193 +45,344 @@
     else if (store.player.next === "ready") store.toast(t("You have the newest version."));
   }
 
-  type Row = { state: State; name: string; value: string; add?: boolean };
-  const rows = $derived.by((): Row[] => {
-    if (!local || !loader) return [];
-    const bsx = [local.bsx_version ?? t("Installed"), local.bsx_lua ? t("with Lua") : ""].filter(Boolean).join(" ");
-    const old = s?.next === "update" && local.data_matches;
-    const newer = online?.newest && local.cdal && online.newest !== local.cdal && s?.next === "update";
-    return [
-      { state: "ok", name: t("Game version"), value: local.game_build ?? t("Unknown") },
-      { state: !local.cdal_installed ? "info" : old ? "warn" : "ok", name: "CDAL", value: !local.cdal_installed ? t("Not installed") : newer ? t("{have} ({new} is out)", { have: local.cdal ?? "", new: online?.newest ?? "" }) : local.cdal ?? t("Installed") },
-      { state: local.data_matches ? "ok" : local.cdal_installed ? "warn" : "info", name: t("CDAL's addresses"), value: local.data_matches ? t("Match your game version") : dataOnline },
-      { state: loader.state === "working" && !loader.duplicate ? "ok" : "warn", name: t("ASI loader"), value: loader.state === "working" ? loader.files.join(", ") : loader.state === "opti-scaler" ? "OptiScaler" : loader.state === "switched-off" ? t("Switched off") : t("Not installed") },
-      { state: local.bsx ? "ok" : "info", name: t("BSX and Lua"), value: local.bsx ? bsx : t("Not installed (optional)"), add: !local.bsx && local.cdal_installed },
-    ];
+  const pendingApprovals = $derived((local?.mods ?? []).filter((m) => m.needs_approval && !m.needs_bsx).length);
+  const modsNeedingAttention = $derived((local?.mods ?? []).filter((m) => m.needs_bsx || m.needs_approval || m.features_off > 0).length);
+  const crashed = $derived(s?.next === "ready" && !!local?.last_run?.notes);
+  const needsClosedGame = $derived(!!local?.game_running && (s?.next === "install" || s?.next === "install-loader" || s?.next === "update"));
+
+  type Hero = {
+    tone: State;
+    title: string;
+    text: string;
+    primary?: { label: string; icon?: string; run: () => unknown };
+    secondary?: { label: string; icon?: string; run: () => unknown };
+  };
+
+  const hero = $derived.by((): Hero => {
+    if (!s) return { tone: "info", title: t("Checking your game…"), text: "" };
+    if (needsClosedGame) {
+      return {
+        tone: "warn",
+        title: t("Close the game first"),
+        text: t("Crimson Desert is open. Save and close it, then carry on here."),
+        primary: { label: t("I've closed it"), icon: "refresh", run: () => store.refreshPlayer() },
+      };
+    }
+    switch (s.next) {
+      case "install":
+        return {
+          tone: "info",
+          title: t("Ready when you are"),
+          text: t("One click sets up CDAL and its game data for Crimson Desert."),
+          primary: { label: t("Install CDAL"), icon: "ship", run: install },
+        };
+      case "install-loader":
+        return {
+          tone: "warn",
+          title: t("Your game needs an ASI loader"),
+          text: t("Without one, the game doesn't load CDAL or other .asi mods. Companion can add the official Ultimate ASI Loader (winmm.dll)."),
+          primary: { label: t("Add the ASI loader"), icon: "plus", run: () => store.addLoader() },
+        };
+      case "fix-loader":
+        return {
+          tone: "warn",
+          title: t("Your ASI loader needs a look"),
+          text: `${loader?.detail ?? ""} ${loader?.fix ?? ""}`.trim(),
+          primary: { label: t("Open the game folder"), icon: "folder", run: () => local && api.openFolder(local.bin64).catch((e) => store.toast(String(e), "error")) },
+          secondary: { label: t("Check again"), icon: "refresh", run: checkNow },
+        };
+      case "update":
+        return {
+          tone: "warn",
+          title: t("An update is ready"),
+          text: t("Keeps your mods working with the latest game version and CDAL release."),
+          primary: { label: t("Update"), icon: "refresh", run: () => store.runPlayerAction({ kind: "install", bsx: false }, t("CDAL is up to date.")) },
+        };
+      case "wait-for-data":
+        return {
+          tone: "fail",
+          title: t("The game just updated"),
+          text: t("CDAL is still being updated for your game version. Your mods may not work yet; nothing is wrong with your PC."),
+          primary: { label: t("Check again"), icon: "refresh", run: checkNow },
+          secondary: { label: t("See status"), icon: "activity", run: () => (store.page = "player-status") },
+        };
+      case "ready":
+        if (crashed) {
+          return {
+            tone: "warn",
+            title: t("The game crashed or froze last time"),
+            text: t("CDAL wrote down what it saw. Open Help to see what ran or copy a report."),
+            primary: { label: t("See what happened"), icon: "history", run: () => (store.page = "lastrun") },
+            secondary: { label: t("Check for updates"), icon: "refresh", run: checkNow },
+          };
+        }
+        return {
+          tone: modsNeedingAttention ? "warn" : "ok",
+          title: modsNeedingAttention ? t("CDAL is ready") : t("You're all set"),
+          text: modsNeedingAttention
+            ? tn("{n} of your mods need a look. Check Status for details.", modsNeedingAttention)
+            : t("Everything is installed and matches your game version."),
+          primary: { label: t("Check for updates"), icon: "refresh", run: checkNow },
+        };
+      default:
+        return {
+          tone: "warn",
+          title: t("Where is Crimson Desert?"),
+          text: s.games.length
+            ? t("Steam has the game in more than one folder. Choose the one you play from.")
+            : t("Choose your game's bin64 folder, the one with CrimsonDesert.exe."),
+          primary: { label: t("Choose game folder…"), icon: "folder", run: chooseGame },
+        };
+    }
   });
 
-  const step = $derived.by((): string => {
-    if (!busy) return "";
+  // Live progress bar mapping from real updater / loader step events.
+  const progress = $derived.by((): { pct: number; label: string } => {
+    if (!busy) return { pct: 0, label: "" };
     switch (busy.step) {
-      case "loader": return t("Adding the ASI loader…");
-      case "check": return t("Checking your game version…");
-      case "download": return busy.detail ? t("Downloading {file}…", { file: busy.detail }) : t("Downloading…");
-      case "install": return t("Installing…");
-      case "remove": return t("Removing…");
-      default: return t("Starting…");
+      case "check": return { pct: 22, label: t("Checking your game version…") };
+      case "download": return { pct: 55, label: busy.detail ? t("Downloading {file}…", { file: busy.detail }) : t("Downloading…") };
+      case "install": return { pct: 84, label: busy.detail ? t("Installing {file}…", { file: busy.detail }) : t("Installing…") };
+      case "loader": return { pct: 90, label: t("Adding the ASI loader…") };
+      case "remove": return { pct: 68, label: t("Removing…") };
+      default: return { pct: 14, label: t("Starting…") };
     }
+  });
+
+  type Tile = { name: string; status: string; dot: "ok" | "warn" | "fail" | "off"; add?: boolean };
+  const tiles = $derived.by((): Tile[] => {
+    if (!local || !loader) {
+      return [
+        { name: t("Loader"), status: t("Waiting for game"), dot: "off" },
+        { name: "CDAL", status: t("Waiting for game"), dot: "off" },
+        { name: "BSX", status: t("Waiting for game"), dot: "off" },
+        { name: "Lua", status: t("Waiting for game"), dot: "off" },
+      ];
+    }
+    const loaderName = loader.files.length ? loader.files.join(", ") : "OptiScaler";
+    const loaderTile: Tile = loader.state === "working" && !loader.duplicate
+      ? { name: t("Loader"), status: `${t("Ready")} (${loaderName})`, dot: "ok" }
+      : loader.duplicate
+        ? { name: t("Loader"), status: t("Duplicate"), dot: "warn" }
+        : loader.state === "switched-off"
+          ? { name: t("Loader"), status: t("Switched off"), dot: "warn" }
+          : loader.state === "opti-scaler"
+            ? { name: t("Loader"), status: "OptiScaler", dot: "warn" }
+            : { name: t("Loader"), status: t("Not installed"), dot: local.cdal_installed ? "fail" : "off" };
+
+    const cdalBehind = !!online?.newest && !!local.cdal && online.newest !== local.cdal && s?.next === "update";
+    const cdalTile: Tile = !local.cdal_installed
+      ? { name: "CDAL", status: t("Not installed"), dot: "off" }
+      : s?.next === "wait-for-data"
+        ? { name: "CDAL", status: t("Waiting for data"), dot: "warn" }
+        : cdalBehind || !local.data_matches
+          ? { name: "CDAL", status: t("Update ready"), dot: "warn" }
+          : { name: "CDAL", status: local.cdal ? `${t("Ready")} (${local.cdal})` : t("Ready"), dot: "ok" };
+
+    const bsxBehind = local.bsx && s?.next === "update" && !cdalBehind && local.data_matches;
+    const bsxTile: Tile = !local.bsx
+      ? { name: "BSX", status: t("Optional"), dot: "off", add: local.cdal_installed && !local.game_running }
+      : bsxBehind
+        ? { name: "BSX", status: t("Update ready"), dot: "warn" }
+        : { name: "BSX", status: local.bsx_version ? `${t("Ready")} (${local.bsx_version})` : t("Ready"), dot: "ok" };
+
+    const luaTile: Tile = local.bsx_lua
+      ? { name: "Lua", status: t("Ready"), dot: "ok" }
+      : local.bsx
+        ? { name: "Lua", status: t("File missing"), dot: "fail" }
+        : { name: "Lua", status: t("Optional"), dot: "off" };
+
+    return [loaderTile, cdalTile, bsxTile, luaTile];
   });
 </script>
 
-<div class="page player">
-  <div class="page-head"><h1>{s?.next === "ready" ? t("Your game") : t("Get your game ready for mods")}</h1></div>
+<div class="page hero-page">
+  <div class="hero" aria-live="polite">
+    <div class="wordmark">CDAL <span class="slash">/</span> BSX</div>
 
-  {#if !s}
-    <div class="card section row"><span class="spin"></span><span class="muted">{t("Checking your game…")}</span></div>
-  {:else}
-    <div class="card section main" class:badbox={main.state === "fail"} aria-live="polite">
-      <div class="row top">
-        <StateIcon state={main.state} />
-        <div class="grow">
-          <h2 class:bad={main.state === "fail"}>{main.title}</h2>
-          {#if main.text}<p class="muted">{main.text}</p>{/if}
+    {#if busy}
+      <h1 class="status-title">{t("Working on your game")}</h1>
+      <p class="status-sub">{t("This usually takes less than a minute.")}</p>
+      <div class="progress-wrap">
+        <div class="progress-head">
+          <span>{progress.label}</span>
+          <span class="mono muted">{progress.pct}%</span>
         </div>
+        <div class="track"><div class="fill" style="width:{progress.pct}%"></div></div>
       </div>
+    {:else}
+      <h1 class="status-title" class:bad={hero.tone === "fail"}>{hero.title}</h1>
+      {#if hero.text}<p class="status-sub">{hero.text}</p>{/if}
 
-      {#if crashed}
-        <div class="list"><div class="item"><StateIcon state="warn" /><span class="grow">{t("The game crashed or froze last time")}</span><button onclick={() => (store.page = "lastrun")}>{t("See what happened")}</button></div></div>
-      {/if}
-
-      {#if s.games.length}
-        <div class="stack">
-          {#each s.games as g}<button class="mono folder" onclick={() => store.useGame(g)}><Icon name="folder" size={14} />{g}</button>{/each}
+      {#if s?.games.length}
+        <div class="game-choices">
+          {#each s.games as g}
+            <button class="mono folder" onclick={() => store.useGame(g)}><Icon name="folder" size={14} />{g}</button>
+          {/each}
         </div>
       {/if}
 
-      {#if s.next === "install"}
-        <label class="tick"><input type="checkbox" bind:checked={addBsx} disabled={!!busy} /><span>{t("My mod's page says it needs BSX or Lua")} <span class="muted">{t("Studio then installs BSX and Lua too. Not sure? Leave this off; you can add them later.")}</span></span></label>
-        {#if !local?.auto_update}<label class="tick"><input type="checkbox" bind:checked={keepCurrent} disabled={!!busy} /><span>{t("Keep CDAL working after game updates")} <span class="muted">{t("Windows gets CDAL's new addresses by itself, never while you play. You can turn this off later.")}</span></span></label>{/if}
-        {#if loader?.can_install}<p class="muted small">{t("Your game has no ASI loader, so Studio also adds the official Ultimate ASI Loader (winmm.dll).")}</p>
-        {:else if loader?.state === "working"}<p class="muted small">{t("You already have an ASI loader ({file}), so Studio leaves it as it is.", { file: loader.files.join(", ") })}</p>{/if}
-      {/if}
-
-      {#if local?.game_running && main.button && !main.free}<p class="note"><Icon name="info" size={14} />{t("The game is running. Close it to install, update or uninstall.")}</p>{/if}
-
-      <div class="row wrap">
-        {#if main.button}<button class="primary" disabled={!!busy || (!!local?.game_running && !main.free)} onclick={() => main.run?.()}>
-          {#if busy}<span class="spin"></span>{:else if main.icon}<Icon name={main.icon} size={16} />{/if}{main.button}
-        </button>{/if}
-        {#if busy}<span class="muted">{step}</span>
-        {:else if s.next === "ready" || s.next === "fix-loader"}
-          <button class="again" disabled={store.playerChecking} onclick={checkNow}>{#if store.playerChecking}<span class="spin"></span>{/if}{s.next === "ready" ? t("Check for updates") : t("Check again")}</button>
+      <div class="cta-row">
+        {#if hero.primary}
+          <button class="primary cta" disabled={store.playerChecking} onclick={() => hero.primary?.run()}>
+            {#if store.playerChecking && hero.primary.icon === "refresh"}<span class="spin"></span>{:else if hero.primary.icon}<Icon name={hero.primary.icon} size={16} />{/if}{hero.primary.label}
+          </button>
+        {/if}
+        {#if hero.secondary}
+          <button class="cta-alt" disabled={store.playerChecking} onclick={() => hero.secondary?.run()}>
+            {#if store.playerChecking && hero.secondary.icon === "refresh"}<span class="spin"></span>{:else if hero.secondary.icon}<Icon name={hero.secondary.icon} size={15} />{/if}{hero.secondary.label}
+          </button>
         {/if}
       </div>
+
+      {#if (s?.next === "install-loader" || s?.next === "fix-loader") && !needsClosedGame}
+        <button class="link small muted" onclick={() => store.openExternal(UAL_RELEASES_URL)}>
+          {t("Download Ultimate ASI Loader manually")}
+        </button>
+      {/if}
+
+      {#if s?.next === "install" && !needsClosedGame}
+        <div class="install-opts card">
+          <div class="opt-row">
+            <div class="grow">
+              <div class="opt-title">{t("Also install BSX and Lua")}</div>
+              <div class="muted small">{t("Turn on if a mod's page says it needs BSX or Lua. You can add them later.")}</div>
+            </div>
+            <button class="switch" role="switch" aria-checked={addBsx} aria-label={t("Also install BSX and Lua")} onclick={() => (addBsx = !addBsx)}></button>
+          </div>
+          {#if !local?.auto_update}
+            <div class="opt-row">
+              <div class="grow">
+                <div class="opt-title">{t("Keep CDAL working after game updates")}</div>
+                <div class="muted small">{t("Windows gets CDAL's new addresses automatically, never while you play. DLL updates always ask first.")}</div>
+              </div>
+              <button class="switch" role="switch" aria-checked={keepCurrent} aria-label={t("Keep CDAL working after game updates")} onclick={() => (keepCurrent = !keepCurrent)}></button>
+            </div>
+          {/if}
+          {#if loader?.can_install}
+            <p class="muted small opt-note">{t("Your game has no ASI loader, so Companion also adds the official Ultimate ASI Loader (winmm.dll).")}</p>
+          {:else if loader?.state === "working"}
+            <p class="muted small opt-note">{t("You already have an ASI loader ({file}), so Companion leaves it as it is.", { file: loader.files.length ? loader.files.join(", ") : "OptiScaler" })}</p>
+          {/if}
+        </div>
+      {/if}
+    {/if}
+
+    <div class="tiles">
+      {#each tiles as tile}
+        <div class="tile card">
+          <div class="tile-top">
+            <span class="dot {tile.dot}"></span>
+            <span class="tile-name">{tile.name}</span>
+            {#if tile.add}
+              <button class="link small add-link" disabled={!!busy} onclick={() => store.runPlayerAction({ kind: "install", bsx: true }, t("BSX and Lua are installed."))}>{t("Install")}</button>
+            {/if}
+          </div>
+          <div class="tile-val" class:warn={tile.dot === "warn"} class:fail={tile.dot === "fail"}>{tile.status}</div>
+        </div>
+      {/each}
     </div>
 
-    {#if local}
-      {#if local.cdal_installed && (mine.length || listed.length)}
-        <div class="card section">
-          <div class="section-title">
-            <h2 class="grow">{t("Your mods on CDAL")}</h2>
-            <button class="small" onclick={() => api.openUrl(HUB)}><Icon name="external" size={14} />{t("Mod status website")}</button>
+    {#if local?.cdal_installed && !busy}
+      {#if pendingApprovals > 0}
+        <div class="banner card warn">
+          <div class="grow">
+            <strong>{tn("{n} Lua mods need your approval", pendingApprovals)}</strong>
+            <div class="muted small">{t("They stay off until you review and allow them.")}</div>
           </div>
-          {#if hub?.updating}
-            <p class="note"><Icon name="refresh" size={14} />{t("CDAL is still being updated for game version {build}: {ready} of {total} addresses are ready. Results can still change.", { build: local.game_build ?? "", ready: hub.ready.toLocaleString(), total: hub.total.toLocaleString() })}</p>
-          {/if}
-          {#if mine.length}
-            <div class="list">
-              {#each mine as m (m.name)}
-                <div class="item"><StateIcon state={m.icon} />
-                  <span class="grow">{#if m.url}<button class="link" onclick={() => api.openUrl(m.url)}>{m.name}</button>{:else}{m.name}{/if}{#if m.hint}<span class="muted small hint">{m.hint}</span>{/if}</span>
-                  <span class="val">{m.text}</span>{#if m.more}<button class="small" onclick={() => (store.page = "lastrun")}>{t("See what happened")}</button>{/if}</div>
-              {/each}
-            </div>
-          {:else}
-            <p class="muted">{t("None yet. Install a mod that uses CDAL, and it shows up here.")}</p>
-          {/if}
-          {#if listed.length}
-            <div class="row wrap">
-              <button class="small" onclick={() => (allMods = !allMods)}>{allMods ? t("Hide the full list") : t("Show all mods on CDAL ({n})", { n: listed.length })}</button>
-              {#if allMods}<span class="grow">{counts}</span>{/if}
-            </div>
-          {/if}
-          {#if allMods && listed.length}
-            <div class="list">
-              {#each listed as m (m.name)}
-                <div class="item"><StateIcon state={icon(m.state)} /><span class="grow">{#if m.url}<button class="link" onclick={() => api.openUrl(m.url)}>{m.name}</button>{:else}{m.name}{/if}</span><span class="val">{word(m.state)}</span></div>
-              {/each}
-            </div>
-            <p class="muted small">{t("Working means CDAL has the addresses the mod needs on your game version. It isn't a test in the game.")}</p>
-          {/if}
+          <button class="small" onclick={() => (store.reviewModal = true)}>{t("Review")}</button>
+        </div>
+      {:else if hub?.updating && hub.total > 0}
+        <div class="banner card">
+          <div class="grow">
+            <strong>{t("{ready} of {total} addresses are ready", { ready: hub.ready.toLocaleString(), total: hub.total.toLocaleString() })}</strong>
+            <div class="muted small">{t("Fixes are still coming in for this game version. See what works right now.")}</div>
+          </div>
+          <button class="small" onclick={() => (store.page = "player-status")}>{t("See status")}</button>
         </div>
       {/if}
-
-      <details class="card" bind:open={store.playerMore}>
-        <summary>{t("More")}<span class="muted small">{t("Versions, options, repair and uninstall")}</span></summary>
-        <div class="section">
-        <h3>{t("On your PC")}</h3>
-        <div class="list">
-          {#each rows as r}<div class="item"><StateIcon state={r.state} /><span class="grow">{r.name}</span><span class="val" class:mono={/\d|\.dll/.test(r.value)}>{r.value}</span>{#if r.add}<button class="small" disabled={blocked} onclick={() => run({ kind: "install", bsx: true }, t("BSX and Lua are installed."))}>{t("Install")}</button>{/if}</div>{/each}
-        </div>
-        <div class="row wrap small"><span class="muted grow mono path">{local.bin64}</span><button class="link" onclick={chooseGame}>{t("Change…")}</button></div>
-        {#if online?.error}<p class="muted small">{online.error}</p>{/if}
-        </div>
-      {#if local.cdal_installed}
-        <div class="section">
-          <h3>{t("Options")}</h3>
-          <label class="tick"><input type="checkbox" checked={local.auto_update} disabled={!!busy}
-            onchange={(e) => { const on = e.currentTarget.checked; void run({ kind: "auto-update", on }, on ? t("Automatic address updates are on.") : t("Automatic address updates are off.")); }} />
-            <span>{t("Keep CDAL working after game updates")} <span class="muted">{t("Windows gets CDAL's new addresses by itself, never while you play. When a new version of CDAL itself is out, click Update here.")}</span></span></label>
-          {#if local.bsx}
-            <label class="tick"><input type="checkbox" checked={local.bsx_overlay} disabled={blocked} onchange={(e) => void setOverlay(e.currentTarget.checked)} />
-              <span>{t("BSX Overlay")} <span class="muted">{t("An in-game window for mods that use it. It opens with F10, unless you changed the key.")}</span></span></label>
-          {/if}
-          <div class="row wrap">
-            <button disabled={blocked} title={t("Downloads the data again and puts back missing or changed CDAL and BSX files. Your scripts and settings stay.")} onclick={() => run({ kind: "repair", bsx: false }, t("CDAL is repaired."))}><Icon name="setup" size={16} />{t("Repair")}</button>
-            {#if !removing}<button class="danger" disabled={blocked} onclick={() => (removing = true)}><Icon name="trash" size={16} />{t("Uninstall…")}</button>{/if}
-          </div>
-          {#if removing}
-            <div class="confirm">
-              <strong>{t("Are you sure?")}</strong>
-              {#if local.bsx}
-                <label class="tick"><input type="radio" name="remove" value={true} bind:group={onlyBsx} disabled={!!busy} /><span>{t("Only BSX and Lua")} <span class="muted">{t("Mods that need BSX or Lua stop working. CDAL and its other mods keep working.")}</span></span></label>
-                <label class="tick"><input type="radio" name="remove" value={false} bind:group={onlyBsx} disabled={!!busy} /><span>{t("CDAL, BSX and Lua")} <span class="muted">{t("Mods that need any of them stop working.")}</span></span></label>
-                <p class="muted">{t("Other mods and the ASI loader stay.")}</p>
-              {:else}
-                <p class="muted">{t("This removes CDAL from your game. Mods that need it stop working. Other mods and the ASI loader stay.")}</p>
-              {/if}
-              <label class="tick"><input type="checkbox" bind:checked={deleteMine} disabled={!!busy} /><span>{t("Also delete my BSX scripts and settings")} <span class="muted">{t("This can't be undone.")}</span></span></label>
-              <div class="row wrap">
-                <button class="danger" disabled={blocked} onclick={uninstall}>{#if busy}<span class="spin"></span>{/if}{t("Yes, uninstall")}</button>
-                <button disabled={!!busy} onclick={() => { removing = false; deleteMine = false; onlyBsx = false; }}>{t("No, keep everything")}</button>
-              </div>
-            </div>
-          {/if}
-        </div>
-      {/if}
-      </details>
-
     {/if}
-    {#if local}<p class="muted small row wrap">{t("A mod still doesn't work? Look for an update on its own page, or")} <button class="link" onclick={() => api.openUrl(DISCORD_INVITE)}>{t("ask on Discord")}</button></p>{/if}
-    {#if kept.length}<p class="muted small">{t("Still in the game folder: {files}", { files: kept.join(", ") })}</p>{/if}
-  {/if}
+
+    {#if local}
+      <div class="game-line muted small">
+        <span>{t("Game found:")}</span>
+        <span class="mono path">{local.bin64}</span>
+        <button class="link" onclick={() => store.openFiles("")}>{t("Browse")}</button>
+        <button class="link" onclick={() => api.openFolder(local.bin64).catch((e) => store.toast(String(e), "error"))}>{t("Open folder")}</button>
+        <button class="link" onclick={chooseGame}>{t("Change")}</button>
+      </div>
+    {/if}
+
+    {#if store.playerKept.length}
+      <p class="muted small">{t("Still in the game folder: {files}", { files: store.playerKept.join(", ") })}</p>
+    {/if}
+  </div>
 </div>
 
 <style>
-  .player { max-width: 760px; }
-  .main { padding: 18px 20px; gap: 14px; }
-  .main h2 { font-size: 17px; margin-bottom: 4px; }
-  .top { align-items: flex-start; gap: 12px; }
-  .top > :global(.si) { margin-top: 3px; }
-  .main .primary { padding: 7px 18px; font-size: 13.5px; }
-  .tick { display: flex; align-items: flex-start; gap: 10px; color: var(--text); font-size: 13.5px; cursor: pointer; }
-  .tick input { margin-top: 3px; }
-  .tick .muted { display: block; font-size: 12.5px; }
-  .note { display: flex; align-items: center; gap: 8px; }
-  .folder { justify-content: flex-start; overflow-wrap: anywhere; text-align: left; }
-  .list { display: grid; }
-  .item { display: flex; align-items: center; gap: 12px; padding: 8px 2px; border-top: 1px solid var(--line); }
-  .item:first-child { border-top: none; }
-  .val { text-align: right; overflow-wrap: anywhere; min-width: 0; }
-  .hint { display: block; }
-  .bad { color: var(--fail); }
-  .badbox { border-color: var(--fail); }
-  .badbox .top > :global(.si) { transform: scale(1.35); }
+  .hero-page { max-width: 1080px; min-height: 100%; align-content: center; margin: 0 auto; padding-top: 28px; padding-bottom: 28px; }
+  .hero { display: grid; justify-items: center; text-align: center; gap: 16px; }
+
+  .wordmark {
+    font-size: 46px; font-weight: 700; line-height: 1.05; letter-spacing: -0.03em;
+    margin-top: 4px;
+  }
+  .wordmark .slash { color: var(--accent); font-weight: 600; }
+  .status-title { font-size: 20px; font-weight: 600; margin: 0; }
+  .status-title.bad { color: var(--fail); }
+  .status-sub { color: var(--muted); max-width: 620px; font-size: 14px; line-height: 1.5; }
+
+  .cta-row { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 10px; margin-top: 4px; }
+  .cta { padding: 10px 26px; min-height: 40px; font-size: 14.5px; font-weight: 600; border-radius: var(--radius); }
+  .cta-alt { padding: 9px 18px; min-height: 40px; font-size: 13.5px; border-radius: var(--radius); }
+
+  .progress-wrap { width: 100%; max-width: 500px; display: grid; gap: 8px; text-align: left; margin: 8px 0; }
+  .progress-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 13px; }
+  .track { height: 7px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); overflow: hidden; }
+  .fill { height: 100%; background: var(--accent); border-radius: 999px; transition: width .25s ease; }
+
+  .install-opts { width: 100%; max-width: 680px; padding: 12px 16px; display: grid; gap: 12px; text-align: left; background: var(--side); }
+  .opt-row { display: flex; align-items: center; gap: 14px; }
+  .opt-row + .opt-row { padding-top: 12px; border-top: 1px solid var(--line); }
+  .opt-title { font-weight: 600; font-size: 13.5px; }
+  .opt-note { padding-top: 8px; border-top: 1px solid var(--line); }
+
+  .game-choices { width: 100%; max-width: 560px; display: grid; gap: 8px; }
+  .folder { justify-content: flex-start; overflow-wrap: anywhere; text-align: left; padding: 8px 12px; }
+
+  .tiles {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+    margin-top: 10px;
+    text-align: left;
+  }
+  @media (max-width: 720px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .tile { padding: 12px 14px; background: var(--side); display: grid; gap: 5px; }
+  .tile-top { display: flex; align-items: center; gap: 8px; }
+  .tile-name { font-weight: 600; font-size: 13.5px; }
+  .add-link { margin-left: auto; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--faint); }
+  .dot.ok { background: var(--ok); }
+  .dot.warn { background: var(--warn); }
+  .dot.fail { background: var(--fail); }
+  .tile-val { font-size: 12.5px; color: var(--muted); padding-left: 16px; overflow-wrap: anywhere; }
+  .tile-val.warn { color: var(--warn); }
+  .tile-val.fail { color: var(--fail); }
+
+  .banner {
+    width: 100%;
+    padding: 12px 16px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    text-align: left;
+    background: var(--side);
+  }
+  .banner.warn { border-color: var(--warn); }
+
+  .game-line { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
   .path { overflow-wrap: anywhere; }
-  .confirm { border-left: 2px solid var(--fail); padding: 4px 0 4px 14px; display: grid; gap: 10px; }
   .small { font-size: 12px; }
-  .main .again { padding: 7px 14px; }
-  summary { padding: 12px 16px; cursor: pointer; font-weight: 600; }
-  summary .muted { font-weight: 400; margin-left: 10px; }
-  details .section { border-top: 1px solid var(--line); }
 </style>

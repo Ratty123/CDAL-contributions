@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "CDAL Studio",
+  "productName": "CDAL Companion",
   "version": "0.9.2",
   "identifier": "dev.cdal.studio",
   "build": {
@@ -13,7 +13,7 @@
     "withGlobalTauri": false,
     "windows": [
       {
-        "title": "CDAL Studio",
+        "title": "CDAL Companion",
         "width": 1280,
         "height": 820,
         "minWidth": 960,
@@ -30,7 +30,7 @@
     "targets": ["nsis", "msi"],
     "resources": ["resources/**/*"],
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.ico", "icons/icon.png"],
-    "shortDescription": "Onboarding and checks for CDAL mod authors",
+    "shortDescription": "Install, update and check CDAL and BSX, plus mod author tools",
     "publisher": "CDAL",
     "homepage": "https://github.com/cdal-dev/CDAL",
     "license": "LicenseRef-CDAL-BSX-Source-Available-1.0",

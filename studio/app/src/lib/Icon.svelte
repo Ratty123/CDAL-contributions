@@ -29,6 +29,7 @@
     robot: "M7 9h10v9H7zM12 5v4M9 13h.01M15 13h.01M4 13v3M20 13v3",
     play: "M7 5l12 7-12 7z",
     activity: "M22 12h-4l-3 9L9 3l-3 9H2",
+    up: "M12 19V5M6 11l6-6 6 6",
     x: "M6 6l12 12M18 6 6 18",
   };
   let { name, size = 18, stroke = 2 }: { name: string; size?: number; stroke?: number } = $props();

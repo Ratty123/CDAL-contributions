@@ -1,9 +1,9 @@
-<!-- translated from STUDIO.md @ c9b7d434 -->
-# CDAL Studio: 창 하나에서 모드 포팅하거나 시작하기
+<!-- translated from STUDIO.md @ aa740a85 -->
+# CDAL Companion (구 CDAL Studio)
 
 > 이 페이지는 자동 번역이에요. [영어 원문](../STUDIO.md)이 기준이에요. 오류는 CDAL Discord의 #porting-help에 알려 주세요. 링크된 페이지는 한국어라고 적힌 것 외에는 영어예요.
 
-CDAL Studio는 플레이어와 모드 작성자용 데스크톱 앱이에요. 플레이어는 [플레이어 화면](#플레이어-화면)에서 CDAL을 설치하고 업데이트하고 확인해요. 작성자용으로는 [기본 모드](#기본-모드와-고급-모드)가 있고, 선택지가 세 개 있어요: 내 AI 에이전트로 모드 포팅하기, 관리자에게 포팅 요청하기, 이미 CDAL 위에 있는 모드 등록하기. [AGENTS.md](../../../AGENTS.md), [PORTING.md](../../agents/PORTING.md), [모드 등록하기](ENROLL.md)(한국어)와 포트 스캔이 하는 일을 Python이나 터미널 없이 한곳에서 해요.
+CDAL Companion은 플레이어와 모드 작성자용 데스크톱 앱이에요. 기본으로 [플레이어 화면](#플레이어-화면)으로 열려 CDAL과 BSX를 설치하고 업데이트하고 확인할 수 있고, **모드 제작자 도구**도 한 번 클릭으로 전환할 수 있어요. 작성자용으로는 [기본 모드](#기본-모드와-고급-모드)를 유지하며 선택지가 세 개 있어요: 내 AI 에이전트로 모드 포팅하기, 관리자에게 포팅 요청하기, 이미 CDAL 위에 있는 모드 등록하기. [AGENTS.md](../../../AGENTS.md), [PORTING.md](../../agents/PORTING.md), [모드 등록하기](ENROLL.md)(한국어)와 포트 스캔이 하는 일을 Python이나 터미널 없이 한곳에서 해요.
 
 Public Beta 버전이에요. Studio는 모드 소스를 바꾸지 않아요: 소스를 읽고, 버튼을 눌렀을 때만 그 옆에 새 파일을 써요.
 
@@ -11,9 +11,9 @@ Public Beta 버전이에요. Studio는 모드 소스를 바꾸지 않아요: 소
 
 ## 설치
 
-1. CDAL [릴리스](https://github.com/cdal-dev/CDAL/releases) 페이지를 열고 가장 새 릴리스에서 `CDAL-Studio-<version>-setup.exe`를 내려받으세요. 0.7.1 이후 릴리스에 들어 있어요. 0.7.0 이전에서는 아래처럼 Studio를 직접 빌드하세요.
-2. 실행하세요. Studio를 내 Windows 사용자에게만 설치하므로 관리자 권한이 필요 없고, 시작 메뉴에 추가돼요. 제안하는 폴더를 그대로 두세요: Studio의 어떤 것도 게임 폴더에 들어가지 않고, 들어가 있으면 준비 단계에서 경고해요.
-3. 설치 프로그램은 아직 서명되지 않아서 Windows가 "Windows의 PC 보호"를 띄울 수 있어요. **추가 정보**를 클릭한 다음 **실행**을 클릭하세요(영어 Windows에서는 **More info**, **Run anyway**). 파일을 먼저 확인하려면 PowerShell에서 `Get-FileHash CDAL-Studio-<version>-setup.exe`의 결과를 릴리스의 `SHA256SUMS.txt`에 있는 해당 줄과 비교하세요.
+1. CDAL [릴리스](https://github.com/cdal-dev/CDAL/releases) 페이지를 열고 가장 새 릴리스에서 `CDAL-Companion-<version>-setup.exe`를 내려받으세요(0.7.1부터 0.9.2까지는 `CDAL-Studio-<version>-setup.exe`였어요).
+2. 실행하세요. Companion을 내 Windows 사용자에게만 설치하므로 관리자 권한이 필요 없고, 시작 메뉴에 추가돼요. 제안하는 폴더를 그대로 두세요: Companion의 어떤 것도 게임 폴더에 들어가지 않고, 들어가 있으면 준비 단계에서 경고해요.
+3. 설치 프로그램은 아직 서명되지 않아서 Windows가 "Windows의 PC 보호"를 띄울 수 있어요. **추가 정보**를 클릭한 다음 **실행**을 클릭하세요(영어 Windows에서는 **More info**, **Run anyway**). 파일을 먼저 확인하려면 PowerShell에서 `Get-FileHash CDAL-Companion-<version>-setup.exe`의 결과를 릴리스의 `SHA256SUMS.txt`에 있는 해당 줄과 비교하세요.
 
 각 다운로드가 들어가는 곳:
 
@@ -22,7 +22,7 @@ Public Beta 버전이에요. Studio는 모드 소스를 바꾸지 않아요: 소
 | `CDAL-<version>.zip` | 게임의 `bin64`에 압축 해제 | `cdal.dll`과 `CDAL` 폴더: 플레이어도 설치하는 것 |
 | `CDAL-BSX-<version>.zip` | 게임의 `bin64`에 압축 해제, BSX 플러그인과 Lua 스크립트에만 필요 | `BSX.asi`와 `BSX` 폴더 |
 | `CDAL-SDK-<version>.zip` | `C:\CDAL-SDK`처럼 **게임 밖**의 별도 폴더에 압축 해제한 뒤, Studio에서 그 폴더를 고르기 | 모드 빌드용 헤더, `cdal.lib`, 문서, 도구 |
-| `CDAL-Studio-<version>-setup.exe` | 실행하고 폴더는 그대로 두기 | Studio 앱 |
+| `CDAL-Companion-<version>-setup.exe` | 실행하고 폴더는 그대로 두기 | CDAL Companion 데스크톱 앱 |
 
 SDK는 절대 게임 폴더에 넣지 않아요: SDK의 `lib\cdal.dll`이 두 번째 `cdal.dll`이 되고, SDK의 `bsx` 폴더가 게임의 `BSX` 폴더와 섞여요. 이미 그렇게 됐다면 [SDK를 게임 안에 압축 해제했을 때](#sdk를-게임-안에-압축-해제했을-때)를 보세요.
 
@@ -37,7 +37,7 @@ Windows 10 또는 11에서 Studio를 직접 빌드하려면:
    npm ci
    npm run tauri build
    ```
-4. 설치 프로그램은 저장소 루트의 `target/release/bundle/`에 있어요(setup `.exe`는 `nsis/`, `.msi`는 `msi/`). 앱 단독 파일은 `target/release/cdal-studio-app.exe`예요.
+4. 설치 프로그램은 저장소 루트의 `target/release/bundle/`에 있어요(setup `.exe`는 `nsis/`, `.msi`는 `msi/`). 앱 단독 파일은 `target/release/cdal-companion.exe`예요.
 
 Studio 자체를 작업할 때는 `npm run tauri dev`가 실시간 새로 고침으로 실행해요.
 
@@ -45,12 +45,13 @@ Command Center가 있는 관리자 PC에서는 **CDAL app update** 작업이 Stu
 
 ## 플레이어 화면
 
-새로 설치한 Studio는 이 화면으로 열려요. Studio에서 이미 모드 작업을 했다면 작성자 도구로 열려요. 사이드바의 **모드 제작자 도구**와 **플레이어 화면**으로 서로 바꿀 수 있고, Studio가 선택을 기억해요.
+CDAL Companion은 기본으로 이 화면으로 열려요. 상단 바의 **모드 제작자 도구**와 작성자 사이드바의 **플레이어 화면**으로 서로 바꿀 수 있고, Companion이 선택을 기억해요.
 
-- **홈**은 Steam에서 게임을 찾고 다음에 할 일 하나만 보여 줘요: **CDAL 설치**, **업데이트**, 또는 할 일 없음. 게임에 ASI 로더가 없으면 공식 Ultimate ASI Loader를 추가해요. 이미 있는 로더는 절대 바꾸지 않아요. 사용 중인 게임 버전에 CDAL이 아직 준비되지 않았으면 빨간색으로 알려 줘요.
-- **CDAL을 쓰는 내 모드**에는 CDAL을 쓰는 내 모드가 [모드 상태 웹사이트](https://cdal-dev.github.io/status/mods.html)의 결과와 함께 나와요. **작동**은 모드에 필요한 주소가 CDAL에 있다는 뜻이지, 게임 안에서 시험했다는 뜻이 아니에요.
-- **더 보기**에는 버전, 주소 자동 업데이트, BSX 오버레이 스위치, **복구**, **제거**가 있어요. BSX와 Lua만 제거하거나 CDAL까지 제거할 수 있어요. 다른 모드와 ASI 로더는 그대로 있어요.
-- **진단**은 플레이할 때 있었던 일을 보여 줘요: 비정상 종료, 멈춤, 실행된 모드, 꺼져 있던 기능. **보고서 복사**로 Discord용으로 복사해요.
+- **홈**은 Steam에서 게임을 찾고 다음에 할 작업(**CDAL 설치**, **업데이트**, **ASI 로더 추가**, **업데이트 확인**)과 `Loader`, `CDAL`, `BSX`, `Lua` 타일을 보여 줘요. 자동 업데이트는 선택 사항이에요. ASI 로더가 없으면 공식 Ultimate ASI Loader(SHA-256 검증)를 추가하며 기존 로더는 절대 덮어쓰지 않아요.
+- **상태**는 `status.json`의 실시간 ID 진행률, CDAL과 UAL 릴리스 링크가 포함된 설치 버전, **CDAL을 쓰는 내 모드**(Changes 등급 Lua 스크립트용 **검토** 대화 상자 제공, Native 등급은 `Approve BSX scripts.cmd` 유지), **등록된 모든 모드**를 보여 줘요. **작동**은 필요한 주소가 CDAL에 있다는 뜻이며 게임 내 테스트가 아니에요.
+- **파일**은 `bin64`(기본으로 모드 파일만 표시)를 탐색하고 `.asi` 모드와 BSX Lua 스크립트를 바로 나열하며, 강조 표시된 `.lua`, `.json`, `.ini`, `.log` 미리 보기, 탐색기에서 표시, **Lua Scripter**에서 바로 열기를 지원해요.
+- **도움말**은 빠른 해결(**CDAL 복구**, **상태 보기**, **검토**, **버그 신고**), 폴더 바로가기, 마지막 실행 진단을 보여 줘요.
+- **설정**에는 자동 업데이트와 기본 꺼짐 상태인 BSX 오버레이 스위치, **CDAL 복구**, **제거**(BSX만 또는 CDAL과 BSX 모두, 다른 모드와 로더는 유지), 언어, 모양, **앱 로그**(**복사** 및 **지우기**), **버그 신고**가 있어요.
 
 설치, 업데이트, 제거하기 전에 게임을 닫으세요.
 
@@ -246,9 +247,9 @@ Studio는 창의 크기와 위치를 기억해요.
 
 Studio는 문제가 생긴 화면에서 무엇이 실패했고 다음에 무엇을 할지 알려 줘요. 그 뒤에 있는 것:
 
-- **검은 창이 열렸다가 바로 닫혀요.** SDK의 `tools\cdal-studio.exe`를 실행했어요. 그건 Studio의 [명령줄](#명령줄)이지 앱이 아니에요. `CDAL-Studio-<version>-setup.exe`로 앱을 설치하고([설치](#설치)) 시작 메뉴에서 **CDAL Studio**를 실행하세요. 0.7.5부터는 `cdal-studio.exe`를 더블클릭하면 설치된 앱을 열거나, 이 내용을 설명하고 Enter를 기다려요.
-- **Studio 로그.** Studio는 하는 일 전부와 모든 오류를 이유와 함께 `studio.log`에 써요. Windows에서는 `%LOCALAPPDATA%\dev.cdal.studio\logs\`에 있어요. **설정 > Studio 로그**가 끝부분을 보여 주고 **폴더 열기**가 있어요. Studio 자체가 충돌하면 로그에 위치를 알려 주는 `PANIC` 줄이 있어요.
-- **버그 신고.** **설정 > 버그 보고서 만들기**를 누른 다음 **보고서 복사**를 누르세요. 보고서에는 Studio 버전, 게임 빌드, 카탈로그, 준비 검사 결과, Studio 로그 끝부분이 들어 있고, 내 사용자 폴더는 `%USERPROFILE%`로 바뀌어 있어요. GitHub 이슈나 Discord 서버에 붙여 넣으세요.
+- **검은 창이 열렸다가 바로 닫혀요.** SDK의 `tools\cdal-studio.exe`를 실행했어요. 그건 [명령줄](#명령줄)이지 앱이 아니에요. `CDAL-Companion-<version>-setup.exe`로 앱을 설치하고([설치](#설치)) 시작 메뉴에서 **CDAL Companion**을 실행하세요. 0.7.5부터는 `cdal-studio.exe`를 더블클릭하면 설치된 앱을 열거나, 이 내용을 설명하고 Enter를 기다려요.
+- **앱 / Studio 로그.** Companion은 하는 일 전부와 모든 오류를 이유와 함께 `studio.log`에 써요. Windows에서는 `%LOCALAPPDATA%\dev.cdal.studio\logs\`에 있어요. **설정 > 앱 로그**가 끝부분을 보여 주며 **복사**, **지우기**, **새로고침**, **폴더 열기**가 있어요. 앱 자체가 충돌하면 로그에 위치를 알려 주는 `PANIC` 줄이 있어요.
+- **버그 신고.** **도움말**이나 **설정**에서 **버그 신고**를 클릭하세요. 게임 및 CDAL/BSX 버전, 모드 목록, 마지막 실행 요약, 경로가 가려진 로그(`%USERPROFILE%` 숨김)가 채워진 GitHub 이슈를 열고, 충돌 시 **Collect report.cmd 실행**을 제공하며, Discord용 전체 보고서 복사도 지원해요.
 - **"파일과 폴더가 60000개가 넘어요".** 드라이브나 사용자 폴더 전체를 골랐어요. 모드 자체의 소스가 있는 폴더를 고르세요.
 - **패턴을 찾지 못했어요.** 스캔에서 바이트 패턴, 주소, hook을 찾지 못했어요. 빌드된 `.asi`가 있는 폴더가 아니라 소스 폴더를 골랐는지 확인하세요. `.asi`만 있다면 [ID 요청 도구](../REQUEST_IDS.md)가 게임에서 실행해 쓰는 주소를 찾아요.
 - **"여기서 Studio에 버그가 생겼어요".** Studio 안에서 무언가 실패했어요. 창은 계속 동작하고, 자세한 내용은 Studio 로그에 있어요. 버그 보고서를 만들어(위) 보내 주세요.

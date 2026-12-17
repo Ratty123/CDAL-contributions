@@ -400,7 +400,8 @@ function Get-InstalledFiles([bool]$userFiles, [bool]$bsxOnly) {
 
 # Removes the folders Get-InstalledFiles went through, and the ones CDAL and BSX make for others, when they are empty.
 function Remove-EmptyFolders {
-    foreach ($rel in @($script:ownFolders + @('CDAL\packs', 'BSX\cosave') | Select-Object -Unique | Sort-Object { $_.Length } -Descending)) {
+    $extra = if ($UninstallBsx) { @('BSX\cosave') } else { @('CDAL\packs', 'BSX\cosave') }
+    foreach ($rel in @($script:ownFolders + $extra | Select-Object -Unique | Sort-Object { $_.Length } -Descending)) {
         $dir = Join-Path $bin $rel
         if (-not (Test-Path -LiteralPath $dir) -or (Test-Link $dir)) { continue }
         if (-not @(Get-ChildItem -LiteralPath $dir -Force).Count) { Remove-Item -LiteralPath $dir -Force -ErrorAction SilentlyContinue }

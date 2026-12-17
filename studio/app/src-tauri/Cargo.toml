@@ -1,6 +1,7 @@
 [package]
 name = "cdal-studio-app"
-description = "CDAL Studio: the onboarding app for CDAL mod authors"
+description = "CDAL Companion: install, update, and check CDAL and BSX, plus mod author tools"
+default-run = "cdal-companion"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -12,7 +13,7 @@ name = "cdal_studio_app"
 crate-type = ["rlib"]
 
 [[bin]]
-name = "cdal-studio-app"
+name = "cdal-companion"
 path = "src/main.rs"
 
 [build-dependencies]

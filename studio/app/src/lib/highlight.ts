@@ -351,12 +351,62 @@ export function highlightIni(text: string): string {
     .join("\n");
 }
 
+export function highlightLog(text: string): string {
+  const tokenRe =
+    /(\b\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:\.\d+)?Z?\b|\[\d{2}:\d{2}:\d{2}(?:\.\d+)?\]|\b(?:ERROR|FATAL|FAIL|FAILED|REFUSED|CRASH)\b|\b(?:WARN|WARNING|OFF)\b|\b(?:OK|READY|PASS|PASSED)\b|\bINFO\b|0x[0-9a-fA-F]+\b)/g;
+  return text
+    .split("\n")
+    .map((line) => {
+      let out = "";
+      let last = 0;
+      tokenRe.lastIndex = 0;
+      let m: RegExpExecArray | null;
+      while ((m = tokenRe.exec(line)) !== null) {
+        if (m.index > last) out += escapeHtml(line.slice(last, m.index));
+        const tok = m[0];
+        let cls = "tok-com";
+        if (tok.startsWith("0x") || tok.startsWith("0X")) cls = "tok-num";
+        else if (/^(?:ERROR|FATAL|FAIL|FAILED|REFUSED|CRASH)$/.test(tok)) cls = "tok-err";
+        else if (/^(?:WARN|WARNING|OFF)$/.test(tok)) cls = "tok-warn";
+        else if (/^(?:OK|READY|PASS|PASSED)$/.test(tok)) cls = "tok-ok";
+        else if (tok === "INFO") cls = "tok-global";
+        out += span(cls, tok);
+        last = m.index + tok.length;
+      }
+      if (last < line.length) out += escapeHtml(line.slice(last));
+      return out;
+    })
+    .join("\n");
+}
+
 export function highlightCode(text: string, relPath: string): string {
   const lower = relPath.toLowerCase();
   if (lower.endsWith(".lua")) return highlightLua(text);
   if (lower.endsWith(".json")) return highlightJson(text);
-  if (lower.endsWith(".ini")) return highlightIni(text);
+  if (lower.endsWith(".ini") || lower.endsWith(".cfg") || lower.endsWith(".toml")) return highlightIni(text);
+  if (lower.endsWith(".log")) return highlightLog(text);
   return escapeHtml(text);
+}
+
+/** Splits highlighted HTML into per-line fragments while balancing any multiline <span class="..."> tokens. */
+export function highlightCodeLines(text: string, relPath: string): string[] {
+  const html = highlightCode(text.replace(/\r\n?/g, "\n"), relPath);
+  const raw = html.split("\n");
+  const out: string[] = [];
+  let openTag = "";
+  for (const line of raw) {
+    const cur = openTag ? `${openTag}${line}` : line;
+    const opens = cur.match(/<span class="[^"]+">/g) ?? [];
+    const closes = cur.match(/<\/span>/g) ?? [];
+    if (opens.length > closes.length) {
+      openTag = opens[opens.length - 1];
+      out.push(`${cur}</span>`);
+    } else {
+      openTag = "";
+      out.push(cur);
+    }
+  }
+  return out;
 }
 
 /**

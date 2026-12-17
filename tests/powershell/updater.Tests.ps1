@@ -215,6 +215,7 @@ try {
     # Only BSX goes; CDAL, its data, logs and backups stay as they are.
     $g = New-Game 'uninstall bsx'
     Fill $g
+    New-Item -ItemType Directory -Force "$g\bin64\CDAL\packs" | Out-Null
     $all = Files $g
     Run $g @('-UninstallBsx')
     Assert ($code -eq 3 -and $result.reason -eq 'needs-yes' -and -not (Compare-Object $all (Files $g))) 'uninstalling BSX needs -Yes without a window'
@@ -225,6 +226,7 @@ try {
     Assert ($code -eq 3 -and $result.reason -eq 'remove-failed' -and -not (Compare-Object $all (Files $g))) 'a stopped BSX uninstall must put every file back'
     Run $g @('-UninstallBsx', '-Yes')
     Assert ($code -eq 0 -and $result.status -eq 'done' -and "$($result.changed)" -eq 'uninstall-bsx') 'uninstall BSX'
+    Assert (Test-Path "$g\bin64\CDAL\packs") 'uninstalling only BSX must leave CDAL\packs alone'
     $bsxFiles = @($all | Where-Object { $_ -like 'BSX*' -and $others.Keys -notcontains $_ -and $mineToo.Keys -notcontains $_ }) + 'CDAL\bsx-release.json' | Sort-Object
     $left = Files $g
     Assert (-not (Compare-Object $bsxFiles (Gone $all $left)) -and $left -contains 'cdal.dll' -and -not (Test-Path "$g\bin64\BSX.asi")) "wrong files after removing BSX: $(Gone $all $left | Out-String)"

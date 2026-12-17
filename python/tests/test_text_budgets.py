@@ -60,10 +60,12 @@ STUDIO_PAGES = {
     "Check": 370,
     "Ship": 680,
     "Setup": 275,       # Raised from 200 for BSX settings tooltips, Gamepad/Delay options, and plugin/build hints.
-    "Settings": 310,    # Raised from 280 for the MCP server config card.
+    "Settings": 560,    # Raised from 310 for Companion player options (auto-update, BSX overlay, repair, uninstall) and Companion copy.
     "Ids": 125,
-    "LastRun": 330,     # Raised from 230 for the player's Diagnostics page, which shares this file.
-    "Player": 805,      # The whole player view: every state of the main card, the options and the uninstall questions.
+    "LastRun": 435,     # Raised from 330 for Companion Help quick fixes (Repair CDAL clarification, Report a bug) and Diagnostics.
+    "Player": 460,      # Companion hero Home: states, progress bar, opt-in install toggles, and 4 component tiles.
+    "PlayerStatus": 350, # Companion Status tab: live IDs progress bar, versions, your mods, and enrolled mods list.
+    "PlayerFiles": 300, # Companion Files explorer: scoped bin64/CDAL/BSX browser, ASI mods discovery, script shortcuts, and code/log preview.
     "LiveLog": 160,
     "Inspector": 400,   # Raised from 370 for UI State panel, Wwise/Observed Audio tables, and 1-click INI enables.
     "Scripter": 545,    # Raised from 510 for API 8 recipes, tweaks schema v5, tier pills, and Event Spy -> Flow triggers.

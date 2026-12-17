@@ -1,12 +1,14 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import Icon from "./lib/Icon.svelte";
-  import markLight from "./assets/mark.svg";
-  import markDark from "./assets/mark-dark.svg";
-  import { store, type Page } from "./lib/store.svelte";
-  import { api, inTauri } from "./lib/api";
+  import { store, DISCORD_INVITE, HUB, REPO_URL, RELEASES_URL, type Page } from "./lib/store.svelte";
+  import { api, inTauri, versionCmp } from "./lib/api";
   import { t, tn } from "./lib/i18n.svelte";
+  import ScriptReviewModal from "./lib/ScriptReviewModal.svelte";
+  import BugReportModal from "./lib/BugReportModal.svelte";
   import Player from "./pages/Player.svelte";
+  import PlayerStatus from "./pages/PlayerStatus.svelte";
+  import PlayerFiles from "./pages/PlayerFiles.svelte";
   import Home from "./pages/Home.svelte";
   import Setup from "./pages/Setup.svelte";
   import Start from "./pages/Start.svelte";
@@ -85,7 +87,7 @@
     let unlisten: (() => void) | undefined;
     let unlistenClose: (() => void) | undefined;
     import("@tauri-apps/api/event").then(async ({ listen }) => {
-      unlistenClose = await listen("still-changing-game", () => store.toast(t("Studio is still installing or removing CDAL. Wait until that is done."), "error"));
+      unlistenClose = await listen("still-changing-game", () => store.toast(t("Companion is still installing or removing CDAL. Wait until that is done."), "error"));
     }).catch(() => {});
     import("@tauri-apps/api/webview").then(async ({ getCurrentWebview }) => {
       unlisten = await getCurrentWebview().onDragDropEvent(async (e) => {
@@ -134,6 +136,13 @@
     else return;
     e.preventDefault();
   }
+  const companionUpdate = $derived.by(() => {
+    const cur = store.player?.app_version;
+    const newest = store.player?.online?.newest;
+    if (!cur || !newest) return null;
+    const cmp = versionCmp(cur, newest);
+    return cmp !== null && cmp < 0 ? newest : null;
+  });
 </script>
 
 <svelte:window onkeydown={keys} onfocus={() => inTauri && store.catalog && store.refreshOnReturn()} />
@@ -142,25 +151,69 @@
   <div class="drop"><div class="dropbox"><Icon name="folder" size={28} /><strong>{t("Drop the mod's source folder, or a built .asi")}</strong><span class="muted">{t("A folder opens on {tab}; an .asi shows what it uses. Nothing in either changes.", { tab: store.advanced ? t("Map") : t("Port") })}</span></div></div>
 {/if}
 
+{#if store.playerView}
+<div class="player-shell">
+  <header class="topbar">
+    <nav class="top-nav" aria-label={t("Main navigation")}>
+      <button class="top-tab" class:active={store.page === "player"} onclick={() => (store.page = "player")}>{t("Home")}</button>
+      <button class="top-tab" class:active={store.page === "player-status"} onclick={() => (store.page = "player-status")}>{t("Status")}</button>
+      <button class="top-tab" class:active={store.page === "player-files"} onclick={() => (store.page = "player-files")}>{t("Files")}</button>
+      <button class="top-tab" class:active={store.page === "lastrun"} onclick={() => (store.page = "lastrun")}>{t("Help")}</button>
+      <button class="top-tab" class:active={store.page === "settings"} onclick={() => (store.page = "settings")}>{t("Settings")}</button>
+    </nav>
+    <div class="grow"></div>
+    {#if store.player?.local}
+      <span class="pill {store.player.local.game_build ? 'ok' : 'warn'}" title={store.player.local.bin64}>
+        {t("Game {build}", { build: store.player.local.game_build ?? t("build unknown to CDAL") })}
+      </span>
+    {/if}
+    <button class="author-btn" onclick={() => store.setPlayerView(false)} disabled={!!store.playerBusy}
+      title={t("Port, check and enroll a mod, and edit Lua scripts")}>
+      <Icon name="code" size={15} /> {t("Mod author tools")}
+    </button>
+  </header>
+
+  {#if store.fatal}
+    <div class="fatal"><strong>{t("Something went wrong.")}</strong> {store.fatal} {t("Reinstall Companion, or open Report a bug from Settings.")}</div>
+  {/if}
+  <section class="content">
+    {#if !inTauri}
+      <div class="empty">{t("CDAL Studio runs as a desktop app. Start it with")} <code>npm run tauri dev</code>.</div>
+    {:else if store.page === "player"}<Player />
+    {:else if store.page === "player-status"}<PlayerStatus />
+    {:else if store.page === "player-files"}<PlayerFiles />
+    {:else if store.page === "lastrun"}<LastRun />
+    {:else if store.page === "settings"}<SettingsPage />
+    {:else}<Player />
+    {/if}
+  </section>
+
+  <footer class="footbar">
+    <div class="foot-left">
+      {#if store.player?.app_version}<span class="mono muted">v{store.player.app_version}</span>{/if}
+      <span class="muted">{t("Free, unofficial community project. Not affiliated with Pearl Abyss.")}</span>
+      {#if companionUpdate}
+        <button class="link update-note" onclick={() => store.openExternal(RELEASES_URL)}>
+          {t("New Companion release ({ver})", { ver: companionUpdate })}
+        </button>
+      {/if}
+    </div>
+    <div class="foot-links">
+      <button class="link" onclick={() => store.openExternal(HUB)}>{t("Mod status website")}</button>
+      <button class="link" onclick={() => store.openExternal(REPO_URL)}>GitHub</button>
+      <button class="link" onclick={() => store.openExternal(DISCORD_INVITE)}>Discord</button>
+    </div>
+  </footer>
+</div>
+<ScriptReviewModal />
+{:else}
 <div class="shell">
   <nav>
     <div class="brand">
-      <img class="mark light" src={markLight} alt="" width="26" height="26" />
-      <img class="mark dark" src={markDark} alt="" width="26" height="26" />
-      <div>
-        <div class="name">cdal studio</div>
-        <div class="sub">{store.playerView ? t("for Crimson Desert") : store.catalog ? `${t("{n} IDs", { n: store.catalog.count })} · ${store.catalog.latest ?? ""}` : t("loading…")}</div>
-      </div>
+      <div class="name">{t("Mod author tools")}</div>
+      <div class="sub">{store.catalog ? `${t("{n} IDs", { n: store.catalog.count })} · ${store.catalog.latest ?? ""}` : t("loading…")}</div>
     </div>
 
-    {#if store.playerView}
-    <button class="nav tool" class:active={store.page === "player"} onclick={() => (store.page = "player")}>
-      <Icon name="home" /> <span class="label">{t("Home")}</span>
-    </button>
-    <button class="nav tool" class:active={store.page === "lastrun"} onclick={() => (store.page = "lastrun")}>
-      <Icon name="history" /> <span class="label">{t("Diagnostics")}</span>
-    </button>
-    {:else}
     <button class="nav tool" class:active={store.page === "home"} onclick={() => (store.page = "home")}>
       <Icon name="home" /> <span class="label">{t("Home")}</span>
     </button>
@@ -189,19 +242,15 @@
       {/each}
     {/if}
 
-    {/if}
-
     <div class="spacer"></div>
-    <button class="nav tool" onclick={() => store.setPlayerView(!store.playerView)} disabled={!!store.playerBusy}
-      title={store.playerView ? t("Port, check and enroll a mod, and edit Lua scripts") : t("Install, update and check CDAL in your game")}>
-      <Icon name={store.playerView ? "code" : "play"} /> <span class="label">{store.playerView ? t("Mod author tools") : t("Player view")}</span>
+    <button class="nav tool player-switch" onclick={() => store.setPlayerView(true)} disabled={!!store.playerBusy}
+      title={t("Install, update and check CDAL in your game")}>
+      <Icon name="play" size={16} /> <span class="label">{t("Player view")}</span>
     </button>
-    {#if !store.playerView}
     <label class="mode" title={t("Advanced mode shows every step, the ID browser, the Live log and the full scan details")}>
       <input type="checkbox" checked={store.advanced} onchange={(e) => store.setAdvanced((e.currentTarget as HTMLInputElement).checked)} />
       {t("Advanced mode")}
     </label>
-    {/if}
     <button class="nav tool" class:active={store.page === "settings"} onclick={() => (store.page = "settings")}>
       <Icon name="settings" /> <span class="label">{t("Settings")}</span>
     </button>
@@ -210,9 +259,7 @@
   <main>
     <header>
       <div class="crumb grow">
-        {#if store.playerView}
-          <span></span>
-        {:else if store.project}
+        {#if store.project}
           <Icon name="folder" size={16} />
           <span class="proj" title={store.project}>{store.modName || store.project}</span>
           <span class="path">{store.project}</span>
@@ -225,13 +272,13 @@
           {t("Game {build}", { build: store.doctor.game.build ?? t("build unknown to CDAL") })}
         </span>
       {/if}
-      {#if !store.playerView}<button
+      <button
         class="launch-btn"
         title={t("Launch Crimson Desert via Steam")}
         onclick={() => store.launchGame()}
       >
         <Icon name="play" size={13} /> {t("Launch Game")}
-      </button>{/if}
+      </button>
     </header>
 
     {#if store.fatal}
@@ -240,7 +287,6 @@
     <section class="content">
       {#if !inTauri}
         <div class="empty">{t("CDAL Studio runs as a desktop app. Start it with")} <code>npm run tauri dev</code>.</div>
-      {:else if store.page === "player"}<Player />
       {:else if store.page === "home"}<Home />
       {:else if store.page === "setup"}<Setup />
       {:else if store.page === "start"}<Start />
@@ -257,6 +303,9 @@
     </section>
   </main>
 </div>
+{/if}
+
+<BugReportModal />
 
 <div class="toasts" role="status" aria-live="polite">
   {#each store.toasts as toast (toast.id)}
@@ -268,17 +317,39 @@
 </div>
 
 <style>
+  .player-shell { display: flex; flex-direction: column; height: 100%; background: var(--bg); }
+  .topbar {
+    display: flex; align-items: center; gap: 16px; padding: 0 20px; min-height: 46px;
+    background: var(--side); border-bottom: 1px solid var(--line); flex-wrap: wrap;
+  }
+  .top-nav { display: flex; align-items: stretch; gap: 4px; align-self: stretch; background: transparent; border: none; padding: 0; overflow: visible; flex-direction: row; }
+  .top-tab {
+    all: unset; position: relative; cursor: pointer; padding: 0 12px; display: inline-flex; align-items: center;
+    font-size: 13.5px; font-weight: 500; color: var(--muted); white-space: nowrap;
+  }
+  .top-tab:hover { color: var(--text); }
+  .top-tab.active { color: var(--text); font-weight: 600; }
+  .top-tab.active::after { content: ""; position: absolute; left: 8px; right: 8px; bottom: 0; height: 2px; background: var(--accent); }
+  .top-tab:focus-visible { outline: 1px solid var(--text); outline-offset: -2px; }
+  .author-btn {
+    padding: 5px 12px; min-height: 30px; font-size: 13px; font-weight: 500;
+    background: var(--surface); border-color: var(--line2); color: var(--text);
+  }
+  .author-btn:hover { background: var(--sel); border-color: var(--muted); }
+  .author-btn :global(svg) { color: var(--accent); }
+  .footbar {
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+    padding: 8px 20px; border-top: 1px solid var(--line); background: var(--side); font-size: 12px;
+  }
+  .foot-left { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .update-note { color: var(--warn); font-weight: 500; }
+  .foot-links { display: flex; align-items: center; gap: 16px; }
   .shell { display: grid; grid-template-columns: 232px minmax(0, 1fr); height: 100%; }
   @media (max-width: 1080px) { .shell { grid-template-columns: 196px minmax(0, 1fr); } }
   nav { background: var(--side); border-right: 1px solid var(--line); padding: 14px 8px 10px; display: flex; flex-direction: column; gap: 1px; overflow: auto; }
-  .brand { display: flex; align-items: center; gap: 10px; padding: 2px 8px 10px; }
-  .mark { flex: none; display: block; }
-  .mark.dark { display: none; }
-  @media (prefers-color-scheme: dark) { :global(:root:not([data-theme="light"])) .mark.light { display: none; } :global(:root:not([data-theme="light"])) .mark.dark { display: block; } }
-  :global(:root[data-theme="dark"]) .mark.light { display: none; }
-  :global(:root[data-theme="dark"]) .mark.dark { display: block; }
-  .name { font: 500 14px var(--mono); letter-spacing: -0.02em; }
-  .sub { font-size: 11.5px; color: var(--muted); }
+  .brand { display: grid; gap: 2px; padding: 2px 8px 10px; }
+  .name { font-size: 13.5px; font-weight: 600; letter-spacing: -0.01em; }
+  .sub { font-size: 11.5px; color: var(--muted); font-family: var(--mono); }
   .group { font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); font-weight: 600; padding: 14px 8px 6px; }
   .nav { all: unset; position: relative; display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: var(--radius); cursor: pointer; color: var(--text); }
   .nav :global(svg) { color: var(--muted); flex: none; }
@@ -293,6 +364,9 @@
   .label { display: block; color: inherit; }
   .hint { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; font-size: 12px; color: var(--muted); line-height: 1.3; overflow: hidden; overflow-wrap: anywhere; }
   .spacer { flex: 1; }
+  .player-switch { background: var(--surface); border: 1px solid var(--line2); font-weight: 500; margin-bottom: 4px; }
+  .player-switch:hover { background: var(--sel); border-color: var(--muted); }
+  .player-switch :global(svg) { color: var(--accent); }
   .mode { display: flex; align-items: center; gap: 8px; padding: 6px 8px; font-size: 12.5px; color: var(--muted); cursor: pointer; }
   .mode input { width: auto; margin: 0; }
   main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }

@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use studio_core::catalog::{Catalog, Filter, Id};
 use studio_core::i18n::tr;
-use studio_core::{autoport, bsx_config, build, check, dev_bridge, doctor, enroll, features, hookslog, installer, lastrun, loader, plan, scaffold, scan, scripter, status, workcopy};
+use studio_core::{autoport, bsx_config, build, check, dev_bridge, doctor, enroll, features, hookslog, installer, lastrun, loader, pe, plan, scaffold, scan, scripter, status, workcopy};
 use tauri::{Emitter, Manager, State};
 use tauri_plugin_opener::OpenerExt;
 
@@ -24,6 +24,8 @@ struct AppState {
     notices: Mutex<Vec<String>>,
     /// The SDK ID list last looked at (path and change time), so a set-up check reads it only once.
     sdk_catalog_seen: Mutex<Option<(PathBuf, Option<std::time::SystemTime>)>>,
+    /// Fingerprint of the last logged doctor result so identical periodic checks do not spam studio.log.
+    last_doctor_log: Mutex<Option<String>>,
     settings_file: PathBuf,
     log_file: PathBuf,
     /// What the Hub and GitHub last said, for which game build, and when.
@@ -502,23 +504,35 @@ async fn run_doctor(st: State<'_, AppState>, game: Option<String>, sdk: Option<S
         .iter()
         .map(|c| format!("{}={:?}", c.id, c.state).to_lowercase())
         .collect();
-    st.log(
-        "INFO",
-        &format!(
-            "doctor: build {}; {}",
-            r.game
-                .as_ref()
-                .and_then(|g| g.build.clone())
-                .unwrap_or_else(|| "unknown".into()),
-            line.join(" ")
-        ),
+    let summary = format!(
+        "doctor: build {}; {}",
+        r.game
+            .as_ref()
+            .and_then(|g| g.build.clone())
+            .unwrap_or_else(|| "unknown".into()),
+        line.join(" ")
     );
-    for c in r
+    let warns: Vec<String> = r
         .checks
         .iter()
         .filter(|c| matches!(c.state, doctor::State::Fail | doctor::State::Warn))
-    {
-        st.log("WARN", &format!("doctor {}: {} {}", c.id, c.detail, c.fix));
+        .map(|c| format!("doctor {}: {} {}", c.id, c.detail, c.fix))
+        .collect();
+    let fingerprint = format!("{summary}\n{}", warns.join("\n"));
+    let changed = {
+        let mut last = st.last_doctor_log.lock().unwrap_or_else(|p| p.into_inner());
+        if last.as_deref() == Some(&fingerprint) {
+            false
+        } else {
+            *last = Some(fingerprint);
+            true
+        }
+    };
+    if changed {
+        st.log("INFO", &summary);
+        for w in warns {
+            st.log("WARN", &w);
+        }
     }
     Ok(r)
 }
@@ -1237,18 +1251,22 @@ struct PlayerStatus {
     status: status::Status,
     /// Every copy Steam has, when there is more than one and none is chosen: the player picks first.
     games: Vec<String>,
+    /// Running CDAL Companion / Studio version (e.g. "0.9.2").
+    app_version: String,
 }
 
 #[tauri::command]
 async fn player_status(st: State<'_, AppState>, game: Option<String>, fresh: bool) -> CmdResult<PlayerStatus> {
     let seen = st.online_seen.clone();
     work(&st, "player_status", move || {
+        let app_version = studio_core::STUDIO_VERSION.to_string();
         if game.is_none() {
             let games = doctor::find_games();
             if games.len() > 1 {
                 return Ok(PlayerStatus {
                     status: status::Status { local: None, loader: None, online: None, next: status::Next::ChooseGame },
                     games: games.iter().map(|g| g.display().to_string()).collect(),
+                    app_version,
                 });
             }
         }
@@ -1264,7 +1282,7 @@ async fn player_status(st: State<'_, AppState>, game: Option<String>, fresh: boo
             *seen = o.error.is_none().then(|| (Instant::now(), build.map(str::to_string), o.clone()));
             Some(o)
         };
-        Ok(PlayerStatus { status: status::read_with(game.as_deref().map(Path::new), ask), games: vec![] })
+        Ok(PlayerStatus { status: status::read_with(game.as_deref().map(Path::new), ask), games: vec![], app_version })
     })
     .await
 }
@@ -1754,20 +1772,635 @@ fn start_powershell(dir: &Path, script: &str, _title: &str) -> Result<(), String
 
 // ---------------------------------------------------------------- opening things
 
+/// Strips Windows extended-length verbatim prefixes (`\\?\` / `\\?\UNC\`) returned by `std::fs::canonicalize`
+/// so Windows Explorer, `open_path`, and copied paths always get normal Win32 paths.
+fn clean_win_path(p: &Path) -> String {
+    let s = p.display().to_string();
+    if let Some(rest) = s.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{rest}")
+    } else if let Some(rest) = s.strip_prefix(r"\\?\") {
+        rest.to_string()
+    } else {
+        s
+    }
+}
+
 #[tauri::command(async)]
 fn open_folder(app: tauri::AppHandle, path: String) -> CmdResult<()> {
-    let p = PathBuf::from(&path);
+    let raw = clean_win_path(Path::new(&path));
+    let p = PathBuf::from(&raw);
     let target = if p.is_dir() {
         p
     } else {
-        p.parent().map(Path::to_path_buf).ok_or_else(|| tr("No such folder: {folder}", &[("folder", path.clone())]))?
+        p.parent().map(Path::to_path_buf).ok_or_else(|| tr("No such folder: {folder}", &[("folder", raw.clone())]))?
     };
     if !target.is_dir() {
-        return Err(tr("{folder} isn't a folder", &[("folder", target.display().to_string())]));
+        return Err(tr("{folder} isn't a folder", &[("folder", clean_win_path(&target))]));
     }
+    let clean = clean_win_path(&target);
     app.opener()
-        .open_path(target.display().to_string(), None::<&str>)
-        .map_err(|e| tr("Windows couldn't open {folder}: {error}", &[("folder", target.display().to_string()), ("error", e.to_string())]))
+        .open_path(clean.clone(), None::<&str>)
+        .map_err(|e| tr("Windows couldn't open {folder}: {error}", &[("folder", clean), ("error", e.to_string())]))
+}
+
+#[tauri::command(async)]
+fn reveal_in_explorer(app: tauri::AppHandle, path: String) -> CmdResult<()> {
+    let clean = clean_win_path(Path::new(&path));
+    let p = PathBuf::from(&clean);
+    if !p.exists() {
+        return Err(tr("No such folder: {folder}", &[("folder", clean)]));
+    }
+    if p.is_file() {
+        app.opener()
+            .reveal_item_in_dir(&p)
+            .map_err(|e| tr("Windows couldn't open {folder}: {error}", &[("folder", clean), ("error", e.to_string())]))?;
+        return Ok(());
+    }
+    open_folder(app, clean)
+}
+
+// ---------------------------------------------------------------- game folder explorer (scoped strictly to bin64)
+
+#[derive(Serialize)]
+struct GameDirEntry {
+    name: String,
+    rel: String,
+    is_dir: bool,
+    size: u64,
+    modified_ms: Option<u64>,
+    ext: String,
+    role: String,
+    relevant: bool,
+}
+
+#[derive(Serialize)]
+struct GamePlace {
+    id: String,
+    rel: String,
+    exists: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    count: Option<usize>,
+}
+
+#[derive(Serialize)]
+struct GameScriptShortcut {
+    id: String,
+    name: String,
+    rel: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    entry_file: Option<String>,
+}
+
+#[derive(Serialize)]
+struct GameDirListing {
+    root: String,
+    rel: String,
+    abs_path: String,
+    exists: bool,
+    places: Vec<GamePlace>,
+    scripts: Vec<GameScriptShortcut>,
+    entries: Vec<GameDirEntry>,
+}
+
+#[derive(Serialize)]
+struct AsiFileInfo {
+    uses_cdal: bool,
+    file_version: Option<String>,
+    companion_files: Vec<String>,
+}
+
+#[derive(Serialize)]
+struct GameFilePreview {
+    name: String,
+    rel: String,
+    abs_path: String,
+    size: u64,
+    modified_ms: Option<u64>,
+    binary: bool,
+    truncated: bool,
+    tail_read: bool,
+    text: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    asi_info: Option<AsiFileInfo>,
+}
+
+/// Resolves a forward- or backslash-separated relative path strictly inside `root`, rejecting traversal or escapes.
+fn resolve_in_game_root(root: &Path, rel: &str) -> Result<(PathBuf, String), String> {
+    let canon_root = std::fs::canonicalize(root).map_err(|e| format!("Game folder not found: {e}"))?;
+    let mut parts: Vec<String> = Vec::new();
+    let trimmed = rel.trim();
+    if !trimmed.is_empty() {
+        if Path::new(trimmed).is_absolute() || trimmed.contains(':') {
+            return Err("Path must be relative to the game folder.".into());
+        }
+        for seg in trimmed.split(['/', '\\']) {
+            if seg.is_empty() || seg == "." {
+                continue;
+            }
+            if seg == ".." {
+                return Err("Path cannot leave the game folder.".into());
+            }
+            parts.push(seg.to_string());
+        }
+    }
+    let mut candidate = canon_root.clone();
+    for p in &parts {
+        candidate.push(p);
+    }
+    if candidate.exists() {
+        let canon = std::fs::canonicalize(&candidate).map_err(|e| format!("Couldn't resolve path: {e}"))?;
+        if !canon.starts_with(&canon_root) {
+            return Err("Path escapes the game folder.".into());
+        }
+        Ok((canon, parts.join("/")))
+    } else {
+        Ok((candidate, parts.join("/")))
+    }
+}
+
+fn classify_game_entry(name: &str, is_dir: bool, ext: &str) -> &'static str {
+    let lower = name.to_ascii_lowercase();
+    if is_dir {
+        return match lower.as_str() {
+            "cdal" => "CDAL",
+            "bsx" => "BSX",
+            "scripts" => "Lua",
+            "plugins" => "Plugins",
+            "runs" => "Logs",
+            "packs" => "Packs",
+            _ => "",
+        };
+    }
+    if lower == "cdal.dll" {
+        return "CDAL";
+    }
+    if lower == "bsx.asi" || lower.starts_with("bsx.") && ext == "dll" {
+        return "BSX";
+    }
+    if matches!(lower.as_str(), "winmm.dll" | "version.dll" | "dinput8.dll") {
+        return "Loader";
+    }
+    match ext {
+        "asi" => "ASI mod",
+        "lua" => "Lua",
+        "log" => "Log",
+        "ini" | "json" | "toml" | "cfg" => "Config",
+        "cdal" => "Data",
+        "cmd" | "ps1" | "bat" => "Tool",
+        "zip" => "Archive",
+        "md" | "txt" => "Text",
+        _ => "",
+    }
+}
+
+fn modified_millis(meta: &std::fs::Metadata) -> Option<u64> {
+    meta.modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .and_then(|d| u64::try_from(d.as_millis()).ok())
+}
+
+fn is_text_ext(ext: &str) -> bool {
+    matches!(
+        ext,
+        "log" | "txt" | "ini" | "json" | "toml" | "lua" | "md" | "cmd" | "bat" | "ps1" | "cfg" | "yml" | "yaml" | "csv" | "xml"
+    )
+}
+
+/// Decodes UTF-8 or UTF-16LE (such as BSX.ini) bytes into preview text, returning None for binary payloads.
+fn decode_preview_text(bytes: &[u8], ext: &str) -> Option<String> {
+    if bytes.is_empty() {
+        return Some(String::new());
+    }
+    // UTF-16LE BOM
+    if bytes.len() >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE {
+        let u16s: Vec<u16> = bytes[2..].chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+        return Some(String::from_utf16_lossy(&u16s));
+    }
+    // UTF-8 BOM
+    let body = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(bytes);
+    // Heuristic UTF-16LE without BOM (common for Windows INI files)
+    if body.len() >= 4 && body.len() % 2 == 0 {
+        let sample = &body[..body.len().min(512)];
+        let odd_zeros = sample.iter().skip(1).step_by(2).filter(|&&b| b == 0).count();
+        let even_zeros = sample.iter().step_by(2).filter(|&&b| b == 0).count();
+        if odd_zeros * 4 >= sample.len() && even_zeros == 0 {
+            let u16s: Vec<u16> = body.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+            return Some(String::from_utf16_lossy(&u16s));
+        }
+    }
+    if !is_text_ext(ext) && body.iter().take(4096).any(|&b| b == 0) {
+        return None;
+    }
+    if body.iter().take(4096).filter(|&&b| b == 0).count() > 2 {
+        return None;
+    }
+    Some(String::from_utf8_lossy(body).into_owned())
+}
+
+/// Standard locations where Ultimate ASI Loader loads .asi mods relative to bin64.
+const ASI_SEARCH_DIRS: &[&str] = &["", "scripts", "plugins"];
+
+fn count_asi_files(root: &Path) -> usize {
+    let mut n = 0;
+    for sub in ASI_SEARCH_DIRS {
+        let dir = if sub.is_empty() { root.to_path_buf() } else { root.join(sub) };
+        let Ok(rd) = std::fs::read_dir(&dir) else { continue };
+        for item in rd.flatten() {
+            let p = item.path();
+            if p.is_file() && p.extension().is_some_and(|e| e.eq_ignore_ascii_case("asi")) {
+                n += 1;
+            }
+        }
+    }
+    n
+}
+
+fn discover_asi_entries(root: &Path) -> Vec<GameDirEntry> {
+    let mut out = Vec::new();
+    for sub in ASI_SEARCH_DIRS {
+        let dir = if sub.is_empty() { root.to_path_buf() } else { root.join(sub) };
+        let Ok(rd) = std::fs::read_dir(&dir) else { continue };
+        for item in rd.flatten() {
+            let p = item.path();
+            if !p.is_file() || !p.extension().is_some_and(|e| e.eq_ignore_ascii_case("asi")) {
+                continue;
+            }
+            let Ok(meta) = item.metadata() else { continue };
+            let name = item.file_name().to_string_lossy().into_owned();
+            let entry_rel = if sub.is_empty() { name.clone() } else { format!("{sub}/{name}") };
+            let role = if name.eq_ignore_ascii_case("BSX.asi") {
+                "BSX"
+            } else {
+                let uses_cdal = std::fs::read(&p)
+                    .ok()
+                    .and_then(|b| pe::imports_bytes(&b).ok())
+                    .is_some_and(|i| i.iter().any(|d| d.eq_ignore_ascii_case("cdal.dll")));
+                if uses_cdal { "CDAL mod" } else { "ASI mod" }
+            };
+            out.push(GameDirEntry {
+                name,
+                rel: entry_rel,
+                is_dir: false,
+                size: meta.len(),
+                modified_ms: modified_millis(&meta),
+                ext: "asi".into(),
+                role: role.into(),
+                relevant: true,
+            });
+        }
+    }
+    out.sort_by(|a, b| a.name.to_ascii_lowercase().cmp(&b.name.to_ascii_lowercase()));
+    out
+}
+
+fn list_bsx_script_shortcuts(root: &Path) -> Vec<GameScriptShortcut> {
+    let dir = root.join("BSX").join("scripts");
+    let Ok(rd) = std::fs::read_dir(&dir) else { return vec![] };
+    let mut out = Vec::new();
+    for item in rd.flatten() {
+        let p = item.path();
+        if !p.is_dir() {
+            continue;
+        }
+        let id = item.file_name().to_string_lossy().into_owned();
+        if id.starts_with('.') {
+            continue;
+        }
+        let name = std::fs::read_to_string(p.join("script.json"))
+            .ok()
+            .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+            .and_then(|v| v.get("name").and_then(|n| n.as_str()).map(|s| s.trim().to_string()))
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| id.clone());
+        let entry_file = ["main.lua", "tweaks.json", "flow.json", "script.json"]
+            .into_iter()
+            .find(|f| p.join(f).is_file())
+            .map(str::to_string);
+        out.push(GameScriptShortcut {
+            rel: format!("BSX/scripts/{id}"),
+            id,
+            name,
+            entry_file,
+        });
+    }
+    out.sort_by(|a, b| a.name.to_ascii_lowercase().cmp(&b.name.to_ascii_lowercase()));
+    out
+}
+
+fn build_game_places(root: &Path, asi_count: usize, script_count: usize) -> Vec<GamePlace> {
+    let dir_place = |id: &str, p: &str, count: Option<usize>| {
+        let mut full = root.to_path_buf();
+        if !p.is_empty() {
+            for seg in p.split('/') {
+                full.push(seg);
+            }
+        }
+        let exists = full.is_dir();
+        GamePlace {
+            id: id.into(),
+            rel: p.into(),
+            exists,
+            count: exists.then_some(count).flatten(),
+        }
+    };
+    vec![
+        dir_place("root", "", None),
+        GamePlace {
+            id: "asi-mods".into(),
+            rel: "@asi".into(),
+            exists: asi_count > 0,
+            count: Some(asi_count),
+        },
+        dir_place("cdal", "CDAL", None),
+        dir_place("runs", "CDAL/runs", None),
+        dir_place("bsx", "BSX", None),
+        dir_place("scripts", "BSX/scripts", Some(script_count)),
+        dir_place("bsx-plugins", "BSX/plugins", None),
+    ]
+}
+
+fn find_asi_companions(root: &Path, target: &Path, norm_rel: &str) -> Vec<String> {
+    let Some(stem) = target.file_stem().and_then(|s| s.to_str()) else { return vec![] };
+    let Some(dir) = target.parent() else { return vec![] };
+    let parent_rel = norm_rel.rsplit_once('/').map(|(p, _)| p).unwrap_or("");
+    let Ok(rd) = std::fs::read_dir(dir) else { return vec![] };
+    let mut out = Vec::new();
+    for item in rd.flatten() {
+        let p = item.path();
+        if !p.is_file() || p == target {
+            continue;
+        }
+        let ext = p.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).unwrap_or_default();
+        if !is_text_ext(&ext) {
+            continue;
+        }
+        let fname = item.file_name().to_string_lossy().into_owned();
+        let fstem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+        if fstem.eq_ignore_ascii_case(stem)
+            || fname.to_ascii_lowercase().starts_with(&format!("{}.", stem.to_ascii_lowercase()))
+        {
+            let r = if parent_rel.is_empty() { fname } else { format!("{parent_rel}/{fname}") };
+            out.push(r);
+        }
+    }
+    let _ = root;
+    out.sort_by(|a, b| a.to_ascii_lowercase().cmp(&b.to_ascii_lowercase()));
+    out
+}
+
+/// Whether an entry directly inside `bin64` is relevant to CDAL, BSX, the ASI loader, or installed mods.
+fn is_bin64_relevant(name: &str, is_dir: bool, ext: &str, asi_stems: &std::collections::HashSet<String>) -> bool {
+    let lower = name.to_ascii_lowercase();
+    if is_dir {
+        return matches!(lower.as_str(), "cdal" | "bsx" | "scripts" | "plugins" | "mods" | "asi");
+    }
+    if matches!(ext, "asi" | "cdal" | "log") {
+        return true;
+    }
+    if lower.starts_with("cdal") || lower.starts_with("bsx") || lower.starts_with("optiscaler") || lower.starts_with("dmm") {
+        return true;
+    }
+    if matches!(
+        lower.as_str(),
+        "winmm.dll" | "winmm.ini" | "version.dll" | "version.ini" | "dinput8.dll" | "dinput8.ini" | "dxgi.dll" | "dxgi.ini" | "global.ini"
+    ) {
+        return true;
+    }
+    let stem = Path::new(&lower)
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("");
+    if !stem.is_empty() && asi_stems.contains(stem) {
+        return true;
+    }
+    asi_stems.iter().any(|s| lower.starts_with(&format!("{s}.")))
+}
+
+#[tauri::command]
+async fn game_dir_list(st: State<'_, AppState>, game: String, rel: String) -> CmdResult<GameDirListing> {
+    work(&st, "game_dir_list", move || {
+        let root = PathBuf::from(&game);
+        let scripts = list_bsx_script_shortcuts(&root);
+        if rel.trim() == "@asi" {
+            let entries = discover_asi_entries(&root);
+            let places = build_game_places(&root, entries.len(), scripts.len());
+            return Ok(GameDirListing {
+                root: clean_win_path(&root),
+                rel: "@asi".into(),
+                abs_path: clean_win_path(&root),
+                exists: root.is_dir(),
+                places,
+                scripts,
+                entries,
+            });
+        }
+
+        let (target, norm_rel) = resolve_in_game_root(&root, &rel)?;
+        let places = build_game_places(&root, count_asi_files(&root), scripts.len());
+
+        if !target.is_dir() {
+            return Ok(GameDirListing {
+                root: clean_win_path(&root),
+                rel: norm_rel,
+                abs_path: clean_win_path(&target),
+                exists: false,
+                places,
+                scripts,
+                entries: vec![],
+            });
+        }
+
+        let raw_items: Vec<(String, std::fs::Metadata)> = std::fs::read_dir(&target)
+            .map_err(s)?
+            .flatten()
+            .filter_map(|item| {
+                let meta = item.metadata().ok()?;
+                Some((item.file_name().to_string_lossy().into_owned(), meta))
+            })
+            .collect();
+
+        let is_root = norm_rel.is_empty();
+        let asi_stems: std::collections::HashSet<String> = if is_root {
+            raw_items
+                .iter()
+                .filter(|(n, m)| !m.is_dir() && Path::new(n).extension().is_some_and(|e| e.eq_ignore_ascii_case("asi")))
+                .filter_map(|(n, _)| Path::new(n).file_stem().and_then(|s| s.to_str()).map(|s| s.to_ascii_lowercase()))
+                .collect()
+        } else {
+            Default::default()
+        };
+
+        let mut entries: Vec<GameDirEntry> = Vec::new();
+        for (name, meta) in raw_items {
+            let is_dir = meta.is_dir();
+            let ext = if is_dir {
+                String::new()
+            } else {
+                Path::new(&name)
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .map(|e| e.to_ascii_lowercase())
+                    .unwrap_or_default()
+            };
+            let entry_rel = if norm_rel.is_empty() {
+                name.clone()
+            } else {
+                format!("{norm_rel}/{name}")
+            };
+            let role = classify_game_entry(&name, is_dir, &ext).to_string();
+            let relevant = !is_root || is_bin64_relevant(&name, is_dir, &ext, &asi_stems);
+            entries.push(GameDirEntry {
+                name,
+                rel: entry_rel,
+                is_dir,
+                size: if is_dir { 0 } else { meta.len() },
+                modified_ms: modified_millis(&meta),
+                ext,
+                role,
+                relevant,
+            });
+        }
+        entries.sort_by(|a, b| {
+            b.is_dir
+                .cmp(&a.is_dir)
+                .then_with(|| a.name.to_ascii_lowercase().cmp(&b.name.to_ascii_lowercase()))
+        });
+
+        Ok(GameDirListing {
+            root: clean_win_path(&root),
+            rel: norm_rel,
+            abs_path: clean_win_path(&target),
+            exists: true,
+            places,
+            scripts,
+            entries,
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+async fn game_file_preview(st: State<'_, AppState>, game: String, rel: String) -> CmdResult<GameFilePreview> {
+    work(&st, "game_file_preview", move || {
+        use std::io::{Read, Seek, SeekFrom};
+        let root = PathBuf::from(&game);
+        let (target, norm_rel) = resolve_in_game_root(&root, &rel)?;
+        let meta = std::fs::metadata(&target).map_err(s)?;
+        if !meta.is_file() {
+            return Err("Selected entry is not a file.".into());
+        }
+        let name = target
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| norm_rel.clone());
+        let ext = target
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|e| e.to_ascii_lowercase())
+            .unwrap_or_default();
+        let size = meta.len();
+        let modified_ms = modified_millis(&meta);
+
+        // Quick skip for known large binaries, with extra metadata for .asi mods.
+        if matches!(ext.as_str(), "dll" | "exe" | "asi" | "pdb" | "dmp" | "pak" | "cdal" | "zip" | "7z" | "png" | "jpg" | "dds") {
+            let asi_info = (ext == "asi").then(|| {
+                let uses_cdal = std::fs::read(&target)
+                    .ok()
+                    .and_then(|b| pe::imports_bytes(&b).ok())
+                    .is_some_and(|i| i.iter().any(|d| d.eq_ignore_ascii_case("cdal.dll")));
+                let file_version = pe::file_version(&target).filter(|v| v != "0.0.0.0" && v != "0.0.0");
+                let companion_files = find_asi_companions(&root, &target, &norm_rel);
+                AsiFileInfo {
+                    uses_cdal,
+                    file_version,
+                    companion_files,
+                }
+            });
+            return Ok(GameFilePreview {
+                name,
+                rel: norm_rel,
+                abs_path: clean_win_path(&target),
+                size,
+                modified_ms,
+                binary: true,
+                truncated: false,
+                tail_read: false,
+                text: String::new(),
+                asi_info,
+            });
+        }
+
+        const MAX_BYTES: u64 = 256 * 1024;
+        let mut f = std::fs::File::open(&target).map_err(s)?;
+        let truncated = size > MAX_BYTES;
+        let tail_read = truncated && ext == "log";
+        if tail_read {
+            let _ = f.seek(SeekFrom::End(-(MAX_BYTES as i64)));
+        }
+        let mut buf = Vec::with_capacity(size.min(MAX_BYTES) as usize);
+        f.take(MAX_BYTES).read_to_end(&mut buf).map_err(s)?;
+
+        // When reading from the middle of a log file, drop the leading partial line.
+        if tail_read {
+            if let Some(pos) = buf.iter().position(|&b| b == b'\n') {
+                buf.drain(..=pos);
+            }
+        }
+
+        match decode_preview_text(&buf, &ext) {
+            Some(text) => Ok(GameFilePreview {
+                name,
+                rel: norm_rel,
+                abs_path: clean_win_path(&target),
+                size,
+                modified_ms,
+                binary: false,
+                truncated,
+                tail_read,
+                text,
+                asi_info: None,
+            }),
+            None => Ok(GameFilePreview {
+                name,
+                rel: norm_rel,
+                abs_path: clean_win_path(&target),
+                size,
+                modified_ms,
+                binary: true,
+                truncated: false,
+                tail_read: false,
+                text: String::new(),
+                asi_info: None,
+            }),
+        }
+    })
+    .await
+}
+
+#[tauri::command(async)]
+fn run_collect_report(game: String) -> CmdResult<()> {
+    let root = PathBuf::from(&game);
+    let (script, _) = resolve_in_game_root(&root, "CDAL/Collect report.cmd")?;
+    if !script.is_file() {
+        return Err("Collect report.cmd was not found in bin64\\CDAL.".into());
+    }
+    let dir = clean_win_path(script.parent().unwrap_or(&root));
+    #[cfg(windows)]
+    {
+        std::process::Command::new("cmd.exe")
+            .args(["/C", "start", "", "/D"])
+            .arg(&dir)
+            .arg("Collect report.cmd")
+            .spawn()
+            .map_err(s)?;
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = dir;
+        Err("Collect report.cmd is Windows-only.".into())
+    }
 }
 
 const SITES: &[&str] = &[
@@ -1825,6 +2458,16 @@ fn log_tail(st: State<AppState>, max: usize) -> LogInfo {
     }
 }
 
+#[tauri::command(async)]
+fn log_clear(st: State<AppState>) -> CmdResult<()> {
+    if let Some(d) = st.log_file.parent() {
+        std::fs::create_dir_all(d).map_err(s)?;
+    }
+    std::fs::write(&st.log_file, "").map_err(s)?;
+    *st.last_doctor_log.lock().unwrap_or_else(|p| p.into_inner()) = None;
+    Ok(())
+}
+
 /// A report to paste into a bug report: versions, catalog, set-up checks and the log's tail, with the
 /// user's home folder replaced by %USERPROFILE%.
 #[tauri::command]
@@ -1840,7 +2483,7 @@ async fn diagnostics(st: State<'_, AppState>) -> CmdResult<String> {
     .map_err(s)?;
     let mut out = String::new();
     out += &format!(
-        "CDAL Studio {} on {} {}\n",
+        "CDAL Companion {} on {} {}\n",
         studio_core::STUDIO_VERSION,
         std::env::consts::OS,
         std::env::consts::ARCH
@@ -1910,7 +2553,7 @@ pub fn run() {
                 &log_file,
                 "INFO",
                 &format!(
-                    "CDAL Studio {} started on {} {}",
+                    "CDAL Companion {} started on {} {}",
                     studio_core::STUDIO_VERSION,
                     std::env::consts::OS,
                     std::env::consts::ARCH
@@ -1951,6 +2594,7 @@ pub fn run() {
                 last_poll_error: Mutex::new(None),
                 notices: Mutex::new(notices),
                 sdk_catalog_seen: Mutex::new(None),
+                last_doctor_log: Mutex::new(None),
                 settings_file,
                 log_file,
                 online_seen: Arc::default(),
@@ -2041,9 +2685,14 @@ pub fn run() {
             install_mod,
             start_request_tool,
             open_folder,
+            reveal_in_explorer,
+            game_dir_list,
+            game_file_preview,
+            run_collect_report,
             open_url,
             log_event,
             log_tail,
+            log_clear,
             diagnostics,
         ])
         .run(tauri::generate_context!())
@@ -2052,7 +2701,7 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::url_allowed;
+    use super::{clean_win_path, decode_preview_text, discover_asi_entries, find_asi_companions, is_bin64_relevant, resolve_in_game_root, url_allowed};
 
     #[test]
     fn open_url_allowlist_permits_discord_and_github() {
@@ -2064,5 +2713,50 @@ mod tests {
         assert!(!url_allowed("https://discord.gg/other"));
         assert!(!url_allowed("https://example.com/"));
         assert!(!url_allowed("file:///C:/Windows/System32/calc.exe"));
+    }
+
+    #[test]
+    fn game_explorer_rejects_path_traversal_and_decodes_utf16le() {
+        let dir = std::env::temp_dir().join(format!("cdal-explorer-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("BSX").join("scripts")).unwrap();
+
+        let (p, norm) = resolve_in_game_root(&dir, "BSX\\scripts").unwrap();
+        assert_eq!(norm, "BSX/scripts");
+        assert!(p.ends_with("scripts"));
+
+        assert!(resolve_in_game_root(&dir, "..").is_err());
+        assert!(resolve_in_game_root(&dir, "BSX/../../Windows").is_err());
+        assert!(resolve_in_game_root(&dir, "C:\\Windows").is_err());
+
+        let mut utf16 = vec![0xFFu8, 0xFE];
+        for cu in "Overlay.Enabled=1\r\n".encode_utf16() {
+            utf16.extend_from_slice(&cu.to_le_bytes());
+        }
+        assert_eq!(decode_preview_text(&utf16, "ini").as_deref(), Some("Overlay.Enabled=1\r\n"));
+        assert!(decode_preview_text(&[0, 1, 2, 0, 3, 0, 4], "bin").is_none());
+
+        std::fs::write(dir.join("RootMod.asi"), b"stub").unwrap();
+        std::fs::write(dir.join("RootMod.ini"), b"k=1").unwrap();
+        std::fs::create_dir_all(dir.join("plugins")).unwrap();
+        std::fs::write(dir.join("plugins").join("SubMod.asi"), b"stub").unwrap();
+        let found = discover_asi_entries(&dir);
+        let rels: Vec<&str> = found.iter().map(|e| e.rel.as_str()).collect();
+        assert_eq!(rels, vec!["RootMod.asi", "plugins/SubMod.asi"]);
+        assert_eq!(find_asi_companions(&dir, &dir.join("RootMod.asi"), "RootMod.asi"), vec!["RootMod.ini"]);
+
+        let stems = std::collections::HashSet::from(["rootmod".to_string()]);
+        assert!(is_bin64_relevant("CDAL", true, "", &stems));
+        assert!(is_bin64_relevant("cdal.dll", false, "dll", &stems));
+        assert!(is_bin64_relevant("winmm.dll", false, "dll", &stems));
+        assert!(is_bin64_relevant("RootMod.ini", false, "ini", &stems));
+        assert!(!is_bin64_relevant("steam_api64.dll", false, "dll", &stems));
+        assert!(!is_bin64_relevant("CrimsonDesert.exe", false, "exe", &stems));
+
+        assert_eq!(clean_win_path(std::path::Path::new(r"\\?\C:\Games\bin64\CDAL")), r"C:\Games\bin64\CDAL");
+        assert_eq!(clean_win_path(std::path::Path::new(r"\\?\UNC\srv\share\bin64")), r"\\srv\share\bin64");
+        assert_eq!(clean_win_path(std::path::Path::new(r"C:\Games\bin64")), r"C:\Games\bin64");
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

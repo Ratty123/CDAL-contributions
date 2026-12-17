@@ -2,7 +2,7 @@
 import { setLanguage, t } from "./i18n.svelte";
 import { api, logEvent, type CatalogInfo, type CheckReport, type Doctor, type Finding, type Inspection, type Plan, type PlayerAction, type PlayerOutcome, type PlayerStatus, type PlayerStep, type ScanResult, type Settings } from "./api";
 
-export type Page = "player" | "home" | "setup" | "start" | "scripter" | "inspector" | "map" | "check" | "ship" | "ids" | "log" | "lastrun" | "settings";
+export type Page = "player" | "player-status" | "player-files" | "home" | "setup" | "start" | "scripter" | "inspector" | "map" | "check" | "ship" | "ids" | "log" | "lastrun" | "settings";
 
 export interface PendingFlowSeed {
   kind: "give_item" | "teleport" | "event_trigger";
@@ -55,9 +55,13 @@ export const DISCORD_INVITE = "https://discord.gg/Ucyp39ayUX";
 
 /** The Hub: which mods work on the newest game version. */
 export const HUB = "https://cdal-dev.github.io/status/mods.html";
+/** The public CDAL repository, latest releases, and upstream Ultimate ASI Loader releases on GitHub. */
+export const REPO_URL = "https://github.com/cdal-dev/CDAL";
+export const RELEASES_URL = "https://github.com/cdal-dev/CDAL/releases/latest";
+export const UAL_RELEASES_URL = "https://github.com/ThirteenAG/Ultimate-ASI-Loader/releases/latest";
 
 /** The pages the player's side has. */
-export const PLAYER_PAGES: Page[] = ["player", "lastrun", "settings"];
+export const PLAYER_PAGES: Page[] = ["player", "player-status", "player-files", "lastrun", "settings"];
 /** The pages basic mode shows in the sidebar. Advanced mode shows every page. */
 export const BASIC_PAGES: Page[] = ["home", "map", "check", "ship", "lastrun"];
 
@@ -67,8 +71,14 @@ class Store {
   player = $state<PlayerStatus | null>(null);
   playerChecking = $state(false);
   playerBusy = $state<PlayerStep | null>(null);
-  /** "More" on the player's page: stays as the player left it, also after visiting another page. */
-  playerMore = $state(false);
+  /** Files left in bin64 after the most recent uninstall. */
+  playerKept = $state<string[]>([]);
+  /** Whether the player-facing Lua script approval dialog is open. */
+  reviewModal = $state(false);
+  /** Whether the guided GitHub bug report dialog is open. */
+  bugReportModal = $state(false);
+  /** Relative folder inside bin64 currently open in the Files explorer. */
+  filesRel = $state("");
   private playerAt = 0;
   /** Which way to port that Map's "Next: port it" opens on (Home's choice picks it). */
   portHow = $state<"ai" | "studio" | "ask">("ai");
@@ -111,6 +121,8 @@ class Store {
   fatal = $state<string | null>(null);
   pendingFlowSeed = $state<PendingFlowSeed | null>(null);
   pendingTweakItemSeed = $state<PendingTweakItemSeed | null>(null);
+  /** Installed BSX Lua script folder (and optional relative file) to open when switching to Lua Scripter. */
+  pendingScriptOpen = $state<{ folder: string; file?: string } | null>(null);
   toasts = $state<{ id: number; text: string; kind: "ok" | "error" }[]>([]);
 
   /** Advanced mode shows every step, tool and detail; basic mode (the default) only the plain path. */
@@ -118,15 +130,70 @@ class Store {
     return !!this.settings.advanced;
   }
 
-  /** The player's side of the window. A first start opens on it; someone who has opened a mod before stays with the mod tools. */
+  /** The player's side of the window. Opens in player view by default until the user switches to author tools. */
   get playerView(): boolean {
-    return this.settings.view ? this.settings.view === "player" : !this.settings.recent.length && !this.settings.advanced;
+    return this.settings.view !== "author";
   }
 
   async setPlayerView(on: boolean) {
     this.settings.view = on ? "player" : "author";
     this.page = on ? "player" : "home";
     await this.saveSettings();
+    if (on) void this.refreshPlayer();
+    else if (Date.now() - this.doctorAt > 15_000) void this.runDoctor();
+  }
+
+  openExternal(url: string) {
+    void api.openUrl(url).catch((e) => this.toast(String(e), "error"));
+  }
+
+  /** Opens the in-app Files explorer at a relative folder inside bin64 (e.g. "", "CDAL", "BSX/scripts"). */
+  openFiles(rel = "") {
+    this.filesRel = rel;
+    this.page = "player-files";
+  }
+
+  /** Opens a BSX Lua script folder (and optional file inside it) directly in Mod author tools -> Lua Scripter. */
+  async openInScripter(folder: string, file?: string) {
+    this.pendingScriptOpen = { folder, file };
+    this.settings.view = "author";
+    this.page = "scripter";
+    await this.saveSettings();
+  }
+
+  /** Runs a player install/update/repair/uninstall/auto-update action and toasts the outcome unless `done` is null. */
+  async runPlayerAction(action: PlayerAction, done: string | null): Promise<PlayerOutcome | null> {
+    this.playerKept = [];
+    const o = await this.runPlayer(action);
+    if (!o) return null;
+    if (o.code === 0) {
+      this.playerKept = o.kept;
+      if (done !== null) {
+        const none = t("Everything was already up to date.");
+        this.toast(o.status === "up-to-date" ? none : o.data_pending ? t("Done. CDAL's data for your game version isn't out yet.") : done);
+      }
+      return o;
+    }
+    const data = o.reason.startsWith("data-");
+    this.toast(
+      o.reason === "game-running" ? t("Close the game first, then try again.")
+        : o.reason === "bad-download" ? t("A downloaded file was damaged, so Companion didn't use it. Try again.")
+          : data ? t("CDAL's data for your game version isn't out yet. Nothing was changed.")
+            : o.message || o.reason || o.status,
+      "error",
+    );
+    return null;
+  }
+
+  async setOverlay(on: boolean) {
+    const game = this.player?.local?.bin64;
+    if (!game) return;
+    try {
+      await api.bsxConfigSet(game, [["Overlay.Enabled", on ? "1" : "0"]]);
+    } catch (e) {
+      this.toast(String(e), "error");
+    }
+    await this.refreshPlayer();
   }
 
   /** Reads the player's status again. `fresh` also asks the Hub and GitHub again instead of using an answer from the last minutes. */
@@ -167,15 +234,17 @@ class Store {
     }
   }
 
-  async addLoader() {
+  async addLoader(silent = false): Promise<boolean> {
     const game = this.player?.local?.bin64;
-    if (!game || this.playerBusy) return;
+    if (!game || this.playerBusy) return false;
     this.playerBusy = { step: "loader", detail: "" };
     try {
       await api.playerLoader(game);
-      this.toast(t("The ASI loader is in your game."));
+      if (!silent) this.toast(t("The ASI loader is in your game."));
+      return true;
     } catch (e) {
       this.toast(e instanceof Error ? e.message : String(e), "error");
+      return false;
     } finally {
       this.playerBusy = null;
       await this.refreshPlayer();
@@ -344,11 +413,14 @@ class Store {
     }
   }
 
-  /** Checks the set-up again when the author comes back to Studio (they may have installed something),
-   *  at most every 15 seconds. */
+  /** Checks the set-up again when the user comes back to the window (they may have installed something),
+   *  without running Author-only doctor checks while on the Player view. */
   refreshOnReturn() {
-    if (this.playerView && Date.now() - this.playerAt > 5_000) void this.refreshPlayer();
-    if (Date.now() - this.doctorAt > 15_000) void this.runDoctor();
+    if (this.playerView) {
+      if (Date.now() - this.playerAt > 5_000) void this.refreshPlayer();
+    } else if (Date.now() - this.doctorAt > 15_000) {
+      void this.runDoctor();
+    }
   }
 
   /** Opens a mod's folder. A folder that's gone is taken out of Recent, with a message. */
