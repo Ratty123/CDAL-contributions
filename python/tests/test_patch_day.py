@@ -415,9 +415,8 @@ def test_start_auto_repair_hook_passes_automation_flags_and_prefers_wmi_on_windo
 
 
 def test_check_game_preserves_verify_log_and_tail_on_failure(tmp_path, monkeypatch):
-    run = pd.Run(pd.Options(keep_mods=True, no_progress_window=True))
+    run = pd.Run(pd.Options(state_dir=tmp_path / "state", keep_mods=True, no_progress_window=True))
     run.build = "1.0.0.4090"
-    run.state = tmp_path / "state"
     run.dumps = tmp_path / "dumps"
     run.logs = tmp_path / "wt" / "logs"
     run.wt = tmp_path / "wt"

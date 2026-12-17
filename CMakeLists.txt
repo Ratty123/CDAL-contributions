@@ -146,7 +146,7 @@ endif()
 
 if(WIN32 AND CDAL_BUILD_TOOLS)
     add_executable(cdal-dump tools/dumper/cdal_dump.cpp)
-    target_link_libraries(cdal-dump PRIVATE cdal)
+    target_link_libraries(cdal-dump PRIVATE cdal psapi)
     target_compile_options(cdal-dump PRIVATE ${CDAL_WARNINGS})
 
     add_library(cdal_resolver SHARED tools/resolver/resolver_asi.cpp)

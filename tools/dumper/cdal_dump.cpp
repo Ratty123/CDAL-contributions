@@ -18,6 +18,7 @@
 #include "mapped_dump.hpp"
 #include "verify_disk.hpp"
 
+#include <psapi.h>
 #include <tlhelp32.h>
 
 #include <cstdio>
@@ -90,19 +91,67 @@ DWORD find_process(const std::wstring& name) {
     return pid;
 }
 
-bool main_module(DWORD pid, std::uintptr_t& base, std::size_t& size, std::wstring& name) {
-    HANDLE snap = ::CreateToolhelp32Snapshot(TH32CS_SNAPMODULE, pid);
-    if (snap == INVALID_HANDLE_VALUE) return false;
-    MODULEENTRY32W me{};
-    me.dwSize = sizeof me;
-    const bool ok = ::Module32FirstW(snap, &me) != FALSE;  // the first module is the executable
-    if (ok) {
-        base = reinterpret_cast<std::uintptr_t>(me.modBaseAddr);
-        size = me.modBaseSize;
-        name = me.szModule;
+std::wstring win32_error_text(DWORD err) {
+    wchar_t* buf = nullptr;
+    const DWORD flags = FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS;
+    const DWORD n = ::FormatMessageW(flags, nullptr, err, 0, reinterpret_cast<LPWSTR>(&buf), 0, nullptr);
+    std::wstring msg;
+    if (n && buf) {
+        msg.assign(buf, n);
+        while (!msg.empty() && (msg.back() == L'\r' || msg.back() == L'\n' || msg.back() == L' ')) msg.pop_back();
     }
-    ::CloseHandle(snap);
-    return ok;
+    if (buf) ::LocalFree(buf);
+    return msg;
+}
+
+bool main_module_psapi(HANDLE proc, std::uintptr_t& base, std::size_t& size, std::wstring& name, DWORD& last_err) {
+    for (int attempt = 0; attempt < 15; ++attempt) {
+        HMODULE mod = nullptr;
+        DWORD needed = 0;
+        if (::EnumProcessModulesEx(proc, &mod, sizeof mod, &needed, LIST_MODULES_ALL) && mod) {
+            MODULEINFO mi{};
+            if (::GetModuleInformation(proc, mod, &mi, sizeof mi)) {
+                base = reinterpret_cast<std::uintptr_t>(mi.lpBaseOfDll);
+                size = static_cast<std::size_t>(mi.SizeOfImage);
+                wchar_t buf[MAX_PATH]{};
+                const DWORD len = ::GetModuleBaseNameW(proc, mod, buf, MAX_PATH);
+                name = len ? std::wstring(buf, len) : L"main";
+                return true;
+            }
+        }
+        last_err = ::GetLastError();
+        if (last_err != ERROR_PARTIAL_COPY && last_err != ERROR_BAD_LENGTH && last_err != ERROR_ACCESS_DENIED)
+            break;
+        ::Sleep(100);
+    }
+    return false;
+}
+
+bool main_module(HANDLE proc, DWORD pid, std::uintptr_t& base, std::size_t& size, std::wstring& name, DWORD& last_err) {
+    // TH32CS_SNAPMODULE routinely returns ERROR_BAD_LENGTH or ERROR_PARTIAL_COPY while a newly started
+    // process is still initializing its loader/protector tables; retry before falling back to PSAPI.
+    for (int attempt = 0; attempt < 30; ++attempt) {
+        HANDLE snap = ::CreateToolhelp32Snapshot(TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32, pid);
+        if (snap != INVALID_HANDLE_VALUE) {
+            MODULEENTRY32W me{};
+            me.dwSize = sizeof me;
+            const bool ok = ::Module32FirstW(snap, &me) != FALSE;  // the first module is the executable
+            last_err = ok ? ERROR_SUCCESS : ::GetLastError();
+            if (ok) {
+                base = reinterpret_cast<std::uintptr_t>(me.modBaseAddr);
+                size = me.modBaseSize;
+                name = me.szModule;
+            }
+            ::CloseHandle(snap);
+            if (ok) return true;
+        } else {
+            last_err = ::GetLastError();
+        }
+        if (last_err != ERROR_BAD_LENGTH && last_err != ERROR_PARTIAL_COPY && last_err != ERROR_ACCESS_DENIED)
+            break;
+        ::Sleep(100);
+    }
+    return main_module_psapi(proc, base, size, name, last_err);
 }
 
 bool write_file(const std::wstring& path, const void* data, std::size_t n) {
@@ -196,16 +245,29 @@ int wmain(int argc, wchar_t** argv) {
         ::Sleep(static_cast<DWORD>(delay) * 1000);
     }
 
-    HANDLE proc = ::OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ, FALSE, pid);
+    HANDLE proc = nullptr;
+    DWORD open_err = ERROR_SUCCESS;
+    for (int attempt = 0; attempt < 15; ++attempt) {
+        proc = ::OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ, FALSE, pid);
+        if (proc) break;
+        open_err = ::GetLastError();
+        if (open_err != ERROR_ACCESS_DENIED && open_err != ERROR_PARTIAL_COPY) break;
+        ::Sleep(200);
+    }
     if (!proc) {
-        std::fwprintf(stderr, L"OpenProcess(%lu) failed: error %lu\n", pid, ::GetLastError());
+        const auto txt = win32_error_text(open_err);
+        std::fwprintf(stderr, L"OpenProcess(%lu) failed: error %lu%ls%ls\n", pid, open_err,
+                      txt.empty() ? L"" : L" (", txt.empty() ? L"" : (txt + L")").c_str());
         return 1;
     }
     std::uintptr_t base = 0;
     std::size_t size = 0;
     std::wstring modname;
-    if (!main_module(pid, base, size, modname)) {
-        std::fwprintf(stderr, L"cannot list modules of process %lu: error %lu\n", pid, ::GetLastError());
+    DWORD mod_err = ERROR_SUCCESS;
+    if (!main_module(proc, pid, base, size, modname, mod_err)) {
+        const auto txt = win32_error_text(mod_err);
+        std::fwprintf(stderr, L"cannot list modules of process %lu: error %lu%ls%ls\n", pid, mod_err,
+                      txt.empty() ? L"" : L" (", txt.empty() ? L"" : (txt + L")").c_str());
         ::CloseHandle(proc);
         return 1;
     }

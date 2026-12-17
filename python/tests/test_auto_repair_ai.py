@@ -535,24 +535,26 @@ def test_defaults_are_tier_0_parallel_neon_and_overrideable(monkeypatch):
               "CDAL_REPAIR_WORKERS", "CDAL_REPAIR_BATCH_SIZE"):
         monkeypatch.delenv(k, raising=False)
     a = ar.parse(["--build", NEW, "--repo", "/tmp"])
-    assert (a.engine, a.max_tier, a.enrolled_only, a.workers, a.batch_size, a.min_mods, a.model) == (
-        "agy", 0, False, 6, 6, 0, "gemini-4-neon-high")
+    assert (a.engine, a.max_tier, a.enrolled_only, a.workers, a.batch_size, a.min_mods, a.model, a.worker_timeout) == (
+        "agy", 0, False, 8, 4, 0, "gemini-4-neon-medium", 900)
     assert ar.parse(["--build", NEW, "--repo", "/tmp", "--enrolled-only"]).enrolled_only is True
+    assert ar.parse(["--build", NEW, "--repo", "/tmp", "--no-queue"]).queue is None
+    assert ar.parse(["--build", NEW, "--repo", "/tmp", "--worker-timeout", "300"]).worker_timeout == 300
     serial = ar.parse(["--build", NEW, "--repo", "/tmp", "--workers", "1"])
-    assert (serial.engine, serial.workers, serial.model) == ("agy", 1, "gemini-4-neon-xhigh")
+    assert (serial.engine, serial.workers, serial.model, serial.worker_timeout) == ("agy", 1, "gemini-4-neon-xhigh", 3600)
     prev = ar.parse(["--build", NEW, "--repo", "/tmp", "--preview-only", "/tmp/prev"])
-    assert (prev.workers, prev.batch_size) == (1, 6)
+    assert (prev.workers, prev.batch_size) == (1, 4)
     monkeypatch.setenv("CDAL_REPAIR_WORKERS", "4")
     monkeypatch.setenv("CDAL_REPAIR_BATCH_SIZE", "8")
     env_p = ar.parse(["--build", NEW, "--repo", "/tmp"])
-    assert (env_p.workers, env_p.batch_size, env_p.model) == (4, 8, "gemini-4-neon-high")
+    assert (env_p.workers, env_p.batch_size, env_p.model) == (4, 8, "gemini-4-neon-medium")
     monkeypatch.delenv("CDAL_REPAIR_WORKERS")
     monkeypatch.delenv("CDAL_REPAIR_BATCH_SIZE")
     assert ar.parse(["--build", NEW, "--repo", "/tmp", "--workers", "3", "--model", "gemini-4-carbon-high"]).model == "gemini-4-carbon-high"
     c = ar.parse(["--build", NEW, "--repo", "/tmp", "--engine", "claude", "--workers", "1"])
     assert (c.engine, c.workers, c.model) == ("claude", 1, None)
     d = ar.parse(["--build", NEW, "--repo", "/tmp", "--engine", "claude"])
-    assert (d.engine, d.workers, d.model) == ("claude", 6, "sonnet")
+    assert (d.engine, d.workers, d.model) == ("claude", 8, "sonnet")
     assert ar.parse(["--build", NEW, "--repo", "/tmp", "--engine", "claude", "--workers", "3", "--model", "opus"]).model == "opus"
     # Passing --claude-bin explicitly selects claude when --engine and CDAL_REPAIR_ENGINE are unset.
     e = ar.parse(["--build", NEW, "--repo", "/tmp", "--claude-bin", "/tmp/claude.py", "--workers", "1"])
@@ -560,9 +562,11 @@ def test_defaults_are_tier_0_parallel_neon_and_overrideable(monkeypatch):
     monkeypatch.setenv("CDAL_REPAIR_ENGINE", "claude")
     assert ar.parse(["--build", NEW, "--repo", "/tmp"]).engine == "claude"
     with pytest.raises(SystemExit):
-        ar.parse(["--build", NEW, "--repo", "/tmp", "--workers", "11"])
+        ar.parse(["--build", NEW, "--repo", "/tmp", "--workers", "13"])
     with pytest.raises(SystemExit):
         ar.parse(["--build", NEW, "--repo", "/tmp", "--batch-size", "0"])
+    with pytest.raises(SystemExit):
+        ar.parse(["--build", NEW, "--repo", "/tmp", "--worker-timeout", "10"])
     assert "Bash(" + sys.executable + " *)" in ar.CLAUDE_TOOLS
     assert not {"Edit", "Write"} & set(ar.RESEARCH_TOOLS)
 
@@ -1028,19 +1032,39 @@ def test_agy_serial_batch_commits_and_retries_with_conversation(repo):
     assert "per worker: batch 1 2,000 tok" in log
 
 
-def test_agy_parallel_workers_enforce_read_only_worktree_and_neon_high(repo, monkeypatch):
+def test_agy_parallel_workers_enforce_read_only_worktree_and_neon_medium(repo, monkeypatch):
     monkeypatch.setenv("FAKE_PLAN", json.dumps(good_plan()))
-    # Default workers (6) and batch size (6) run parallel read-only gemini-4-neon-high workers automatically.
+    # Default workers (8) and batch size (4) run parallel read-only gemini-4-neon-medium workers automatically
+    # with pre-extracted batch symbols.json and inline diff-query cheat-sheet.
     assert run_agy(repo, "research") == 0
     doc = remote_build(repo)
     assert {k: doc["values"][k]["value"] for k in ("1", "6")} == {"1": "0x1180", "6": "0x2080"}
     assert "2" not in doc["values"]
     c = calls(repo)
     assert len(c) == 1
-    assert c[0]["argv"][c[0]["argv"].index("--model") + 1] == "gemini-4-neon-high"
+    assert c[0]["argv"][c[0]["argv"].index("--model") + 1] == "gemini-4-neon-medium"
+    assert c[0]["argv"][c[0]["argv"].index("--print-timeout") + 1] == "900s"
+    prompt_txt = ar.research_prompt(NEW, OLD, {"n": 1, "tier": 2, "items": [{"id": 1}]},
+                                    Path("m.json"), Path("dq.py"), 1234, Path("p.json"), syms=Path("symbols.json"))
+    assert "symbols.json" in prompt_txt and "diff-query commands" in prompt_txt
     s0 = c[0]["settings"]
     assert any(rule.startswith("write_file(") and "research" in rule for rule in s0["permissions"]["deny"])
     assert any(rule.startswith("write_file(") for rule in s0["permissions"]["allow"])
+
+
+def test_agy_parallel_escalates_unresolved_tier0_to_neon_high(repo, monkeypatch):
+    # First worker call (neon-medium) leaves Tier 0 ID 1; automatic escalation retries Tier 0 ID 1 on neon-high.
+    q = repo["work"] / "dumps" / f"repair-queue-{NEW}.json"
+    q.parent.mkdir(parents=True, exist_ok=True)
+    q.write_text(json.dumps({"queue": [{"id": 1, "name": "Test::A", "kind": "code", "tier": 0,
+                                        "users": ["enrolled: Core Mod"], "enrolled_mods": ["Core Mod"],
+                                        "file": "pack.json", "old_value": "0x1100", "why": ["broken"]}]}))
+    monkeypatch.setenv("FAKE_PLAN", json.dumps({"1": {"id": 1, "action": "leave", "note": "retry me"}}))
+    assert run_agy(repo, "research", "--max-tier", "0") == ar.EXIT_FAILED
+    c = calls(repo)
+    models = [x["argv"][x["argv"].index("--model") + 1] for x in c]
+    assert models == ["gemini-4-neon-medium", "gemini-4-neon-high"]
+    assert "escalating 1 unresolved Tier 0 ID(s) to gemini-4-neon-high" in log_text(repo)
 
 
 def test_agy_preflight_checks_binary_and_login_status(repo, monkeypatch):
