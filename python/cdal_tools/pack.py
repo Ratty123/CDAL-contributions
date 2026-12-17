@@ -135,16 +135,16 @@ def fingerprint(md, img: pe.Image, start: int, end: int) -> str:
     constants masked: equal when a rebuild only moved code and data, different when the code changed."""
     h = hashlib.sha256()
     pos = start
+    data = img.data
     while pos < end:
-        insn = next(md.disasm(img.data[pos : min(end, pos + 15)], pos), None)
-        if insn is None:  # bytes capstone can't decode (data in code): hash them as they are
-            h.update(b"\x01" + img.data[pos : pos + 1])
+        for insn in md.disasm(data[pos:end], pos):
+            toks = _insn_tokens(insn)
+            h.update(bytes([len(toks)]) + bytes(0xFF if t is None else t for t in toks)
+                     + bytes(t is None for t in toks))
+            pos = insn.address + insn.size
+        if pos < end:  # bytes capstone can't decode (data in code): hash them as they are
+            h.update(b"\x01" + data[pos : pos + 1])
             pos += 1
-            continue
-        toks = _insn_tokens(insn)
-        h.update(bytes([len(toks)]) + bytes(0xFF if t is None else t for t in toks)
-                 + bytes(t is None for t in toks))
-        pos += insn.size
     return h.hexdigest()
 
 
@@ -233,6 +233,8 @@ def _rel32_hits(img: pe.Image, targets: set[int], window: int = 0) -> dict[int, 
     """Every place in the scanned sections that reads as a rel32 landing on a target, or up to `window`
     bytes before one: address it lands on -> [(rel32 position, bytes after it in the instruction)].
     One pass with numpy; most hits are not instructions, so check each with _ref_insn."""
+    if not targets:
+        return {}
     np = _numpy()
     want = np.array(sorted(targets), dtype=np.int64)
     lo, hi = int(want[0]) - window, int(want[-1])
@@ -240,22 +242,39 @@ def _rel32_hits(img: pe.Image, targets: set[int], window: int = 0) -> dict[int, 
     chunk = 1 << 24
     for start, end in img.scan_ranges():
         for c in range(start, end - 3, chunk):
+            span = min(chunk, end - 3 - c)
             for r in range(4):  # the 4-byte values at c+r, c+r+4, ...
-                n = (min(chunk, end - 3 - c) - r + 3) // 4
+                n = (span - r + 3) // 4
                 if n <= 0:
                     continue
-                v = np.frombuffer(img.data, dtype="<i4", count=n, offset=c + r).astype(np.int64)
-                pos = np.arange(c + r, c + r + 4 * n, 4, dtype=np.int64)
-                t = pos + 4 + v
+                min_pos = c + r
+                max_pos = min_pos + 4 * (n - 1)
+                vmin = max(-2147483648, lo - max_pos - 8)
+                vmax = min(2147483647, hi - min_pos - 4)
+                if vmin > vmax:
+                    continue
+                v32 = np.frombuffer(img.data, dtype="<i4", count=n, offset=min_pos)
+                pre = np.nonzero((v32 >= vmin) & (v32 <= vmax))[0]
+                if not len(pre):
+                    continue
+                pos = min_pos + pre.astype(np.int64) * 4
+                t = pos + 4 + v32[pre].astype(np.int64)
+                cand = np.nonzero((t >= lo - 4) & (t <= hi))[0]
+                if not len(cand):
+                    continue
+                tc = t[cand]
+                pc = pos[cand]
                 for k in (0, 1, 2, 4):  # an immediate of k bytes may follow the displacement
-                    tk = t + k
-                    idx = np.nonzero((tk >= lo) & (tk <= hi))[0]
-                    if not len(idx):
+                    tk = tc + k
+                    in_r = (tk >= lo) & (tk <= hi)
+                    if not in_r.any():
                         continue
-                    i = np.searchsorted(want, tk[idx])
-                    gap = want[np.minimum(i, len(want) - 1)] - tk[idx]
+                    idx = np.nonzero(in_r)[0]
+                    tk_sub = tk[idx]
+                    i = np.searchsorted(want, tk_sub)
+                    gap = want[np.minimum(i, len(want) - 1)] - tk_sub
                     for j in idx[(i < len(want)) & (gap >= 0) & (gap <= window)]:
-                        out.setdefault(int(tk[j]), []).append((int(pos[j]), k))
+                        out.setdefault(int(tk[j]), []).append((int(pc[j]), k))
     return out
 
 
@@ -265,7 +284,7 @@ def _ref_insn(md, img: pe.Image, p: int, k: int) -> tuple[int, int, int, bool] |
     from capstone import x86
 
     for at in range(p - 1, max(p - 12, -1), -1):
-        insn = next(md.disasm(img.data[at : at + 15], at), None)
+        insn = next(md.disasm(img.data[at : at + 15], at, 1), None)
         if insn is None or at + insn.size != p + 4 + k or (p - at, 4) not in _wild_ranges(insn, wild_rel8=False, wild_stack=False):
             continue
         return at, p - at, insn.size, bool(set(insn.groups) & {x86.X86_GRP_JUMP, x86.X86_GRP_CALL})
@@ -284,6 +303,23 @@ def find_references(md, img: pe.Image, targets: set[int]) -> dict[int, list[tupl
             if r:
                 out[target].append(r)
     return out
+
+
+def cached_references(md, img: pe.Image, targets: set[int],
+                      cache: dict[int, list[tuple[int, int, int, bool]]] | None = None
+                      ) -> dict[int, list[tuple[int, int, int, bool]]]:
+    """`find_references` backed by a per-image `cache` (target -> refs). Only targets not yet in `cache`
+    scan the image; when `cache` is None, calls `find_references` directly."""
+    if not targets:
+        return {}
+    if cache is None:
+        return find_references(md, img, targets)
+    missing = {t for t in targets if t not in cache}
+    if missing:
+        found = find_references(md, img, missing)
+        for t in missing:
+            cache[t] = found.get(t, [])
+    return {t: cache[t] for t in targets}
 
 
 def nearest_used(md, img: pe.Image, targets: set[int], funcs: Functions, window: int = 0x1000,
@@ -469,7 +505,8 @@ class CodeMap(Functions):
         return self.leaves[i]
 
 
-def sign(spec: PackSpec, img: pe.Image, log=print, md=None, funcs: "CodeMap | None" = None) -> SignResult:
+def sign(spec: PackSpec, img: pe.Image, log=print, md=None, funcs: "CodeMap | None" = None,
+         refs_cache: dict[int, list[tuple[int, int, int, bool]]] | None = None) -> SignResult:
     """Writes a signature for every site of the pack, from the reference build's image.
 
     A site gets the first of these that matches exactly once and leads back to it:
@@ -577,7 +614,7 @@ def sign(spec: PackSpec, img: pe.Image, log=print, md=None, funcs: "CodeMap | No
         if found[t] is None:
             rest.add(t)
     clock = time.monotonic()
-    refs = find_references(md, img, rest) if rest else {}
+    refs = cached_references(md, img, rest, refs_cache) if rest else {}
     if rest:
         log(f"  Looked for the code that uses {len(rest)} sites in {time.monotonic() - clock:.0f} s")
     for t in sorted(rest):
@@ -615,7 +652,7 @@ def sign(spec: PackSpec, img: pe.Image, log=print, md=None, funcs: "CodeMap | No
     want = {q for t, cands in tables.items() if not found[t] for q, _ in cands}
     if want:
         clock = time.monotonic()
-        trefs = find_references(md, img, want)
+        trefs = cached_references(md, img, want, refs_cache)
         log(f"  Looked for the code that uses {len(want)} tables of pointers in {time.monotonic() - clock:.0f} s")
         for t, cands in tables.items():
             for q, at in cands:
@@ -658,7 +695,7 @@ def sign(spec: PackSpec, img: pe.Image, log=print, md=None, funcs: "CodeMap | No
     callers = {f for t, v in via.items() if not found[t] for f, *_ in v if fsig.get(f, 0) is None}
     if callers:
         clock = time.monotonic()
-        crefs = find_references(md, img, callers)
+        crefs = cached_references(md, img, callers, refs_cache)
         log(f"  Looked for the callers of {len(callers)} functions in {time.monotonic() - clock:.0f} s")
         for f in sorted(callers):
             for at, off, size, _ in users(sorted(crefs[f], key=lambda r: (not r[3], r[0])), 8):

@@ -89,7 +89,7 @@ def _offset_anchor(img: pe.Image, sym: sourcedb.Symbol, value: int):
 
 
 def _sign(name: str, build: str, img: pe.Image, sites: list[dict], root: Path, log, md=None,
-          funcs=None) -> pack.SignResult:
+          funcs=None, refs_cache: dict | None = None) -> pack.SignResult:
     """Signs a throwaway pack of `sites` on `img` in `root`, and writes its database there."""
     root.mkdir(parents=True, exist_ok=True)
     doc = {"pack": pack.PACK_FORMAT, "name": name,
@@ -98,7 +98,7 @@ def _sign(name: str, build: str, img: pe.Image, sites: list[dict], root: Path, l
            "sites": sites}
     (root / "pack.json").write_text(json.dumps(doc), encoding="utf-8")
     spec = pack.load_spec(root / "pack.json")
-    res = pack.sign(spec, img, log=log, md=md, funcs=funcs)
+    res = pack.sign(spec, img, log=log, md=md, funcs=funcs, refs_cache=refs_cache)
     pack.write_signed(spec, res)
     return res
 
@@ -395,8 +395,9 @@ def _by_slots(db, old_img: pe.Image, new_img: pe.Image, items: list[Suggestion],
             elif s.kind in ("code", "offset", "data") or s.old_value != sm.old_func:
                 m = _overlay(shared, sm.old_func, sm.new_func, "rtti-aligned")
                 if s.kind == "data" and not refs:
-                    refs.update(pack.find_references(shared.md, shared.old_img,
-                                                     {x.old_value for x in items if x.kind == "data"}))
+                    cache = shared.refs_cache(shared.old_img) if hasattr(shared, "refs_cache") else None
+                    refs.update(pack.cached_references(shared.md, shared.old_img,
+                                                       {x.old_value for x in items if x.kind == "data"}, cache))
                 f = match.find(shared.md, m, sym, s.old_value, refs)
             else:
                 continue
@@ -423,7 +424,8 @@ def _by_functions(db: sourcedb.SourceDB, old: sourcedb.Build, new_build: str, it
     progress(f"{len(m.pairs)} of {len(shared.old_prog.starts)} functions matched; placing {len(items)} IDs")
     by_id = db.by_id()
     datas = {s.old_value for s in items if s.kind == "data"}
-    refs = pack.find_references(shared.md, shared.old_img, datas) if datas else {}
+    cache = shared.refs_cache(shared.old_img) if hasattr(shared, "refs_cache") else None
+    refs = pack.cached_references(shared.md, shared.old_img, datas, cache) if datas else {}
     out = []
     for s in items:
         f = match.find(shared.md, m, by_id[s.id], s.old_value, refs)
@@ -496,7 +498,9 @@ def _write_signatures(new_build: str, new_img: pe.Image, placed: list, shared, l
         return
     with tempfile.TemporaryDirectory() as tmp:
         docs = [{"name": s.name, "rva": hex(site), "kind": _SITE_KIND[s.kind]} for s, site, _ in placed]
-        signed = _sign("cdal-repair", new_build, new_img, docs, Path(tmp), log, shared.md, shared.new_codemap)
+        new_cache = shared.refs_cache(new_img) if hasattr(shared, "refs_cache") else None
+        signed = _sign("cdal-repair", new_build, new_img, docs, Path(tmp), log, shared.md, shared.new_codemap,
+                       refs_cache=new_cache)
         failed = dict(signed.failed)
         by_name = {sym["name"]: sym for sym in signed.symbols}
         for s, _site, read in placed:
@@ -640,7 +644,9 @@ def _by_bytes(db: sourcedb.SourceDB, old: sourcedb.Build, old_img: pe.Image, new
 
     with tempfile.TemporaryDirectory() as tmp:
         old_root = Path(tmp) / "old"
-        signed = _sign("cdal-repair", old.build, old_img, sites, old_root, log, md, old_map)
+        old_cache = shared.refs_cache(old_img) if shared is not None and hasattr(shared, "refs_cache") else None
+        new_cache = shared.refs_cache(new_img) if shared is not None and hasattr(shared, "refs_cache") else None
+        signed = _sign("cdal-repair", old.build, old_img, sites, old_root, log, md, old_map, refs_cache=old_cache)
         why = dict(signed.failed)
         names = {sym["name"]: sym["id"] for sym in signed.symbols}
         res = pack.resolve(old_root / "db", new_img)
@@ -674,7 +680,8 @@ def _by_bytes(db: sourcedb.SourceDB, old: sourcedb.Build, old_img: pe.Image, new
                 s.value = r.value if r.ok else None
         if not new_sites:
             return [out[i] for i in ids]
-        resigned = _sign("cdal-repair", new_build, new_img, new_sites, Path(tmp) / "new", log, md, new_map)
+        resigned = _sign("cdal-repair", new_build, new_img, new_sites, Path(tmp) / "new", log, md, new_map,
+                         refs_cache=new_cache)
         failed_new = dict(resigned.failed)
         for sym in resigned.symbols:
             s = next(x for x in out.values() if x.name == sym["name"])

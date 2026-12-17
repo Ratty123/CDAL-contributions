@@ -1262,3 +1262,37 @@ def test_sync_with_main_auto_resolves_generated_file_conflicts(repo):
     ar.git(repo["work"], "worktree", "remove", "--force", str(wt_main2), check=True)
     assert r.sync_with_main() is False
     assert ar.git(repo["work"], "status", "--porcelain", check=True).stdout == ""
+
+
+def test_incremental_resolve_both_matches_full_and_preserves_base(tmp_path, fixture_exe):
+    root = tmp_path / "wt"
+    fixture.write_source_db(root / "db")
+    images = {"new": fixture_exe, "previous": fixture_exe}
+    full = ar.resolve_both(root, images, None, tmp_path, lambda *a: None)
+    base = {
+        side: {"values": dict(data["values"]),
+               "meta": {**data["meta"], "ids": dict(data["meta"]["ids"])}}
+        for side, data in full.items()
+    }
+    # Simulate one ID (25) missing in base and another (24) present in base, then resolve only {24, 25}.
+    base["new"]["values"].pop(25, None)
+    base["new"]["values"][24] = 0xDEADBEEF
+    base_snapshot = json.loads(json.dumps({
+        side: {"values": {str(k): v for k, v in d["values"].items()}, "meta": d["meta"]}
+        for side, d in base.items()
+    }))
+    inc = ar.resolve_both(root, images, None, tmp_path, lambda *a: None, only_ids={24, 25}, base=base)
+    assert inc == full
+    # Base must not be mutated in place.
+    after_snapshot = json.loads(json.dumps({
+        side: {"values": {str(k): v for k, v in d["values"].items()}, "meta": d["meta"]}
+        for side, d in base.items()
+    }))
+    assert after_snapshot == base_snapshot
+
+
+def test_gate_checks_passes_xdist_only_when_enabled():
+    plain = dict((label, argv) for label, argv, _ in ar.gate_checks(NEW, xdist=False))
+    par = dict((label, argv) for label, argv, _ in ar.gate_checks(NEW, xdist=True))
+    assert "-n" not in plain["tests"]
+    assert ["-n", "auto"] == par["tests"][par["tests"].index("-n"):par["tests"].index("-n") + 2]

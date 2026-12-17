@@ -23,6 +23,7 @@ import bisect
 import difflib
 import re
 import struct
+import threading
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 
@@ -575,6 +576,15 @@ class Shared:
     old_codemap: object
     new_codemap: object
     matching: Matching
+    old_refs: dict[int, list] = field(default_factory=dict)
+    new_refs: dict[int, list] = field(default_factory=dict)
+
+    def refs_cache(self, img: pe.Image) -> dict[int, list] | None:
+        if img is self.old_img:
+            return self.old_refs
+        if img is self.new_img:
+            return self.new_refs
+        return None
 
     @classmethod
     def build(cls, old_img: pe.Image, new_img: pe.Image, log=None) -> "Shared":
@@ -674,20 +684,39 @@ def _disassembler():
 
 
 _HEX = re.compile(r"0x[0-9a-f]+")
+_RIP_OP = re.compile(r"rip \+ 0x[0-9a-f]+|rip - 0x[0-9a-f]+")
+_LITE_MD = threading.local()
+
+
+def _lite_disassembler():
+    md = getattr(_LITE_MD, "md", None)
+    if md is None:
+        from capstone import CS_ARCH_X86, CS_MODE_64, Cs
+        md = Cs(CS_ARCH_X86, CS_MODE_64)
+        md.detail = False
+        _LITE_MD.md = md
+    return md
+
+
+def _token_parts(mnemonic: str, op_str: str) -> str:
+    """The instruction with addresses and large numbers taken out: what survives a relink."""
+    ops = op_str
+    if "rip" in ops:
+        ops = _RIP_OP.sub("rip", ops)
+    if mnemonic.startswith(("call", "j")):
+        ops = "x"
+    ops = _HEX.sub(lambda h: h.group() if int(h.group(), 16) < 0x10000 else "N", ops)
+    return f"{mnemonic} {ops}"
 
 
 def _token(insn) -> str:
     """The instruction with addresses and large numbers taken out: what survives a relink."""
-    ops = insn.op_str
-    if "rip" in ops:
-        ops = re.sub(r"rip \+ 0x[0-9a-f]+|rip - 0x[0-9a-f]+", "rip", ops)
-    if insn.mnemonic.startswith(("call", "j")):
-        ops = "x"
-    ops = _HEX.sub(lambda h: h.group() if int(h.group(), 16) < 0x10000 else "N", ops)
-    return f"{insn.mnemonic} {ops}"
+    return _token_parts(insn.mnemonic, insn.op_str)
 
 
 _INSNS: dict[tuple[int, int], list] = {}
+_LITE_INSNS: dict[tuple[int, int], list[tuple[int, int, str, str]]] = {}
+_LITE_TOKENS: dict[tuple[int, int], list[str]] = {}
 
 
 def instructions(md, img: pe.Image, funcs: Functions, start: int) -> list:
@@ -703,6 +732,31 @@ def instructions(md, img: pe.Image, funcs: Functions, start: int) -> list:
     return out
 
 
+def _lite_instructions(img: pe.Image, funcs: Functions, start: int) -> list[tuple[int, int, str, str]]:
+    """Lightweight disassembly (`(address, size, mnemonic, op_str)`) without `CsInsn` or detail copies."""
+    key = (id(img), start)
+    hit = _LITE_INSNS.get(key)
+    if hit is not None:
+        return hit
+    if len(_LITE_INSNS) > 16384:
+        _LITE_INSNS.clear()
+    md_lite = _lite_disassembler()
+    out = _LITE_INSNS[key] = []
+    for lo, hi in funcs.parts(start) or [(start, start + 0x1000)]:
+        out.extend(md_lite.disasm_lite(img.data[lo:hi], lo))
+    return out
+
+
+def _lite_tokens(img: pe.Image, start: int, insns: list[tuple[int, int, str, str]]) -> list[str]:
+    key = (id(img), start)
+    hit = _LITE_TOKENS.get(key)
+    if hit is None or len(hit) != len(insns):
+        if len(_LITE_TOKENS) > 16384:
+            _LITE_TOKENS.clear()
+        hit = _LITE_TOKENS[key] = [_token_parts(m, o) for _, _, m, o in insns]
+    return hit
+
+
 @dataclass
 class SiteMatch:
     old: int
@@ -716,12 +770,12 @@ def map_site(md, m: Matching, old_func: int, site: int) -> SiteMatch:
     p = m.pairs.get(old_func)
     if p is None:
         return SiteMatch(site, None, note="its function is not matched")
-    a = instructions(md, m.old.img, m.old.funcs, old_func)
-    b = instructions(md, m.new.img, m.new.funcs, p.new)
-    idx = next((i for i, x in enumerate(a) if x.address == site), None)
+    a = _lite_instructions(m.old.img, m.old.funcs, old_func)
+    b = _lite_instructions(m.new.img, m.new.funcs, p.new)
+    idx = next((i for i, x in enumerate(a) if x[0] == site), None)
     if idx is None:
         return SiteMatch(site, None, note="no instruction of its function starts there")
-    ta, tb = _tokens(m.old.img, old_func, a), _tokens(m.new.img, p.new, b)
+    ta, tb = _lite_tokens(m.old.img, old_func, a), _lite_tokens(m.new.img, p.new, b)
     # The instructions around the site, as a window: where it occurs once in both functions, that is the
     # site; where it occurs the same number of times in both, the same occurrence is.
     before = min(idx, 6)
@@ -729,21 +783,21 @@ def map_site(md, m: Matching, old_func: int, site: int) -> SiteMatch:
     occ_a = _occurrences(ta, w)
     occ_b = _occurrences(tb, w)
     if len(occ_a) == 1 and len(occ_b) == 1:
-        return SiteMatch(site, b[occ_b[0] + before].address, "same instruction")
+        return SiteMatch(site, b[occ_b[0] + before][0], "same instruction")
     if len(occ_a) == len(occ_b) > 1:
         k = occ_a.index(idx - before)
-        return SiteMatch(site, b[occ_b[k] + before].address, "same instruction",
+        return SiteMatch(site, b[occ_b[k] + before][0], "same instruction",
                          f"occurrence {k + 1} of {len(occ_a)} of the same code in both functions")
     for tag, i1, i2, j1, j2 in _alignment(m, old_func, p.new, ta, tb, idx):
         if i1 <= idx < i2:
             if tag == "equal" and occ_b:
-                return SiteMatch(site, b[j1 + idx - i1].address, "repeated instruction",
+                return SiteMatch(site, b[j1 + idx - i1][0], "repeated instruction",
                                  f"the code around it occurs {len(occ_a)} times in the old function and "
                                  f"{len(occ_b)} in the new one")
             if tag == "equal":
-                return SiteMatch(site, b[j1 + idx - i1].address, "aligned", "the code around it changed")
+                return SiteMatch(site, b[j1 + idx - i1][0], "aligned", "the code around it changed")
             if tag == "replace" and i2 - i1 == j2 - j1:
-                return SiteMatch(site, b[j1 + idx - i1].address, "aligned",
+                return SiteMatch(site, b[j1 + idx - i1][0], "aligned",
                                  f"{ta[idx]} -> {tb[j1 + idx - i1]}")
             return SiteMatch(site, None, note=f"its instruction ({ta[idx]}) has no counterpart")
     return SiteMatch(site, None, note="no counterpart")
@@ -899,8 +953,11 @@ def find_data(md, m: Matching, v: int, references: dict[int, list] | None = None
             continue
         # the instruction of the function's own code that holds the displacement (a reference found by its
         # bytes can read as a shorter instruction starting inside the real one)
-        real = next((x for x in instructions(md, m.old.img, m.old.funcs, f)
-                     if x.address <= at + off < x.address + x.size), None)
+        hit = next((x for x in _lite_instructions(m.old.img, m.old.funcs, f)
+                    if x[0] <= at + off < x[0] + x[1]), None)
+        if hit is None:
+            continue
+        real = next(md.disasm(m.old.img.data[hit[0]:hit[0] + 15], hit[0], 1), None)
         if real is None or rip_target(real) != v:
             continue
         at = real.address
@@ -908,7 +965,7 @@ def find_data(md, m: Matching, v: int, references: dict[int, list] | None = None
         s = map_site(md, m, f, at)
         t = None
         if s.new is not None:
-            insn = next(md.disasm(m.new.img.data[s.new:s.new + 15], s.new), None)
+            insn = next(md.disasm(m.new.img.data[s.new:s.new + 15], s.new, 1), None)
             t = rip_target(insn) if insn is not None else None
             conf = _site_confidence(m.pairs[f], s)
         if t is None:
@@ -1092,8 +1149,10 @@ def second_opinion(db, values: dict[int, int], prev, prev_img: pe.Image, img: pe
     todo = [sid for sid in sorted(values) if sid in prev.values and sid in ids
             and ids[sid].kind in ("function", "code", "data")]
     datas = {prev.values[sid].value for sid in todo if ids[sid].kind == "data"}
-    from .pack import find_references
-    refs = find_references(md, prev_img, datas) if datas else {}
+    from .pack import cached_references
+    cache = shared.refs_cache(prev_img) if shared is not None and hasattr(shared, "refs_cache") else None
+    refs = cached_references(md, prev_img, datas, cache) if datas else {}
+    data_cache = m.__dict__.setdefault("_second_opinion_data", {}) if shared is not None else None
     out = []
     for sid in todo:
         sym, v, old_v = ids[sid], values[sid], prev.values[sid].value
@@ -1105,7 +1164,14 @@ def second_opinion(db, values: dict[int, int], prev, prev_img: pe.Image, img: pe
             out.append(Doubt(sid, sym.name, sym.kind, v, p.new, _pair_confidence(p),
                              f"its function 0x{of:X} matches 0x{p.new:X} ({_describe(p)}), but the value is in 0x{nf:X}"))
             continue
-        f = find_function(m, old_v) if sym.kind == "function" else find_data(md, m, old_v, refs)
+        if sym.kind == "function":
+            f = find_function(m, old_v)
+        elif data_cache is not None:
+            f = data_cache.get(old_v)
+            if f is None:
+                f = data_cache[old_v] = find_data(md, m, old_v, refs)
+        else:
+            f = find_data(md, m, old_v, refs)
         if f.value is not None and f.value != v:
             out.append(Doubt(sid, sym.name, sym.kind, v, f.value, f.confidence, f.evidence))
     return out

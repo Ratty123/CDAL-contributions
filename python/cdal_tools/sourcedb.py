@@ -153,7 +153,7 @@ def load(root: str | Path) -> SourceDB:
     return SourceDB(root, symbols, builds, lock)
 
 
-def _validate_prototype(s: Symbol, db: SourceDB) -> list[str]:
+def _validate_prototype(s: Symbol, db: SourceDB, known_builds: dict[str, Build] | None = None) -> list[str]:
     p = s.prototype
     if p is None:
         return []
@@ -197,7 +197,7 @@ def _validate_prototype(s: Symbol, db: SourceDB) -> list[str]:
     else:
         if len(set(builds)) != len(builds):
             errors.append("prototype.checked_builds must not repeat a build")
-        known = {b.build: b for b in db.builds}
+        known = known_builds if known_builds is not None else {b.build: b for b in db.builds}
         for b in builds:
             if b not in known or s.id not in known[b].values:
                 errors.append(f"prototype.checked_builds: {b} must have a stored value for this ID")
@@ -326,7 +326,7 @@ def proven_by_game_code(s: Symbol) -> bool:
     return not s.retired and game_code_signature(s) is not None
 
 
-def _validate_game_code(s: Symbol, db: SourceDB) -> list[str]:
+def _validate_game_code(s: Symbol, db: SourceDB, known_builds: dict[str, Build] | None = None) -> list[str]:
     g = s.game_code
     if g is None:
         if not s.retired and s.id >= GAME_CODE_REQUIRED_FROM:
@@ -366,7 +366,7 @@ def _validate_game_code(s: Symbol, db: SourceDB) -> list[str]:
             or len(set(builds)) != len(builds):
         errors.append("game_code.checked_builds must be a nonempty list of different build names")
     else:
-        known = {b.build: b for b in db.builds}
+        known = known_builds if known_builds is not None else {b.build: b for b in db.builds}
         for b in builds:
             if b not in known or s.id not in known[b].values:
                 errors.append(f"game_code.checked_builds: {b} must have a stored value for this ID")
@@ -489,6 +489,7 @@ def validate(db: SourceDB, need_fallback: bool = True) -> list[str]:
     errors: list[str] = []
     mods = mod_name_pattern(known_mod_names(db))
     by_id = db.by_id()
+    known_builds = {b.build: b for b in db.builds}
     seen_ids: dict[int, str] = {}
     seen_names: dict[str, int] = {}
     for s in db.symbols:
@@ -505,8 +506,8 @@ def validate(db: SourceDB, need_fallback: bool = True) -> list[str]:
         seen_names[s.name] = s.id
         if s.kind not in KINDS:
             errors.append(f"{where}: kind must be one of {', '.join(KINDS)}")
-        errors.extend(f"{where}: {e}" for e in _validate_prototype(s, db))
-        errors.extend(f"{where}: {e}" for e in _validate_game_code(s, db))
+        errors.extend(f"{where}: {e}" for e in _validate_prototype(s, db, known_builds))
+        errors.extend(f"{where}: {e}" for e in _validate_game_code(s, db, known_builds))
         errors.extend(f"{where}: {e}" for e in _validate_structured(s))
         if s.found_by and s.found_by not in FOUND_BY:
             errors.append(f"{where}: found_by must be one of {', '.join(FOUND_BY)}")
@@ -573,7 +574,7 @@ def validate(db: SourceDB, need_fallback: bool = True) -> list[str]:
         if lid not in seen_ids:
             errors.append(f"ids.lock.json: id {lid} ({info.get('name')}) was removed; mark it retired instead")
             continue
-        sym = db.by_id()[lid]
+        sym = by_id[lid]
         if sym.kind != info.get("kind"):
             errors.append(f"{sym.name}: kind changed from {info.get('kind')} to {sym.kind}; ids never change meaning")
     for sid in seen_ids:
@@ -1146,16 +1147,29 @@ def write_lock(db: SourceDB) -> dict:
     return lock
 
 
-def _entries(db: SourceDB, build: Build | None) -> list[binfmt.Entry]:
+def _compiled_sigs(db: SourceDB) -> dict[int, list[binfmt.Sig]]:
+    return {
+        s.id: [binfmt.Sig(signature_text(g.pattern), recipe_text(parse_ops(g.ops)), -1 if g.index is None else g.index)
+               for g in s.signatures]
+        for s in db.symbols
+    }
+
+
+def _entries(db: SourceDB, build: Build | None,
+             compiled_sigs: dict[int, list[binfmt.Sig]] | None = None) -> list[binfmt.Entry]:
     """The entries of one .cdal file. A build's own file leaves out the signatures of the IDs it withholds
     (withheld()), so cdal.dll fails closed on them; cdal-signatures.cdal (build None) keeps every signature, so a
     build nobody has resolved yet still scans for all of them."""
     out = []
     skip = withheld(build) if build is not None else set()
     for s in sorted(db.symbols, key=lambda s: s.id):
-        sigs = [] if s.id in skip else [
-            binfmt.Sig(signature_text(g.pattern), recipe_text(parse_ops(g.ops)), -1 if g.index is None else g.index)
-            for g in s.signatures]
+        if s.id in skip:
+            sigs = []
+        elif compiled_sigs is not None:
+            sigs = compiled_sigs[s.id]
+        else:
+            sigs = [binfmt.Sig(signature_text(g.pattern), recipe_text(parse_ops(g.ops)),
+                               -1 if g.index is None else g.index) for g in s.signatures]
         e = binfmt.Entry(s.id, s.name, s.kind, sigs=sigs)
         if build and s.id in build.values:
             e.status = build.values[s.id].status
@@ -1181,15 +1195,16 @@ def compile_all(db: SourceDB, out_dir: str | Path, latest: int | None = None) ->
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     written = []
+    sigs = _compiled_sigs(db)
     files = [(f"cdal-{SIGNATURES_BUILD}.cdal",
-              binfmt.CdalFile(SIGNATURES_BUILD, 0, 0, 0, _entries(db, None)))]
+              binfmt.CdalFile(SIGNATURES_BUILD, 0, 0, 0, _entries(db, None, sigs)))]
     keep = {b.build for b in newest_builds(db, latest)}
     for b in [b for b in db.builds if b.build in keep]:
         adapters = [compile_adapter(sid, spec) for sid, spec in sorted(adapters_of(b).items())]
         files.append((f"cdal-{b.build}.cdal",
                       binfmt.CdalFile(b.build, b.pe_timestamp, b.size_of_image,
                                       binfmt.FLAG_HAS_VALUES | (binfmt.FLAG_BSX_CHECKED if b.meta.get("bsx_checked") else 0),
-                                      _entries(db, b), b.meta.get("checked_ids", []), adapters)))
+                                      _entries(db, b, sigs), b.meta.get("checked_ids", []), adapters)))
     for name, f in files:
         p = out_dir / name
         p.write_bytes(binfmt.write(f))

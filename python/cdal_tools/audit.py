@@ -189,8 +189,11 @@ class _View:
 
         self.img, self.md = img, md
         self.funcs = funcs if funcs is not None else CodeMap(img)
-        # with a shared CodeMap (cdal patch-analyze), the masked bodies are kept on it for the second audit
-        self.bodies: dict[int, tuple[int, str] | None] = self.funcs.__dict__.setdefault("audit_bodies", {})             if funcs is not None else {}
+        # with a shared CodeMap (cdal patch-analyze), the masked bodies and descriptions are kept on it for the second audit
+        self.bodies: dict[int, tuple[int, str] | None] = (
+            self.funcs.__dict__.setdefault("audit_bodies", {}) if funcs is not None else {})
+        self.described: dict[tuple[str, int], dict] | None = (
+            self.funcs.__dict__.setdefault("audit_describe", {}) if funcs is not None else None)
 
     def entry(self, start: int) -> int:
         """Where a function really starts: the target of its entry `jmp rel32` thunks (at most 4), else
@@ -244,6 +247,15 @@ class _View:
 
     def describe(self, kind: str, v: int) -> dict:
         """Facts about value `v` that stay the same when a patch only moved code and data around."""
+        key = (kind, v)
+        if self.described is not None and key in self.described:
+            return self.described[key]
+        facts = self._describe_uncached(kind, v)
+        if self.described is not None:
+            self.described[key] = facts
+        return facts
+
+    def _describe_uncached(self, kind: str, v: int) -> dict:
         if kind == "offset":
             return {"value": f"0x{v:X}"}
         if not self.img.contains(v, 1):
@@ -457,9 +469,18 @@ def audit(db: sourcedb.SourceDB, values: dict[int, int], img: pe.Image, prev: so
     if layout and build and prev is not None and old_view is not None:
         from . import layout as layout_check
 
+        if second_opinion and shared is not None and hasattr(shared, "refs_cache"):
+            from .pack import cached_references
+
+            # Pre-populate the shared prev_img reference cache once for all data IDs used by layout,
+            # signature_findings and second_opinion so prev_img is scanned once instead of multiple times.
+            all_old_data = {prev.values[sid].value for sid in values
+                            if sid in prev.values and sid in ids and ids[sid].kind == "data"}
+            if all_old_data:
+                cached_references(md, prev_img, all_old_data, shared.refs_cache(prev_img))
         log("layout: struct offsets in the descriptions, against the code on both builds")
         res.layout = layout_check.check(db, values, prev, old_view, new_view, build,
-                                        skip={f.id for f in res.findings}, log=log)
+                                        skip={f.id for f in res.findings}, log=log, shared=shared)
         res.layout_checked = True
     if prev is not None and old_view is not None:
         for f in arg_register_findings(db, values, prev, old_view, new_view, build, {f.id for f in res.findings}):
@@ -979,10 +1000,11 @@ def signature_findings(db: sourcedb.SourceDB, values: dict[int, int], img: pe.Im
             if data_check is not None:
                 data_checks.append((f, *data_check))
     if data_checks:
-        from .pack import find_references
+        from .pack import cached_references
 
         # one scan of the old executable for every data ID's references, instead of one per ID
-        refs = find_references(views[0].md, shared.old_img, {pv for _f, _w, pv, _v in data_checks})
+        cache = shared.refs_cache(shared.old_img) if hasattr(shared, "refs_cache") else None
+        refs = cached_references(views[0].md, shared.old_img, {pv for _f, _w, pv, _v in data_checks}, cache)
         for f, w, pv, v in data_checks:
             if placed_by_matcher(shared, views[0], views[1], "data", pv, v, refs):
                 f.cleared.append(w)

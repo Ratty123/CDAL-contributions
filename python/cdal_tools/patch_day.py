@@ -1101,7 +1101,10 @@ class Run:
 
     def candidate_tests(self) -> None:
         """Run the same critical contracts as Wave 2 against the actual candidate, before any push."""
-        self.run([self.py, "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests/test_signature_guards.py",
+        import importlib.util
+
+        extra = ["-n", "auto"] if self.py == sys.executable and importlib.util.find_spec("xdist") is not None else []
+        self.run([self.py, "-m", "pytest", "-q", "-p", "no:cacheprovider", *extra, "tests/test_signature_guards.py",
                   "tests/test_build_gates.py", "tests/test_pitfalls.py"], cwd=self.wt / "python",
                  env={"PYTHONPATH": str(self.wt / "python")}, log=self.logs / "candidate-tests.log", check=True)
 

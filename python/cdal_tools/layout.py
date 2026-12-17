@@ -114,7 +114,7 @@ def field_reads(md, img: pe.Image, value: int, refs: list[tuple[int, int, int, b
     for at, _off, length, branch in refs:
         if branch:
             continue
-        insn = next(md.disasm(img.data[at:at + 15], at), None)
+        insn = next(md.disasm(img.data[at:at + 15], at, 1), None)
         if insn is None or rip_target(insn) != value or insn.mnemonic not in ("mov", "lea") or not insn.operands:
             continue
         import capstone.x86 as x86
@@ -168,10 +168,10 @@ def _function_reads(md, view, start: int) -> Counter | None:
 
 
 def check(db, values: dict[int, int], prev, old_view, new_view, build: str, skip: set[int] = frozenset(),
-          log=None) -> list[Drift]:
+          log=None, shared=None) -> list[Drift]:
     """Every ID with a value on both builds whose description gives struct offsets: the offsets the old code
     used and the new code doesn't. `skip`: IDs the audit already flagged (they get looked at anyway)."""
-    from .pack import find_references
+    from .pack import cached_references
     from .request import _disassembler
 
     md = _disassembler()
@@ -186,14 +186,30 @@ def check(db, values: dict[int, int], prev, old_view, new_view, build: str, skip
             todo.append((sid, sym, offs))
     old_data = {prev.values[sid].value for sid, sym, _ in todo if sym.kind == "data"}
     new_data = {values[sid] for sid, sym, _ in todo if sym.kind == "data"}
-    old_refs = find_references(md, old_view.img, old_data) if old_data else {}
-    new_refs = find_references(md, new_view.img, new_data) if new_data else {}
+    old_cache = shared.refs_cache(old_view.img) if shared is not None and hasattr(shared, "refs_cache") else None
+    new_cache = shared.refs_cache(new_view.img) if shared is not None and hasattr(shared, "refs_cache") else None
+    old_refs = cached_references(md, old_view.img, old_data, old_cache) if old_data else {}
+    new_refs = cached_references(md, new_view.img, new_data, new_cache) if new_data else {}
+    old_fr = old_view.funcs.__dict__.setdefault("layout_field_reads", {}) if shared is not None else None
+    new_fr = new_view.funcs.__dict__.setdefault("layout_field_reads", {}) if shared is not None else None
+    old_fn = old_view.funcs.__dict__.setdefault("layout_func_reads", {}) if shared is not None else None
+    new_fn = new_view.funcs.__dict__.setdefault("layout_func_reads", {}) if shared is not None else None
     out: list[Drift] = []
     for sid, sym, offs in todo:
         ov, nv = prev.values[sid].value, values[sid]
         if sym.kind == "data":
-            a, na = field_reads(md, old_view.img, ov, old_refs.get(ov, []))
-            b, nb = field_reads(md, new_view.img, nv, new_refs.get(nv, []))
+            if old_fr is not None and ov in old_fr:
+                a, na = old_fr[ov]
+            else:
+                a, na = field_reads(md, old_view.img, ov, old_refs.get(ov, []))
+                if old_fr is not None:
+                    old_fr[ov] = (a, na)
+            if new_fr is not None and nv in new_fr:
+                b, nb = new_fr[nv]
+            else:
+                b, nb = field_reads(md, new_view.img, nv, new_refs.get(nv, []))
+                if new_fr is not None:
+                    new_fr[nv] = (b, nb)
             if not na or not nb:
                 continue
             gone = [d for d in offs if a[d] and (not b[d] or (a[d] >= 4 and b[d] * DROP * na < a[d] * nb))]
@@ -207,7 +223,18 @@ def check(db, values: dict[int, int], prev, old_view, new_view, build: str, skip
             fa, fb = _start(old_view, sym.kind, ov), _start(new_view, sym.kind, nv)
             if fa is None or fb is None or old_view.body(fa) == new_view.body(fb):
                 continue  # the same code: nothing it reads can have moved
-            a, b = _function_reads(md, old_view, fa), _function_reads(md, new_view, fb)
+            if old_fn is not None and fa in old_fn:
+                a = old_fn[fa]
+            else:
+                a = _function_reads(md, old_view, fa)
+                if old_fn is not None:
+                    old_fn[fa] = a
+            if new_fn is not None and fb in new_fn:
+                b = new_fn[fb]
+            else:
+                b = _function_reads(md, new_view, fb)
+                if new_fn is not None:
+                    new_fn[fb] = b
             if a is None or b is None:
                 continue
             gone = [d for d in offs if a[d] and not b[d]]

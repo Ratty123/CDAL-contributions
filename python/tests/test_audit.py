@@ -334,3 +334,66 @@ def test_a_quarantine_reason_says_whether_the_id_is_still_under_review(reason, w
     assert sourcedb.quarantine_reason(reason) == word
     b = sourcedb.Build("b", 1, 1, {}, {"quarantined": {"9": reason}})
     assert sourcedb.missing_reason(b, 9) == word
+
+
+def test_cached_references_scans_only_missing_targets(monkeypatch):
+    scans = []
+    monkeypatch.setattr(pack, "find_references",
+                        lambda md, img, targets: scans.append(set(targets)) or {t: [(t + 1, 2, 7, False)] for t in targets})
+    cache = {}
+    img = object()
+    r1 = pack.cached_references(None, img, {0x100, 0x200}, cache)
+    assert r1 == {0x100: [(0x101, 2, 7, False)], 0x200: [(0x201, 2, 7, False)]}
+    assert scans == [{0x100, 0x200}]
+    # Second call with a subset hits the cache with zero scans.
+    r2 = pack.cached_references(None, img, {0x100}, cache)
+    assert r2 == {0x100: [(0x101, 2, 7, False)]}
+    assert scans == [{0x100, 0x200}]
+    # Third call with one cached and one new target scans only the new target.
+    r3 = pack.cached_references(None, img, {0x100, 0x300}, cache)
+    assert r3 == {0x100: [(0x101, 2, 7, False)], 0x300: [(0x301, 2, 7, False)]}
+    assert scans == [{0x100, 0x200}, {0x300}]
+
+
+def test_streaming_fingerprint_handles_undecodable_bytes(fixture_exe):
+    pytest.importorskip("capstone")
+    import hashlib
+    from cdal_tools import pe
+    from cdal_tools.request import _disassembler, _insn_tokens
+
+    md = _disassembler()
+    # Mix valid x64 instructions with invalid single-byte opcodes (0x06/0x07 are invalid in 64-bit mode).
+    code = bytes.fromhex("48 89 5C 24 08 06 90 07 C3")
+    img = SimpleNamespace(data=code)
+    got = pack.fingerprint(md, img, 0, len(code))
+    # Compare against the reference one-instruction-at-a-time algorithm.
+    h = hashlib.sha256()
+    pos = 0
+    while pos < len(code):
+        insn = next(md.disasm(code[pos : min(len(code), pos + 15)], pos, 1), None)
+        if insn is None:
+            h.update(b"\x01" + code[pos : pos + 1])
+            pos += 1
+        else:
+            toks = _insn_tokens(insn)
+            h.update(bytes([len(toks)]) + bytes(0xFF if t is None else t for t in toks)
+                     + bytes(t is None for t in toks))
+            pos += insn.size
+    assert got == h.hexdigest()
+
+
+def test_second_opinion_caches_find_data_on_shared_matching(monkeypatch):
+    calls = []
+    monkeypatch.setattr(pack, "find_references", lambda md, img, targets: {t: [] for t in targets})
+    monkeypatch.setattr(match, "find_data", lambda md, m, v, refs=None: calls.append(v) or match.Found(0x2000, "high", "agree"))
+    db = sourcedb.SourceDB(None, [sourcedb.Symbol(10, "T::Global", "data")], [], {})
+    prev = _B({10: 0x1000})
+    shared = _shared(old_img=object(), new_img=object(), old_refs={}, new_refs={})
+    shared.refs_cache = lambda img: shared.old_refs if img is shared.old_img else shared.new_refs
+    # First call: no doubt (values[10] == matched 0x2000).
+    assert match.second_opinion(db, {10: 0x2000}, prev, shared.old_img, shared.new_img, shared=shared) == []
+    assert calls == [0x1000]
+    # Second call with a wrong value reuses the cached find_data result and STILL catches the doubt.
+    doubts = match.second_opinion(db, {10: 0x9999}, prev, shared.old_img, shared.new_img, shared=shared)
+    assert len(doubts) == 1 and doubts[0].matched == 0x2000 and doubts[0].value == 0x9999
+    assert calls == [0x1000]
