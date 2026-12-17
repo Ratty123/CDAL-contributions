@@ -880,9 +880,20 @@
       "id": 1921,
       "name": "pa::ConditionData_GetDifficultyOption::vftable",
       "kind": "vtable",
-      "description": "Primary RTTI vtable of the difficulty-option condition. A food-difficulty mod hooks inside its slot 1. Table identity does not establish a food-only policy. Address-only: no prototype, owner, lifetime, calling thread or safe use is established. Checked offline with cdal resolve on all eight builds; no in-game validation. On 1.0.0.3999 and 1.0.0.4014 the named parser and description getter identify the table at 0x5F18AD0. Its slot 1 is ID 1922. A factory case number alone can select a different condition.",
+      "description": "Primary RTTI vtable of the difficulty-option condition. A food-difficulty mod hooks inside its slot 1. Table identity does not establish a food-only policy. Address-only: no prototype, owner, lifetime, calling thread or safe use is established. Checked offline with cdal resolve on all eight builds; no in-game validation. On 1.0.0.3999 and 1.0.0.4014 the named parser and description getter identify the table at 0x5F18AD0. Its slot 1 is ID 1922. A factory case number alone can select a different condition. Moved to 0x5F1C438 on 1.0.0.4090; confirmed by existing slot-14/slot-20 find_ptr signatures, 21 common prefix slots (14 distinct bodies), and a new agreeing direct RIP constructor signature.",
       "seen_in": "1.0.0.2976, 1.0.0.3392, 1.0.0.3424, 1.0.0.3446, 1.0.0.3460, 1.0.0.3462, 1.0.0.3479, 1.0.0.3527",
       "signatures": [
+        {
+          "pattern": "48 89 45 80 48 85 C0 74 10 BA A6 01 00 00 48 8B C8 E8 ?? ?? ?? ?? 48 8B D8 E9 ?? ?? ?? ??",
+          "ops": [
+            "add 0x11",
+            "rip 1 5",
+            "expect 48 89 4C 24 08 48 8D 05 ?? ?? ?? ?? 48 89 01 48 8D 05 ?? ?? ?? ?? 48 89 01 66 89 51 08 48 8D 05 ?? ?? ?? ?? 48 89 01 48 8D 05 ?? ?? ?? ?? 48 89 01 C7 41 10 00 00 00 00 C6 41 14 06 48 8B C1 C3",
+            "add 0x27",
+            "rip 3 7"
+          ],
+          "source": "CDAL, from the game's code on 1.0.0.4090: direct RIP signature through the ConditionData_GetDifficultyOption constructor (0x257C450), agreeing with both named slot-14 and slot-20 find_ptr signatures"
+        },
         {
           "pattern": "rtti .?AVConditionData_GetDifficultyOption@pa@@",
           "source": "Codex mapping review 2026-11-03 (focused A06), re-resolved on eight builds"
@@ -906,20 +917,7 @@
           "source": "CDAL, from game code. The GetDifficultyOption argument-count diagnostic belongs to the slot 14 parser on 3576, 3999 and 4014. Its table reference leads to the same table as the named slot 20 getter and slot 1 is ID 1922. Checked offline on 1.0.0.3999 and 1.0.0.4014."
         }
       ],
-      "game_code": {
-        "signature": 2,
-        "how": "The GetDifficultyOption argument-count diagnostic locates the parser in slot 14. Its unique table pointer and the slot 20 description getter identify the same table. Slot 1 is the comparison (1922), which reads the difficulty dword (1923) twice. Earlier check (1.0.0.3663, 1.0.0.3732). The offset-zero MSVC locator names pa::ConditionData_GetDifficultyOption. The adjacent executable pointers form its primary vtable, whose slot 1 implements the difficulty comparison.",
-        "checked_builds": [
-          "1.0.0.3999",
-          "1.0.0.4014"
-        ],
-        "agreed_runs": 2,
-        "tools": [
-          "cdal strings",
-          "cdal resolve",
-          "Capstone"
-        ]
-      }
+      "game_code": {"signature": 3, "how": "The GetDifficultyOption argument-count diagnostic locates the parser in slot 14. Its unique table pointer and the slot 20 description getter identify the same table. Slot 1 is the comparison (1922), which reads the difficulty dword (1923) twice. Earlier check (1.0.0.3663, 1.0.0.3732). The offset-zero MSVC locator names pa::ConditionData_GetDifficultyOption. The adjacent executable pointers form its primary vtable, whose slot 1 implements the difficulty comparison.", "checked_builds": ["1.0.0.3999", "1.0.0.4014"], "agreed_runs": 2, "tools": ["cdal strings", "cdal resolve", "Capstone"]}
     },
     {
       "id": 1922,

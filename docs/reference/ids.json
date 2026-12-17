@@ -101,7 +101,7 @@
    "build": "1.0.0.4090",
    "pe_timestamp": "0x6B2386B5",
    "size_of_image": "0x13C1F000",
-   "values": 5243
+   "values": 5268
   }
  ],
  "ids": [
@@ -84167,13 +84167,13 @@
    "kind": "function",
    "area": "world",
    "retired": false,
-   "description": "Reads a FactionScheduleInfo definition row; the type and field names come from native failure messages, not from the mod description. RCX is the reader and RDX the destination. It reads _scheduleType, _schedulePlayList, _activeStateData, _deliveringItemList, time and operation fields and further nested records; it calls BinaryReader::ReadString (813) for some later fields on newer builds. AL reports failure or success of the read, and failure may leave a partially populated destination. The caller materializes a sequence of rows. The schema, lifetime and safe calling context are not fully established. Checked offline on 2976/3392/3424/3446/3460/3462/3479; no in-game validation. Function moved to 0x17E8CB0 on 1.0.0.3840; body unchanged apart from addresses.",
+   "description": "Reads a FactionScheduleInfo definition row; the type and field names come from native failure messages, not from the mod description. RCX is the reader and RDX the destination. It reads _scheduleType, _schedulePlayList, _activeStateData, _deliveringItemList, time and operation fields and further nested records; it calls BinaryReader::ReadString (813) for some later fields on newer builds. AL reports failure or success of the read, and failure may leave a partially populated destination. The caller materializes a sequence of rows. The schema, lifetime and safe calling context are not fully established. Checked offline on 2976/3392/3424/3446/3460/3462/3479; no in-game validation. Function moved to 0x17E8CB0 on 1.0.0.3840; body unchanged apart from addresses. Moved to 0x180DC30 on 1.0.0.4090; prologue and register allocation changed (r14/r12 instead of rbp/r15), body logic unchanged.",
    "credit": {
     "found_by": "mod",
     "mod_scan": []
    },
    "game_code": {
-    "signature": 4,
+    "signature": 6,
     "how": "The reader’s field-specific failure paths reference FactionScheduleInfo’s _scheduleType, _schedulePlayList and _activeStateData diagnostics. It holds the reader and destination separately, reads the nested fields and returns the read status in AL.",
     "checked_builds": [
      "1.0.0.3663",
@@ -84182,6 +84182,18 @@
     "agreed_runs": 2
    },
    "signatures": [
+    {
+     "pattern": "str FactionScheduleInfo의 _operationStringKey를 읽어들이는데 실패했다.",
+     "ops": [
+      "func_start"
+     ]
+    },
+    {
+     "pattern": "str FactionScheduleInfo의 _gimmickAliasName를 읽어들이는데 실패했다.",
+     "ops": [
+      "func_start"
+     ]
+    },
     {
      "pattern": "48 8B C4 48 89 58 20 55 56 57 41 56 41 57 48 83 EC 60 48 8B EA 48 8B F1 4C 8D 3D ?? ?? ?? ??",
      "ops": []
@@ -84280,7 +84292,10 @@
      "status": "resolved"
     },
     "1.0.0.4084": null,
-    "1.0.0.4090": null
+    "1.0.0.4090": {
+     "value": "0x180DC30",
+     "status": "resolved"
+    }
    },
    "why_none": {
     "1.0.0.4084": "quarantined"
@@ -94002,13 +94017,13 @@
    "kind": "code",
    "area": "inventory_dye",
    "retired": false,
-   "description": "Four-byte cmp dword [rsi+0x20], 0 in AcceptsItem. RSI is the InventoryInfo definition row and RDI points to the item's u16 row. This tests the first category-list count; if nonzero the following branch enters list processing, while a zero count leads to a separate check of the second list count at +0x30. The earlier inventory-key check and subsequent list tests also affect acceptance, so this one comparison is not a general accept-any-item switch. A mid hook can observe this point; no safe override or calling context is established. Checked offline on 3392/3424/3446/3460/3462/3479; no matching 2976 site was established and no in-game validation was done. On 1.0.0.3840 the zero-count branch compares the second count with an obfuscated constant instead of a plain cmp [rsi+0x30],0. On 1.0.0.3999 moved to 0xB9BA883 (+0xF3 in function, was +0xE4); identical cmp dword ptr [rsi+0x20], 0 and branch.",
+   "description": "Four-byte cmp dword [rsi+0x20], 0 in AcceptsItem. RSI is the InventoryInfo definition row and RDI points to the item's u16 row. This tests the first category-list count; if nonzero the following branch enters list processing, while a zero count leads to a separate check of the second list count at +0x30. The earlier inventory-key check and subsequent list tests also affect acceptance, so this one comparison is not a general accept-any-item switch. A mid hook can observe this point; no safe override or calling context is established. Checked offline on 3392/3424/3446/3460/3462/3479; no matching 2976 site was established and no in-game validation was done. On 1.0.0.3840 the zero-count branch compares the second count with an obfuscated constant instead of a plain cmp [rsi+0x30],0. On 1.0.0.3999 moved to 0xB9BA883 (+0xF3 in function, was +0xE4); identical cmp dword ptr [rsi+0x20], 0 and branch. Moved to 0xB8C21C4 (+0xE4 in AcceptsItem at 0xB8C20E0) on 1.0.0.4090; identical cmp dword ptr [rsi+0x20], 0, with the zero-count branch comparing [rsi+0x30] against an obfuscated zero constant.",
    "credit": {
     "found_by": "mod",
     "mod_scan": []
    },
    "game_code": {
-    "signature": 6,
+    "signature": 7,
     "how": "After the InventoryInfo key gate, cmp dword ptr [RSI+0x20],0 tests the first count checked by the function. Its zero path explicitly tests the second count at +0x30 before the category-list logic.",
     "checked_builds": [
      "1.0.0.3663",
@@ -94017,6 +94032,12 @@
     "agreed_runs": 2
    },
    "signatures": [
+    {
+     "pattern": "48 89 CE 0F 85 ?? ?? ?? ?? 0F B7 12 48 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 4C 8B 05 ?? ?? ?? ??",
+     "ops": [
+      "find_in_func 83 7E 20 00 75"
+     ]
+    },
     {
      "pattern": "83 7E 20 00 75 ?? 83 7E 30 00 0F 84",
      "ops": []
@@ -94133,7 +94154,10 @@
      "status": "resolved"
     },
     "1.0.0.4084": null,
-    "1.0.0.4090": null
+    "1.0.0.4090": {
+     "value": "0xB8C21C4",
+     "status": "resolved"
+    }
    },
    "why_none": {
     "1.0.0.4084": "quarantined"
@@ -110723,9 +110747,9 @@
    "kind": "vtable",
    "area": "port_readiness",
    "retired": false,
-   "description": "Primary RTTI vtable of the difficulty-option condition. A food-difficulty mod hooks inside its slot 1. Table identity does not establish a food-only policy. Address-only: no prototype, owner, lifetime, calling thread or safe use is established. Checked offline with cdal resolve on all eight builds; no in-game validation. On 1.0.0.3999 and 1.0.0.4014 the named parser and description getter identify the table at 0x5F18AD0. Its slot 1 is ID 1922. A factory case number alone can select a different condition.",
+   "description": "Primary RTTI vtable of the difficulty-option condition. A food-difficulty mod hooks inside its slot 1. Table identity does not establish a food-only policy. Address-only: no prototype, owner, lifetime, calling thread or safe use is established. Checked offline with cdal resolve on all eight builds; no in-game validation. On 1.0.0.3999 and 1.0.0.4014 the named parser and description getter identify the table at 0x5F18AD0. Its slot 1 is ID 1922. A factory case number alone can select a different condition. Moved to 0x5F1C438 on 1.0.0.4090; confirmed by existing slot-14/slot-20 find_ptr signatures, 21 common prefix slots (14 distinct bodies), and a new agreeing direct RIP constructor signature.",
    "game_code": {
-    "signature": 2,
+    "signature": 3,
     "how": "The GetDifficultyOption argument-count diagnostic locates the parser in slot 14. Its unique table pointer and the slot 20 description getter identify the same table. Slot 1 is the comparison (1922), which reads the difficulty dword (1923) twice. Earlier check (1.0.0.3663, 1.0.0.3732). The offset-zero MSVC locator names pa::ConditionData_GetDifficultyOption. The adjacent executable pointers form its primary vtable, whose slot 1 implements the difficulty comparison.",
     "checked_builds": [
      "1.0.0.3999",
@@ -110739,6 +110763,16 @@
     ]
    },
    "signatures": [
+    {
+     "pattern": "48 89 45 80 48 85 C0 74 10 BA A6 01 00 00 48 8B C8 E8 ?? ?? ?? ?? 48 8B D8 E9 ?? ?? ?? ??",
+     "ops": [
+      "add 0x11",
+      "rip 1 5",
+      "expect 48 89 4C 24 08 48 8D 05 ?? ?? ?? ?? 48 89 01 48 8D 05 ?? ?? ?? ?? 48 89 01 66 89 51 08 48 8D 05 ?? ?? ?? ?? 48 89 01 48 8D 05 ?? ?? ?? ?? 48 89 01 C7 41 10 00 00 00 00 C6 41 14 06 48 8B C1 C3",
+      "add 0x27",
+      "rip 3 7"
+     ]
+    },
     {
      "pattern": "rtti .?AVConditionData_GetDifficultyOption@pa@@",
      "ops": []
@@ -110822,7 +110856,10 @@
      "status": "resolved"
     },
     "1.0.0.4084": null,
-    "1.0.0.4090": null
+    "1.0.0.4090": {
+     "value": "0x5F1C438",
+     "status": "resolved"
+    }
    },
    "why_none": {
     "1.0.0.4084": "quarantined"
@@ -112646,12 +112683,12 @@
    "kind": "function",
    "area": "system_depth",
    "retired": false,
-   "description": "Offline research map from the deeper system review of 1.0.0.3479; addresses in this text are 3479 RVAs. Entry 0x2221CD0 jumps to 0xCA06480: allocates 0x1C8 bytes for actor+0x68 and initializes actor+0x70 to 0x39 pointer slots. ServerNormal slot 8 reaches it; client override 0x5ACD20 -> 0x8D14FB0 also calls it. Address-only: no prototype, owner, lifetime, calling thread or safe use is established. The signature was written by cdal pack sign on 3479; the ID has values on 2976, 3392, 3424, 3446, 3460, 3462, 3479, 3527, 3576. No in-game validation. On 1.0.0.3999, Actor::InitializeComponentSlots resolved to 0x237A370.",
+   "description": "Offline research map from the deeper system review of 1.0.0.3479; addresses in this text are 3479 RVAs. Entry 0x2221CD0 jumps to 0xCA06480: allocates 0x1C8 bytes for actor+0x68 and initializes actor+0x70 to 0x39 pointer slots. ServerNormal slot 8 reaches it; client override 0x5ACD20 -> 0x8D14FB0 also calls it. Address-only: no prototype, owner, lifetime, calling thread or safe use is established. The signature was written by cdal pack sign on 3479; the ID has values on 2976, 3392, 3424, 3446, 3460, 3462, 3479, 3527, 3576. No in-game validation. On 1.0.0.3999, Actor::InitializeComponentSlots resolved to 0x237A370. On 1.0.0.4090, Actor::InitializeComponentSlots resolved to 0x237CC00 (jmp 0xC66B740, referencing _actorComponentList.allocate at 0xC66B806); dropped stale sig[0] whose vtable offset +0x138 collided with 0x2BC5480.",
    "credit": {
     "found_by": "cdal"
    },
    "game_code": {
-    "signature": 2,
+    "signature": 1,
     "how": "ServerNormalInGameActor slot 8 jumps to the component initializer. Its body references the Korean _actorComponentList.allocate failure message, assigns the allocated array to actor+0x68 with count 0x39 at +0x70 and zeros the slots.",
     "checked_builds": [
      "1.0.0.3663",
@@ -112660,15 +112697,6 @@
     "agreed_runs": 2
    },
    "signatures": [
-    {
-     "pattern": "C7 43 0C 2C 00 00 00 48 8D 05 ?? ?? ?? ?? 48 89 03 48 8D 05 ?? ?? ?? ?? 48 89 03 48 8B C3 48 8B 5C 24 30 48 8B 7C 24 38 48 83 C4 20 5D C3 E8 ?? ?? ?? ?? BA 0E 02 00 00 65 48 8B 04 25 58 00 00 00 48 8B 08 80 3C 0A 00 BA 10 00 00 00 8B CA 74 ?? E8 ?? ?? ?? ?? EB ?? E8 ?? ?? ?? ?? 48 8B D8 48 85 C0 75 ?? E8 ?? ?? ?? ?? 45 33 C9 45 33 C0 BA 01 00 00 00 B9 02 00 00 A0 FF 15 ?? ?? ?? ?? 48 89 5D 20 48 85 DB 74 ?? 48 8D 05 ?? ?? ?? ?? 48 89 03 66 89 7B 08 C7 43 0C 38 00 00 00 48 8D 05 ?? ?? ?? ?? 48 89 03 48 8D 05 ?? ?? ?? ?? 48 89 03 48 8B C3 48 8B 5C 24 30",
-     "ops": [
-      "add 0xa8",
-      "rip 3 7",
-      "ptr 0x138",
-      "expect E9"
-     ]
-    },
     {
      "pattern": "rtti .?AVCommonActor@pa@@",
      "ops": [
@@ -112754,7 +112782,10 @@
      "status": "resolved"
     },
     "1.0.0.4084": null,
-    "1.0.0.4090": null
+    "1.0.0.4090": {
+     "value": "0x237CC00",
+     "status": "resolved"
+    }
    },
    "why_none": {
     "1.0.0.4084": "quarantined"
@@ -128279,9 +128310,9 @@
    "kind": "code",
    "area": "mod_gaps",
    "retired": false,
-   "description": "The read of the field at +0xC2 in FactionScheduleInfo::ReadDefinition. Inside ID 1152 FactionScheduleInfo::ReadDefinition. Calls a reader helper with RCX equal to the reader and RDX equal to RBP plus 0xC2. The helper reads a four-byte key and writes a 16-bit lookup result or 0xFFFF to the destination. Two other runs chose the LEA that forms RDX just before this call; the stored site is the call. Found again from the game's code alone on 1.0.0.3663 and 1.0.0.3732 by two independent runs that agree (2026-11-19); values on earlier builds were withdrawn. Address-only: no prototype, calling thread or safe use is established. No in-game validation.",
+   "description": "The read of the field at +0xC2 in FactionScheduleInfo::ReadDefinition. Inside ID 1152 FactionScheduleInfo::ReadDefinition. Calls a reader helper with RCX equal to the reader and RDX equal to RBP plus 0xC2. The helper reads a four-byte key and writes a 16-bit lookup result or 0xFFFF to the destination. Two other runs chose the LEA that forms RDX just before this call; the stored site is the call. Found again from the game's code alone on 1.0.0.3663 and 1.0.0.3732 by two independent runs that agree (2026-11-19); values on earlier builds were withdrawn. Address-only: no prototype, calling thread or safe use is established. No in-game validation. On 1.0.0.4090, destination register changed from RBP to R14 and offset is +0xA2 (was RBP+0xCA on 1.0.0.4014); call site is 0x180E07E.",
    "game_code": {
-    "signature": 1,
+    "signature": 3,
     "how": "The failure branch names FactionScheduleInfo_StatData and _needSkillInfo. This call passes RSI as the reader and RBP+0xC2 as the destination for the helper that reads a four-byte key and stores a 16-bit lookup result or 0xFFFF.",
     "checked_builds": [
      "1.0.0.3663",
@@ -128290,6 +128321,17 @@
     "agreed_runs": 2
    },
    "signatures": [
+    {
+     "pattern": "str FactionScheduleInfo_StatData의 _needSkillInfo를 읽어들이는데 실패했다.",
+     "ops": [
+      "add -9",
+      "expect E8 ?? ?? ?? ?? 84 C0 75 09"
+     ]
+    },
+    {
+     "pattern": "E8 ?? ?? ?? ?? 84 C0 75 09 48 8D 05 ?? ?? ?? ?? EB 21 ?? 8D ?? ?? 00 00 00 48 8B 06 41 B8 08 00 00 00",
+     "ops": []
+    },
     {
      "pattern": "E8 ?? ?? ?? ?? 84 C0 75 ?? 48 8D 05 ?? ?? ?? ?? EB ?? 48 8D 95 ?? ?? ?? ?? 48 8B 06 41 B8 08 00 00 00",
      "ops": []
@@ -128342,7 +128384,10 @@
      "status": "resolved"
     },
     "1.0.0.4084": null,
-    "1.0.0.4090": null
+    "1.0.0.4090": {
+     "value": "0x180E07E",
+     "status": "resolved"
+    }
    },
    "why_none": {
     "1.0.0.4084": "quarantined"
@@ -179841,7 +179886,7 @@
    "kind": "code",
    "area": "mod_gaps",
    "retired": false,
-   "description": "The call at +0x497 in a function (called from WarehouseUi::HandleControlInput (2 callers in all)). Used by Outfit Manager (byte pattern; name generated from the surrounding code (existing IDs, vtable slots, named callers, strings), not reviewed site by site). Address-only: the name comes from the surrounding code and the mod's use; no prototype, register contract, calling thread or safe use is established. Values on 1.0.0.3479, 1.0.0.3527, 1.0.0.3576 (latest builds only). No in-game validation. On 1.0.0.3840 the call is at +0x514 of the callee (0xF5C530); the frame offsets changed (lea rcx,[rbp+0x70], [rbp+0x18]).",
+   "description": "The call at +0x497 in a function (called from WarehouseUi::HandleControlInput (2 callers in all)). Used by Outfit Manager (byte pattern; name generated from the surrounding code (existing IDs, vtable slots, named callers, strings), not reviewed site by site). Address-only: the name comes from the surrounding code and the mod's use; no prototype, register contract, calling thread or safe use is established. Values on 1.0.0.3479, 1.0.0.3527, 1.0.0.3576 (latest builds only). No in-game validation. On 1.0.0.3840 the call is at +0x514 of the callee (0xF5C530); the frame offsets changed (lea rcx,[rbp+0x70], [rbp+0x18]). On 1.0.0.4090 the call is at +0x5F4 of the callee (0xF7E0C0 -> 0xF7E6B4); preceded by lea rcx,[rbp] (was [rbp+0x70]) and followed by nop; lea rcx,[rsp+0x70]; call 0x1D3F320; mov rcx,[rax] before the virtual call [rax+8].",
    "credit": {
     "found_by": "mod",
     "patterns": [
@@ -179849,7 +179894,7 @@
     ]
    },
    "game_code": {
-    "signature": 4,
+    "signature": 6,
     "how": "Anchor run from the earlier build. Identify the containing function by a separate range and require one match for the masked instruction sequence in it. Independent matching of the complete normalized function placed the same instruction. Earlier check (1.0.0.3663, 1.0.0.3732). Anchored from the stored address (rtti): UIGamePlayControlRootWarehouse2 slot 136 (+0x440) calls (+0xE0) F8880-type helper, whose +0x90 call goes to the callee of the ID; call at callee+0x438 (expect lea rcx,[rbp+0x80] before). The callee has 2 callers; the other (slot 115, HandleControlInput) drifts between builds (+0x4F6/+0x4E0) so the stable one is used",
     "checked_builds": [
      "1.0.0.3999",
@@ -179862,6 +179907,28 @@
     ]
    },
    "signatures": [
+    {
+     "pattern": "rtti .?AVUIGamePlayControlRootWarehouse2@uiCommonScript@pa@@",
+     "ops": [
+      "ptr 0x440",
+      "add 0xE0",
+      "expect E8",
+      "rip 1 5",
+      "add 0x97",
+      "expect E8",
+      "rip 1 5",
+      "find_in_func 0F B6 D0 48 8B CF E8 ?? ?? ?? ?? 49 8B FE 48 83 F8 01 48 0F 45 F8 48 8D 4D ?? E8",
+      "add 0x1A",
+      "expect E8"
+     ]
+    },
+    {
+     "pattern": "0F B6 D0 48 8B CF E8 ?? ?? ?? ?? 49 8B FE 48 83 F8 01 48 0F 45 F8 48 8D 4D ?? E8",
+     "ops": [
+      "add 0x1A",
+      "expect E8"
+     ]
+    },
     {
      "pattern": "E8 ?? ?? ?? ?? 90 48 8B 4D ?? 48 8B 01 33 D2",
      "ops": [
@@ -179953,7 +180020,10 @@
      "status": "resolved"
     },
     "1.0.0.4084": null,
-    "1.0.0.4090": null
+    "1.0.0.4090": {
+     "value": "0xF7E6B4",
+     "status": "resolved"
+    }
    },
    "why_none": {
     "1.0.0.4084": "quarantined"
@@ -180402,7 +180472,7 @@
    "kind": "code",
    "area": "mod_gaps",
    "retired": false,
-   "description": "The read at +0x2E8 in WarehouseUi::HandleSelection. Used by Bulk Sell And Donate (byte pattern; name generated from the surrounding code (existing IDs, vtable slots, named callers, strings), not reviewed site by site). Address-only: the name comes from the surrounding code and the mod's use; no prototype, register contract, calling thread or safe use is established. Values on 1.0.0.3479, 1.0.0.3527, 1.0.0.3576 (latest builds only). No in-game validation. 1.0.0.3840 (checked 2026-11-28 against 1.0.0.3732 with diff-query): on 1.0.0.3840 the index is computed as lea rcx,[rbp*4]; add; shl 5, as on 1.0.0.3576.",
+   "description": "The read at +0x2E8 in WarehouseUi::HandleSelection. Used by Bulk Sell And Donate (byte pattern; name generated from the surrounding code (existing IDs, vtable slots, named callers, strings), not reviewed site by site). Address-only: the name comes from the surrounding code and the mod's use; no prototype, register contract, calling thread or safe use is established. Values on 1.0.0.3479, 1.0.0.3527, 1.0.0.3576 (latest builds only). No in-game validation. 1.0.0.3840 (checked 2026-11-28 against 1.0.0.3732 with diff-query): on 1.0.0.3840 the index is computed as lea rcx,[rbp*4]; add; shl 5, as on 1.0.0.3576. On 1.0.0.4090 the element stride in WarehouseUi::HandleSelection (0xF7FAD0, slot 118) shrank from 0xA0 (lea rcx,[rbp*4]; add rcx,rbp; shl rcx,5) to 0x30 (lea rcx,[rbp*2]; add rcx,rbp; shl rcx,4) at +0x30D (0xF7FDDD).",
    "credit": {
     "found_by": "mod",
     "patterns": [
@@ -180410,7 +180480,7 @@
     ]
    },
    "game_code": {
-    "signature": 4,
+    "signature": 5,
     "how": "Anchor run from the earlier build. Identify the containing function by a separate range and require one match for the masked instruction sequence in it. Independent matching of the complete normalized function placed the same instruction. Earlier check (1.0.0.3663, 1.0.0.3732). Anchored from the stored address (rtti): same function (slot 118); +0x2CF is lea rdx,[r14+r14*4] before shl 5 in the item-loop",
     "checked_builds": [
      "1.0.0.3999",
@@ -180423,6 +180493,13 @@
     ]
    },
    "signatures": [
+    {
+     "pattern": "rtti .?AVUIGamePlayControlRootWarehouse2@uiCommonScript@pa@@",
+     "ops": [
+      "ptr 0x3B0",
+      "find_in_func 48 8D ?? ?? 00 00 00 00 48 03 ?? 48 C1 ?? ?? 48 03 ?? 38 45 0F B7 ?? 48 8B 54 24 ?? E8 ?? ?? ?? ?? 84 C0"
+     ]
+    },
     {
      "pattern": "4B 8D 14 B6 48 C1 E2 05 48 8B 48 38 48 03 CA 45 0F B7 C5 48 8B 55 ?? E8 ?? ?? ?? ?? 84 C0",
      "ops": []
@@ -180497,7 +180574,10 @@
      "status": "resolved"
     },
     "1.0.0.4084": null,
-    "1.0.0.4090": null
+    "1.0.0.4090": {
+     "value": "0xF7FDDD",
+     "status": "resolved"
+    }
    },
    "why_none": {
     "1.0.0.4084": "quarantined"
@@ -258228,7 +258308,7 @@
    "kind": "function",
    "area": "stats",
    "retired": false,
-   "description": "Win64 arguments are RCX processor, RDX i32* result, R8 nullable old buff record, R9 nullable new buff record, unused fifth argument, and sixth argument target actor. At function entry, the sixth argument is [RSP+0x30]. Each present record is resolved through ID 1150 and must have discriminator 0x5D; its stat ordinal is u16 data +0x90. The old record calls ID 297 with DL=0; the new record calls it with DL=1. It writes zero or a type-error value to the result and returns that result pointer in RAX. Not established: safe fabricated records, external balancing of hold counts, thread and lifetime; the operation is not atomic, and its result does not confirm a successful stat mutation. Read on 1.0.0.3576 and 1.0.0.3663. Found from the game's code alone; two independent research runs gave the same address and contract (the second was given only the proposed name), and the signature resolves to these values on both builds. On 1.0.0.3999, CommonBlockRegenerateStatBuffProcessor::ApplyDifference resolved to 0x23C21C0.",
+   "description": "Win64 arguments are RCX processor, RDX i32* result, R8 nullable old buff record, R9 nullable new buff record, unused fifth argument, and sixth argument target actor. At function entry, the sixth argument is [RSP+0x30]. Each present record is resolved through ID 1150 and must have discriminator 0x5D; its stat ordinal is u16 data +0x90. The old record calls ID 297 with DL=0; the new record calls it with DL=1. It writes zero or a type-error value to the result and returns that result pointer in RAX. Not established: safe fabricated records, external balancing of hold counts, thread and lifetime; the operation is not atomic, and its result does not confirm a successful stat mutation. Read on 1.0.0.3576 and 1.0.0.3663. Found from the game's code alone; two independent research runs gave the same address and contract (the second was given only the proposed name), and the signature resolves to these values on both builds. On 1.0.0.3999, CommonBlockRegenerateStatBuffProcessor::ApplyDifference resolved to 0x23C21C0. On 1.0.0.4090, CommonBlockRegenerateStatBuffProcessor::ApplyDifference resolved to 0x23C4A50 (jmp 0xC718190); dropped stale sig[2] whose ptr -56 collided with 0x3BDFD0.",
    "credit": {
     "found_by": "cdal"
    },
@@ -258255,15 +258335,6 @@
      "ops": [
       "ptr 0x10",
       "expect E9"
-     ]
-    },
-    {
-     "pattern": "41 55 41 56 41 57 48 81 EC ?? ?? ?? ?? 4D 8B F1 4C 8B FA 45 33 ED 48 C7 C5 FF FF FF FF",
-     "ops": [
-      "func_start",
-      "find_ptr",
-      "ptr -56",
-      "expect E9 ?? ?? ?? ??"
      ]
     }
    ],
@@ -258305,7 +258376,10 @@
      "status": "resolved"
     },
     "1.0.0.4084": null,
-    "1.0.0.4090": null
+    "1.0.0.4090": {
+     "value": "0x23C4A50",
+     "status": "resolved"
+    }
    },
    "why_none": {
     "1.0.0.4084": "quarantined"
@@ -258413,7 +258487,7 @@
    "kind": "function",
    "area": "stats",
    "retired": false,
-   "description": "Uses the same six-argument ABI as the preceding processor. Resolved buff data must have discriminator +0x08 == 0x0E; u16 +0x90 is the stat ordinal and signed i64 +0x98 is the contribution. It removes the old contribution and adds the new one through 0x194EB90 / 0x18E9420, forwarding native time, the fifth argument’s source/context and a skill-derived byte. It writes zero/type-error through RDX and returns that pointer. This updates a regeneration contribution, rather than directly applying an immediate heal. Not established: complete contribution-entry contract, source/context and skill-byte meaning, units, lifetime and thread; result zero does not establish the eventual gameplay effect. Read on 1.0.0.3576 and 1.0.0.3663. Found from the game's code alone; two independent research runs gave the same address and contract (the second was given only the proposed name), and the signature resolves to these values on both builds. 1.0.0.3840: slot 2 of the class vtable is 0x239BD00, still a jmp stub into virtualized code; the rtti signature resolves it. On 1.0.0.3999, CommonVaryDataDefinedRegenerateValueBuffProcessor::ApplyDifference resolved to 0x23B7420.",
+   "description": "Uses the same six-argument ABI as the preceding processor. Resolved buff data must have discriminator +0x08 == 0x0E; u16 +0x90 is the stat ordinal and signed i64 +0x98 is the contribution. It removes the old contribution and adds the new one through 0x194EB90 / 0x18E9420, forwarding native time, the fifth argument’s source/context and a skill-derived byte. It writes zero/type-error through RDX and returns that pointer. This updates a regeneration contribution, rather than directly applying an immediate heal. Not established: complete contribution-entry contract, source/context and skill-byte meaning, units, lifetime and thread; result zero does not establish the eventual gameplay effect. Read on 1.0.0.3576 and 1.0.0.3663. Found from the game's code alone; two independent research runs gave the same address and contract (the second was given only the proposed name), and the signature resolves to these values on both builds. 1.0.0.3840: slot 2 of the class vtable is 0x239BD00, still a jmp stub into virtualized code; the rtti signature resolves it. On 1.0.0.3999, CommonVaryDataDefinedRegenerateValueBuffProcessor::ApplyDifference resolved to 0x23B7420. On 1.0.0.4090, CommonVaryDataDefinedRegenerateValueBuffProcessor::ApplyDifference is at 0x23B9CB0 (jmp stub to 0xC6E5B30, slot 2 of vtable 0x5BA61C8 constructed at 0x305EDED into [rbx+0x70]). Dropped stale cross-table find_ptr signature (index 2) which collided with 0x3BDFD0 after table layout shifted.",
    "credit": {
     "found_by": "cdal"
    },
@@ -258440,15 +258514,6 @@
      "ops": [
       "ptr 0x10",
       "expect E9"
-     ]
-    },
-    {
-     "pattern": "E8 ?? ?? ?? ?? 49 8B 4E 68 4C 8D 8D ?? ?? ?? ?? 48 8B 15 ?? ?? ?? ?? 4C 8D 85 ?? ?? ?? ??",
-     "ops": [
-      "func_start",
-      "find_ptr",
-      "ptr 112",
-      "expect E9 ?? ?? ?? ??"
      ]
     }
    ],
@@ -258490,7 +258555,10 @@
      "status": "resolved"
     },
     "1.0.0.4084": null,
-    "1.0.0.4090": null
+    "1.0.0.4090": {
+     "value": "0x23B9CB0",
+     "status": "resolved"
+    }
    },
    "why_none": {
     "1.0.0.4084": "quarantined"
@@ -266600,12 +266668,12 @@
    "kind": "function",
    "area": "gimmick_rules",
    "retired": false,
-   "description": "In this description H is the handler data (RCX), O the result buffer (RDX, returned in RAX), T the target actor (R9), P or E the event context (the stack argument at +0x28) and C, or C(T), the target's gimmick component [[T+0x68]+0x30]; the function is slot 4 (+0x20) of the handler class. Loads byte H+0x58 into EDX and invokes C’s virtual +0x3E8. The immediate target is the selected actor’s gimmick component. The client implementation obtains additional actor scopes and, when those gates pass, stores the byte at C+0x47B on 3663, C+0x473 on 3576. It then routes further work through those actors. Execute writes zero even when the client gates prevent an update. Not established: complete meanings of the downstream components and modes, perception outcome, thread, lifetime and safe direct calls. Read on 1.0.0.3576 and 1.0.0.3663. Found from the game's code alone; two independent research runs gave the same address and contract (the second was given only the proposed name), and the signature resolves to these values on both builds. On 1.0.0.3999, GimmickEventHandlerData_EnableDetectMode::Execute resolved to 0x276AB90.",
+   "description": "In this description H is the handler data (RCX), O the result buffer (RDX, returned in RAX), T the target actor (R9), P or E the event context (the stack argument at +0x28) and C, or C(T), the target's gimmick component [[T+0x68]+0x30]; the function is slot 4 (+0x20) of the handler class. Loads byte H+0x58 into EDX and invokes C’s virtual +0x3E8. The immediate target is the selected actor’s gimmick component. The client implementation obtains additional actor scopes and, when those gates pass, stores the byte at C+0x47B on 3663, C+0x473 on 3576. It then routes further work through those actors. Execute writes zero even when the client gates prevent an update. Not established: complete meanings of the downstream components and modes, perception outcome, thread, lifetime and safe direct calls. Read on 1.0.0.3576 and 1.0.0.3663. Found from the game's code alone; two independent research runs gave the same address and contract (the second was given only the proposed name), and the signature resolves to these values on both builds. On 1.0.0.3999, GimmickEventHandlerData_EnableDetectMode::Execute resolved to 0x276AB90. On 1.0.0.4090, GimmickEventHandlerData_EnableDetectMode::Execute is unchanged in code at 0x276D430 (still calls virtual +0x410). Dropped stale cross-table find_ptr signature (index 3) which collided with 0x276D190, and added constructor enum 0x68 -> vtable slot 4 signature.",
    "credit": {
     "found_by": "cdal"
    },
    "game_code": {
-    "signature": 2,
+    "signature": 3,
     "how": "Blind run from the name, kind and contract alone (REA on 1.0.0.3732, the game code on 1.0.0.3663): Slot 4 (+0x20) of pa::GimmickEventHandlerData_EnableDetectMode; C=[[r9+0x68]+0x30]; EDX=byte [rcx+0x58], C virtual +0x3E8; writes 0.",
     "checked_builds": [
      "1.0.0.3663",
@@ -266614,6 +266682,14 @@
     "agreed_runs": 2
    },
    "signatures": [
+    {
+     "pattern": "C6 44 24 ?? 68 48 8D 54 24 ?? E8 ?? ?? ?? ?? 90 48 8D 05 ?? ?? ?? ??",
+     "ops": [
+      "rip 19 23",
+      "ptr 0x20",
+      "expect 40 53 48 83 EC ?? 49 8B 41 68 48 8B DA 0F B6 51 58"
+     ]
+    },
     {
      "pattern": "40 53 48 83 EC 20 49 8B 41 68 48 8B DA 0F B6 51 58 48 8B 48 30 48 8B 01 FF 90 10 04 00 00 48 8B C3",
      "ops": []
@@ -266630,14 +266706,6 @@
      "ops": [
       "ptr 0x20",
       "expect 40 53 48 83 EC ?? 49 8B 41 68 48 8B"
-     ]
-    },
-    {
-     "pattern": "40 53 48 83 EC ?? 49 8B 41 68 4C 8B C1 48 8B DA 48 8B 48 30 48 8B 01 FF 90 68 04 00 00",
-     "ops": [
-      "find_ptr",
-      "ptr 88",
-      "expect 40 53 48 83 EC ?? 49 8B 41 68 48 8B DA"
      ]
     }
    ],
@@ -266679,7 +266747,10 @@
      "status": "resolved"
     },
     "1.0.0.4084": null,
-    "1.0.0.4090": null
+    "1.0.0.4090": {
+     "value": "0x276D430",
+     "status": "resolved"
+    }
    },
    "why_none": {
     "1.0.0.4084": "quarantined"
@@ -267081,12 +267152,12 @@
    "kind": "function",
    "area": "gimmick_rules",
    "retired": false,
-   "description": "Uses the Execute ABI. From the resolved target’s gimmick component, calls virtual +0x180 to obtain an interface, then interface virtual +0x168 with RCX=interface, RDX=result, R8=handler. The server path consumes a u16 selector at handler +0x58 and an eight-byte payload at +0x60. Selector 0xFFFF requests a fallback selector from the owning actor’s component at list offset +0x170, field +0x34. Not established: payload units or numeric type, exact recovery arithmetic, thread, lifetime, safe external invocation, or completion from zero status alone. Read on 1.0.0.3576 and 1.0.0.3663. Found from the game's code alone; two independent research runs gave the same address and contract (the second was given only the proposed name), and the signature resolves to these values on both builds.",
+   "description": "Uses the Execute ABI. From the resolved target’s gimmick component, calls virtual +0x180 to obtain an interface, then interface virtual +0x168 with RCX=interface, RDX=result, R8=handler. The server path consumes a u16 selector at handler +0x58 and an eight-byte payload at +0x60. Selector 0xFFFF requests a fallback selector from the owning actor’s component at list offset +0x170, field +0x34. Not established: payload units or numeric type, exact recovery arithmetic, thread, lifetime, safe external invocation, or completion from zero status alone. Read on 1.0.0.3576 and 1.0.0.3663. Found from the game's code alone; two independent research runs gave the same address and contract (the second was given only the proposed name), and the signature resolves to these values on both builds. On 1.0.0.4090, GimmickEventHandlerData_RecoverEquipItemCoolTime::Execute is unchanged in code at 0x2772A60 (still calls virtual +0x180 then interface virtual +0x178). Dropped stale cross-table find_ptr signature (index 3) which collided with 0x2773290, and added constructor enum 0x9F -> vtable slot 4 signature.",
    "credit": {
     "found_by": "cdal"
    },
    "game_code": {
-    "signature": 2,
+    "signature": 3,
     "how": "Blind run from the name, kind and contract alone (REA on 1.0.0.3732, the game code on 1.0.0.3663): Slot 4 (+0x20) of pa::GimmickEventHandlerData_RecoverEquipItemCoolTime; C=[[r9+0x68]+0x30]; C virtual +0x180 interface, its virtual +0x168 with RDX=result, R8=handler.",
     "checked_builds": [
      "1.0.0.3663",
@@ -267095,6 +267166,14 @@
     "agreed_runs": 2
    },
    "signatures": [
+    {
+     "pattern": "C6 44 24 ?? 9F 48 8D 54 24 ?? E8 ?? ?? ?? ?? 90 48 8D 05 ?? ?? ?? ??",
+     "ops": [
+      "rip 19 23",
+      "ptr 0x20",
+      "expect 48 89 5C 24 ?? 57 48 83 EC ?? 49 8B 41 68 48 8B D9 48 8B FA"
+     ]
+    },
     {
      "pattern": "48 89 5C 24 ?? 57 48 83 EC ?? 49 8B 41 68 48 8B D9 48 8B FA 48 8B 48 30 48 8B 01 FF 90 80 01 00 00 48 8B D7 48 8B C8 4C 8B 00 4D 8B 88 78 01 00 00",
      "ops": []
@@ -267111,15 +267190,6 @@
      "ops": [
       "ptr 0x20",
       "expect 48 89 5C 24 08 57 48 83 EC 20"
-     ]
-    },
-    {
-     "pattern": "48 8D 53 60 41 B8 04 00 00 00 48 8B CF FF 50 08 48 8B 07 48 8D 53 65 41 B8 01 00 00 00",
-     "ops": [
-      "func_start",
-      "find_ptr",
-      "ptr 128",
-      "expect 48 89 5C 24 ?? 57 48 83 EC ?? 49 8B 41 68"
      ]
     }
    ],
@@ -267161,7 +267231,10 @@
      "status": "resolved"
     },
     "1.0.0.4084": null,
-    "1.0.0.4090": null
+    "1.0.0.4090": {
+     "value": "0x2772A60",
+     "status": "resolved"
+    }
    },
    "why_none": {
     "1.0.0.4084": "quarantined"
@@ -283094,12 +283167,12 @@
    "kind": "function",
    "area": "equipment",
    "retired": false,
-   "description": "Uses the handler/result/context ABI above and returns the result pointer. It parses fields with widths 2/2/2/8/1/4/4: equipment-slot tag, resource-inventory key and slot, requested resource amount, repair-style byte and two presently unnamed 32-bit context fields. It rejects invalid slot/key sentinels, amount −1 and styles outside 0–2, applies an actor virtual gate, and dispatches to the repair component. Receiver result 0 is not an application-success guarantee. Not established: meanings of the final two fields, full virtual-gate semantics, transaction completion, thread or safe independent invocation. Read on 1.0.0.3576 and 1.0.0.3663. Found from the game's code alone; two independent research runs gave the same address and contract, and the signature resolves to these values on both builds.",
+   "description": "Uses the handler/result/context ABI above and returns the result pointer. It parses fields with widths 2/2/2/8/1/4/4: equipment-slot tag, resource-inventory key and slot, requested resource amount, repair-style byte and two presently unnamed 32-bit context fields. It rejects invalid slot/key sentinels, amount −1 and styles outside 0–2, applies an actor virtual gate, and dispatches to the repair component. Receiver result 0 is not an application-success guarantee. Not established: meanings of the final two fields, full virtual-gate semantics, transaction completion, thread or safe independent invocation. Read on 1.0.0.3576 and 1.0.0.3663. Found from the game's code alone; two independent research runs gave the same address and contract, and the signature resolves to these values on both builds. Moved from 0x2E58370 to 0x2E5ABE0 on 1.0.0.4090 with identical prologue/body (verified by existing sig 3). Dropped stale sig 0 (fixed table offset ptr 0x1460) which collided with a different handler at 0x2E63200 after the table shifted.",
    "credit": {
     "found_by": "cdal"
    },
    "game_code": {
-    "signature": 2,
+    "signature": 1,
     "how": "Blind run from the name, kind and contract alone (REA on 1.0.0.3732, the game code on 1.0.0.3663): Slot 2 of TrocTrRepairItemToEquipSlotReq.",
     "checked_builds": [
      "1.0.0.3663",
@@ -283108,14 +283181,6 @@
     "agreed_runs": 2
    },
    "signatures": [
-    {
-     "pattern": "8D 05 ?? ?? ?? ?? 48 89 03 C7 83 D8 00 00 00 E7 FF FB FF",
-     "ops": [
-      "rip 2 6",
-      "ptr 0x1460",
-      "expect 48 89 5C 24 08 55 56 57 41 54 41 55"
-     ]
-    },
     {
      "pattern": "rtti .?AVTrocTrRepairItemToEquipSlotReq@pa@@",
      "ops": [
@@ -283176,7 +283241,10 @@
      "status": "resolved"
     },
     "1.0.0.4084": null,
-    "1.0.0.4090": null
+    "1.0.0.4090": {
+     "value": "0x2E5ABE0",
+     "status": "resolved"
+    }
    },
    "why_none": {
     "1.0.0.4084": "quarantined"
@@ -286975,7 +287043,7 @@
    "kind": "function",
    "area": "fishing_hunting",
    "retired": false,
-   "description": "RCX is handler data; RDX is result storage; R9 is the actor. Incoming R8 is overwritten. Resolves actor components +0x68, gimmick component +0x30, then calls that component's virtual +0x438 with RCX=component, RDX=original result pointer and R8=handler data. Returns the original result pointer in RAX. Not established: caller thread, complete handler-data lifetime, downstream completion and behavior of every component implementation. A returned result pointer does not establish a trap caught anything. Read on 1.0.0.3576 and 1.0.0.3663. Found from the game's code alone; two independent research runs gave the same address and contract (the second was given only the proposed name), and the signature resolves to these values on both builds. On 1.0.0.3999, GimmickEventHandlerData_SelectTrapTarget::Execute resolved to 0x276A7E0.",
+   "description": "RCX is handler data; RDX is result storage; R9 is the actor. Incoming R8 is overwritten. Resolves actor components +0x68, gimmick component +0x30, then calls that component's virtual +0x438 with RCX=component, RDX=original result pointer and R8=handler data. Returns the original result pointer in RAX. Not established: caller thread, complete handler-data lifetime, downstream completion and behavior of every component implementation. A returned result pointer does not establish a trap caught anything. Read on 1.0.0.3576 and 1.0.0.3663. Found from the game's code alone; two independent research runs gave the same address and contract (the second was given only the proposed name), and the signature resolves to these values on both builds. On 1.0.0.3999, GimmickEventHandlerData_SelectTrapTarget::Execute resolved to 0x276A7E0. Moved from 0x276A8B0 to 0x276D080 on 1.0.0.4090 with identical 38-byte body (still calls virtual +0x468; verified by unique sig 0). Dropped stale sig 3 (find_ptr + ptr -88) which collided with a different handler at 0x276D400 after the table shifted.",
    "credit": {
     "found_by": "cdal"
    },
@@ -287005,14 +287073,6 @@
      "ops": [
       "ptr 0x20",
       "expect 40 53 48 83 EC 20 49 8B 41 68 4C 8B C1 48 8B DA"
-     ]
-    },
-    {
-     "pattern": "40 53 48 83 EC ?? 49 8B 41 68 48 8B DA 0F B6 51 58 48 8B 48 30 48 8B 01 FF 90 10 04 00 00",
-     "ops": [
-      "find_ptr",
-      "ptr -88",
-      "expect 40 53 48 83 EC ?? 49 8B 41 68 4C 8B C1"
      ]
     }
    ],
@@ -287054,7 +287114,10 @@
      "status": "resolved"
     },
     "1.0.0.4084": null,
-    "1.0.0.4090": null
+    "1.0.0.4090": {
+     "value": "0x276D080",
+     "status": "resolved"
+    }
    },
    "why_none": {
     "1.0.0.4084": "quarantined"
@@ -408421,7 +408484,7 @@
    "kind": "function",
    "area": "mod_gaps",
    "retired": false,
-   "description": "Slot 2 (+0x10) of the primary vtable of pa::TrocTrQuestDialogEndReq. Used by Harem - Multiple Marriage and Partner Manager (in-game hook seen by the lab collector on 1.0.0.3663; name generated from the surrounding code (existing IDs, vtable slots, named callers, strings), not reviewed site by site). Address-only: the name comes from the surrounding code and the mod's use; no prototype, register contract, calling thread or safe use is established. Values on 1.0.0.3663 (latest builds only). No in-game validation.",
+   "description": "Slot 2 (+0x10) of the primary vtable of pa::TrocTrQuestDialogEndReq. Used by Harem - Multiple Marriage and Partner Manager (in-game hook seen by the lab collector on 1.0.0.3663; name generated from the surrounding code (existing IDs, vtable slots, named callers, strings), not reviewed site by site). Address-only: the name comes from the surrounding code and the mod's use; no prototype, register contract, calling thread or safe use is established. Values on 1.0.0.3663 (latest builds only). No in-game validation. Stale table-offset signature 0 (+0xb18) shifted to +0x680 on 1.0.0.4090 and collided with 0x2EA0C40; dropped sig 0. Existing body signature 3 resolves cleanly to 0x2EA34D0 (identical to 1.0.0.4014 0x2EA0C60).",
    "credit": {
     "found_by": "mod",
     "hooks": [
@@ -408429,7 +408492,7 @@
     ]
    },
    "game_code": {
-    "signature": 2,
+    "signature": 1,
     "how": "Scripted blind run from the name alone: slot 2 (+0x10) of the RTTI-identified TrocTrQuestDialogEndReq vtable holds exactly the stored address on 1.0.0.3663 and 1.0.0.3732.",
     "checked_builds": [
      "1.0.0.3663",
@@ -408438,14 +408501,6 @@
     "agreed_runs": 2
    },
    "signatures": [
-    {
-     "pattern": "8D 05 ?? ?? ?? ?? 48 89 03 C7 83 D8 00 00 00 E7 FF FB FF",
-     "ops": [
-      "rip 2 6",
-      "ptr 0xb18",
-      "expect 48 89 5C 24 08 55 56 57 41 54 41 55"
-     ]
-    },
     {
      "pattern": "rtti .?AVTrocTrQuestDialogEndReq@pa@@",
      "ops": [
@@ -408503,7 +408558,10 @@
      "status": "resolved"
     },
     "1.0.0.4084": null,
-    "1.0.0.4090": null
+    "1.0.0.4090": {
+     "value": "0x2EA34D0",
+     "status": "resolved"
+    }
    },
    "why_none": {
     "1.0.0.4084": "quarantined"
@@ -420796,7 +420854,7 @@
    "kind": "function",
    "area": "mod_gaps",
    "retired": false,
-   "description": "Slot 2 (+0x10) of the primary vtable of pa::TrocTrBuyStockFromStoreReq. Used by Pywel Dominion(Stock Trading), Pywel Casino(gambling) (in-game hook seen by the lab collector on 1.0.0.3663; name generated from the surrounding code (existing IDs, vtable slots, named callers, strings), not reviewed site by site). Address-only: the name comes from the surrounding code and the mod's use; no prototype, register contract, calling thread or safe use is established. Values on 1.0.0.3663 (latest builds only). No in-game validation.",
+   "description": "Slot 2 (+0x10) of the primary vtable of pa::TrocTrBuyStockFromStoreReq. Used by Pywel Dominion(Stock Trading), Pywel Casino(gambling) (in-game hook seen by the lab collector on 1.0.0.3663; name generated from the surrounding code (existing IDs, vtable slots, named callers, strings), not reviewed site by site). Address-only: the name comes from the surrounding code and the mod's use; no prototype, register contract, calling thread or safe use is established. Values on 1.0.0.3663 (latest builds only). No in-game validation. On 1.0.0.4090 the function is at 0x2E59180 (matched by existing body signature 3); dropped stale signature 0 whose hardcoded table offset ptr 0x14f0 collided with 0x2E61EB0 after the handler shifted from entry 670 (+0x14f0) to entry 844 (+0x1a60) in the code-pointer table.",
    "credit": {
     "found_by": "mod",
     "hooks": [
@@ -420805,7 +420863,7 @@
     ]
    },
    "game_code": {
-    "signature": 2,
+    "signature": 1,
     "how": "Scripted blind run from the name alone: slot 2 (+0x10) of the RTTI-identified TrocTrBuyStockFromStoreReq vtable holds exactly the stored address on 1.0.0.3663 and 1.0.0.3732.",
     "checked_builds": [
      "1.0.0.3663",
@@ -420814,14 +420872,6 @@
     "agreed_runs": 2
    },
    "signatures": [
-    {
-     "pattern": "8D 05 ?? ?? ?? ?? 48 89 03 C7 83 D8 00 00 00 E7 FF FB FF",
-     "ops": [
-      "rip 2 6",
-      "ptr 0x14f0",
-      "expect 48 89 5C 24 08 55 56 57 41 54 41 55"
-     ]
-    },
     {
      "pattern": "rtti .?AVTrocTrBuyStockFromStoreReq@pa@@",
      "ops": [
@@ -420879,7 +420929,10 @@
      "status": "resolved"
     },
     "1.0.0.4084": null,
-    "1.0.0.4090": null
+    "1.0.0.4090": {
+     "value": "0x2E59180",
+     "status": "resolved"
+    }
    },
    "why_none": {
     "1.0.0.4084": "quarantined"
@@ -428585,7 +428638,7 @@
    "kind": "code",
    "area": "mod_gaps",
    "retired": false,
-   "description": "An instruction outside any function the exception table lists: jmp 0xeb39320. Used by White Crow Companion (in-game hook seen by the lab collector on 1.0.0.3663; name generated from the surrounding code (existing IDs, vtable slots, named callers, strings), not reviewed site by site). Address-only: the name comes from the surrounding code and the mod's use; no prototype, register contract, calling thread or safe use is established. Values on 1.0.0.3663 (latest builds only). No in-game validation. Exact place, read on 1.0.0.3663 and 1.0.0.3732 on 2026-11-24 (where the text above says otherwise, this holds): Slot 2 (+0x10) of ServerDamageBuffProcessor's vtable, a jmp stub. On 1.0.0.3999 RTTI is stripped; BuffProcessor factory 0x305BE30 (+0x54) stores vtable 0x60E6178 whose slot 2 (+0x10) at 0x2F28D60 is still a 5-byte E9 jmp stub (jmp 0xE3C8FA0).",
+   "description": "An instruction outside any function the exception table lists: jmp 0xeb39320. Used by White Crow Companion (in-game hook seen by the lab collector on 1.0.0.3663; name generated from the surrounding code (existing IDs, vtable slots, named callers, strings), not reviewed site by site). Address-only: the name comes from the surrounding code and the mod's use; no prototype, register contract, calling thread or safe use is established. Values on 1.0.0.3663 (latest builds only). No in-game validation. Exact place, read on 1.0.0.3663 and 1.0.0.3732 on 2026-11-24 (where the text above says otherwise, this holds): Slot 2 (+0x10) of ServerDamageBuffProcessor's vtable, a jmp stub. On 1.0.0.3999 RTTI is stripped; BuffProcessor factory 0x305BE30 (+0x54) stores vtable 0x60E6178 whose slot 2 (+0x10) at 0x2F28D60 is still a 5-byte E9 jmp stub (jmp 0xE3C8FA0). Stale secondary find_ptr signature 3 (ptr -56) shifted to 0x60E9FE8 and collided with 0x2F2BC40 (jmp 0xE4A1C90) on 1.0.0.4090; dropped sig 3. Existing BuffProcessor init signature 0 resolves cleanly to 0x2F2B710 (slot 2 of vtable 0x60EA018, jmp 0xE4A1040, far body identical to 1.0.0.4014 0xDF3EFE0).",
    "credit": {
     "found_by": "mod",
     "hooks": [
@@ -428624,14 +428677,6 @@
       "ptr 0x10",
       "expect E9"
      ]
-    },
-    {
-     "pattern": "48 89 5C 24 ?? 48 89 74 24 ?? 57 48 83 EC ?? 48 8B DA 48 8B 42 10 48 83 B8 A0 00 00 00 00",
-     "ops": [
-      "find_ptr",
-      "ptr -56",
-      "expect E9 ?? ?? ?? ??"
-     ]
     }
    ],
    "builds": {
@@ -428669,7 +428714,10 @@
      "status": "resolved"
     },
     "1.0.0.4084": null,
-    "1.0.0.4090": null
+    "1.0.0.4090": {
+     "value": "0x2F2B710",
+     "status": "resolved"
+    }
    },
    "why_none": {
     "1.0.0.4084": "quarantined"
@@ -454239,13 +454287,13 @@
    "kind": "function",
    "area": "mod_gaps",
    "retired": false,
-   "description": "Receive handler, ABI (rcx=this, rdx=result dword*, r8=packet context). Checks payload length = header word - 5 and the 0x7FC1/0x7FC2 length limit, returns error code DAT_1471b89b4/b8 on failure and 0 on success. Reads three u16 fields, checks the payload was consumed, then calls the equip routine 0x2EAA9A0 on the component at [[ctx.obj+0x68]+0x110] (mercenary side); failure logged with code 0x3F5. Not established: field meanings, atomicity. Used by Dye All - dye everything you own at the camp dyer (the mod hooks it, seen on 1.0.0.3732). Two independent research runs followed it from the game's code with REA's Ghidra tools and agreed on the address on 1.0.0.3663 and 1.0.0.3732. Address-only where the name says Unclassified: no calling thread or safe use is established. Values on 1.0.0.3663, 1.0.0.3732. No in-game validation.",
+   "description": "Receive handler, ABI (rcx=this, rdx=result dword*, r8=packet context). Checks payload length = header word - 5 and the 0x7FC1/0x7FC2 length limit, returns error code DAT_1471b89b4/b8 on failure and 0 on success. Reads three u16 fields, checks the payload was consumed, then calls the equip routine 0x2EAA9A0 on the component at [[ctx.obj+0x68]+0x110] (mercenary side); failure logged with code 0x3F5. Not established: field meanings, atomicity. Used by Dye All - dye everything you own at the camp dyer (the mod hooks it, seen on 1.0.0.3732). Two independent research runs followed it from the game's code with REA's Ghidra tools and agreed on the address on 1.0.0.3663 and 1.0.0.3732. Address-only where the name says Unclassified: no calling thread or safe use is established. Values on 1.0.0.3663, 1.0.0.3732. No in-game validation. Stale table-offset signature 0 (+0x12f8) shifted to +0x1820 on 1.0.0.4090 and collided with 0x2E601B0; dropped sig 0. Existing body signature 2 resolves cleanly to 0x2E56500 (identical to 1.0.0.4014 0x2E53C90).",
    "credit": {
     "found_by": "mod",
     "unnamed": true
    },
    "game_code": {
-    "signature": 1,
+    "signature": 0,
     "how": "RTTI vtable .?AVpa::TrocTrMercenaryEquipItemReq@pa@@ slot 2 (+0x10).",
     "checked_builds": [
      "1.0.0.3663",
@@ -454258,14 +454306,6 @@
     ]
    },
    "signatures": [
-    {
-     "pattern": "8D 05 ?? ?? ?? ?? 48 89 03 C7 83 D8 00 00 00 E7 FF FB FF",
-     "ops": [
-      "rip 2 6",
-      "ptr 0x12f8",
-      "expect 48 89 5C 24 08 55 56 57 41 54 41 55"
-     ]
-    },
     {
      "pattern": "rtti .?AVTrocTrMercenaryEquipItemReq@pa@@",
      "ops": [
@@ -454316,7 +454356,10 @@
      "status": "resolved"
     },
     "1.0.0.4084": null,
-    "1.0.0.4090": null
+    "1.0.0.4090": {
+     "value": "0x2E56500",
+     "status": "resolved"
+    }
    },
    "why_none": {
     "1.0.0.4084": "quarantined"
@@ -454516,13 +454559,13 @@
    "kind": "function",
    "area": "mod_gaps",
    "retired": false,
-   "description": "Receive handler, ABI (rcx=this, rdx=result dword*, r8=packet context). Checks payload length = header word - 5 and the 0x7FC1/0x7FC2 length limit, returns error code DAT_1471b89b4/b8 on failure and 0 on success. Reads fields of widths 2/2/8/4 then calls 0x2F57C80. Not established: field meanings, atomicity. Used by Dye All - dye everything you own at the camp dyer (the mod hooks it, seen on 1.0.0.3732). Two independent research runs followed it from the game's code with REA's Ghidra tools and agreed on the address on 1.0.0.3663 and 1.0.0.3732. Address-only where the name says Unclassified: no calling thread or safe use is established. Values on 1.0.0.3663, 1.0.0.3732. No in-game validation. On 1.0.0.3999 RTTI is stripped; TrocTrMoveItemInventoryToVehicleReq::Receive at 0x2E5C190 keeps the identical prologue, 2/2/8/4 deserialize widths, and call to 0x30BA850 (verified calling 0x2FD2A80, matching 0x2FB5AF0 on 1.0.0.3850).",
+   "description": "Receive handler, ABI (rcx=this, rdx=result dword*, r8=packet context). Checks payload length = header word - 5 and the 0x7FC1/0x7FC2 length limit, returns error code DAT_1471b89b4/b8 on failure and 0 on success. Reads fields of widths 2/2/8/4 then calls 0x2F57C80. Not established: field meanings, atomicity. Used by Dye All - dye everything you own at the camp dyer (the mod hooks it, seen on 1.0.0.3732). Two independent research runs followed it from the game's code with REA's Ghidra tools and agreed on the address on 1.0.0.3663 and 1.0.0.3732. Address-only where the name says Unclassified: no calling thread or safe use is established. Values on 1.0.0.3663, 1.0.0.3732. No in-game validation. On 1.0.0.3999 RTTI is stripped; TrocTrMoveItemInventoryToVehicleReq::Receive at 0x2E5C190 keeps the identical prologue, 2/2/8/4 deserialize widths, and call to 0x30BA850 (verified calling 0x2FD2A80, matching 0x2FB5AF0 on 1.0.0.3850). On 1.0.0.4090 moved to 0x2E5EAD0 (table 0x60DF350 entry 640); identical prologue, 2/2/8/4 deserialize, and call to 0x30BD200 -> 0x2FD5430.",
    "credit": {
     "found_by": "mod",
     "unnamed": true
    },
    "game_code": {
-    "signature": 2,
+    "signature": 3,
     "how": "RTTI vtable .?AVpa::TrocTrMoveItemInventoryToVehicleReq@pa@@ slot 2 (+0x10).",
     "checked_builds": [
      "1.0.0.3663",
@@ -454535,6 +454578,12 @@
     ]
    },
    "signatures": [
+    {
+     "pattern": "4C 8D 4D 7F 4C 8D 45 77 49 8B D6 48 8B CE E8 84 E5 25 00 89 3B",
+     "ops": [
+      "func_start"
+     ]
+    },
     {
      "pattern": "4C 8D 4D 7F 4C 8D 45 77 49 8B D6 48 8B CE E8 14 E5 25 00 89 3B",
      "ops": [
@@ -454591,7 +454640,10 @@
      "status": "resolved"
     },
     "1.0.0.4084": null,
-    "1.0.0.4090": null
+    "1.0.0.4090": {
+     "value": "0x2E5EAD0",
+     "status": "resolved"
+    }
    },
    "why_none": {
     "1.0.0.4084": "quarantined"
@@ -454605,13 +454657,13 @@
    "kind": "function",
    "area": "mod_gaps",
    "retired": false,
-   "description": "Receive handler, ABI (rcx=this, rdx=result dword*, r8=packet context). Checks payload length = header word - 5 and the 0x7FC1/0x7FC2 length limit, returns error code DAT_1471b89b4/b8 on failure and 0 on success. Same shape as the inventory-to-vehicle request: widths 2/2/8/4, then calls 0x2F57E20. Not established: field meanings, atomicity. Used by Dye All - dye everything you own at the camp dyer (the mod hooks it, seen on 1.0.0.3732). Two independent research runs followed it from the game's code with REA's Ghidra tools and agreed on the address on 1.0.0.3663 and 1.0.0.3732. Address-only where the name says Unclassified: no calling thread or safe use is established. Values on 1.0.0.3663, 1.0.0.3732. No in-game validation. On 1.0.0.3999 RTTI is stripped; TrocTrMoveItemVehicleToInventoryReq::Receive at 0x2E5C4C0 keeps the identical prologue, 2/2/8/4 deserialize widths, and call to 0x30BA9F0 (verified calling 0x2FD2F40, matching 0x2FB5FB0 on 1.0.0.3850).",
+   "description": "Receive handler, ABI (rcx=this, rdx=result dword*, r8=packet context). Checks payload length = header word - 5 and the 0x7FC1/0x7FC2 length limit, returns error code DAT_1471b89b4/b8 on failure and 0 on success. Same shape as the inventory-to-vehicle request: widths 2/2/8/4, then calls 0x2F57E20. Not established: field meanings, atomicity. Used by Dye All - dye everything you own at the camp dyer (the mod hooks it, seen on 1.0.0.3732). Two independent research runs followed it from the game's code with REA's Ghidra tools and agreed on the address on 1.0.0.3663 and 1.0.0.3732. Address-only where the name says Unclassified: no calling thread or safe use is established. Values on 1.0.0.3663, 1.0.0.3732. No in-game validation. On 1.0.0.3999 RTTI is stripped; TrocTrMoveItemVehicleToInventoryReq::Receive at 0x2E5C4C0 keeps the identical prologue, 2/2/8/4 deserialize widths, and call to 0x30BA9F0 (verified calling 0x2FD2F40, matching 0x2FB5FB0 on 1.0.0.3850). On 1.0.0.4090 moved to 0x2E5EE00 (table 0x60DF350 entry 643); identical prologue, 2/2/8/4 deserialize, and call to 0x30BD3A0 -> 0x2FD58F0.",
    "credit": {
     "found_by": "mod",
     "unnamed": true
    },
    "game_code": {
-    "signature": 2,
+    "signature": 3,
     "how": "RTTI vtable .?AVpa::TrocTrMoveItemVehicleToInventoryReq@pa@@ slot 2 (+0x10).",
     "checked_builds": [
      "1.0.0.3663",
@@ -454624,6 +454676,12 @@
     ]
    },
    "signatures": [
+    {
+     "pattern": "4C 8D 4D 7F 4C 8D 45 77 49 8B D6 48 8B CE E8 F4 E3 25 00 89 3B",
+     "ops": [
+      "func_start"
+     ]
+    },
     {
      "pattern": "4C 8D 4D 7F 4C 8D 45 77 49 8B D6 48 8B CE E8 84 E3 25 00 89 3B",
      "ops": [
@@ -454680,7 +454738,10 @@
      "status": "resolved"
     },
     "1.0.0.4084": null,
-    "1.0.0.4090": null
+    "1.0.0.4090": {
+     "value": "0x2E5EE00",
+     "status": "resolved"
+    }
    },
    "why_none": {
     "1.0.0.4084": "quarantined"
@@ -454967,7 +455028,7 @@
    "kind": "function",
    "area": "mod_gaps",
    "retired": false,
-   "description": "Slot 2 (+0x10) of the pa::TrocTrSwapEquipSlotToOtherSlotReq request vtable: the native receiver. RCX = request object (byte at +0x21 set => status 0 without work), RDX = writable u32 status (0 on success, global error DAT_1471b89b4 on read/length failure, DAT_1471b89b8 on a bad packet length), R8 = execution context: +0 actor, +0x10 u16 packet length, +0x18 packet pointer, +0x38 byte flag. Returns RDX. After the length check (length-5 == u16 at packet+3, and flag!=0 or length<0x7fc2) it reads one u16 from the packet and calls an inventory-side function (FUN_142de4fe0) on the component at [actor+0x68]->+0x38; on a non-zero result it reports event 0x3F5 through the shared notifier. Not established: field meanings, thread, safe direct call. Used by Dye All - dye everything you own at the camp dyer (the mod hooks it, seen on 1.0.0.3732). Two independent research runs followed it from the game's code with REA's Ghidra tools and agreed on the address on 1.0.0.3663 and 1.0.0.3732. Address-only where the name says Unclassified: no calling thread or safe use is established. Values on 1.0.0.3663, 1.0.0.3732. No in-game validation.",
+   "description": "Slot 2 (+0x10) of the pa::TrocTrSwapEquipSlotToOtherSlotReq request vtable: the native receiver. RCX = request object (byte at +0x21 set => status 0 without work), RDX = writable u32 status (0 on success, global error DAT_1471b89b4 on read/length failure, DAT_1471b89b8 on a bad packet length), R8 = execution context: +0 actor, +0x10 u16 packet length, +0x18 packet pointer, +0x38 byte flag. Returns RDX. After the length check (length-5 == u16 at packet+3, and flag!=0 or length<0x7fc2) it reads one u16 from the packet and calls an inventory-side function (FUN_142de4fe0) on the component at [actor+0x68]->+0x38; on a non-zero result it reports event 0x3F5 through the shared notifier. Not established: field meanings, thread, safe direct call. Used by Dye All - dye everything you own at the camp dyer (the mod hooks it, seen on 1.0.0.3732). Two independent research runs followed it from the game's code with REA's Ghidra tools and agreed on the address on 1.0.0.3663 and 1.0.0.3732. Address-only where the name says Unclassified: no calling thread or safe use is established. Values on 1.0.0.3663, 1.0.0.3732. No in-game validation. Unchanged on 1.0.0.4090 (identical instruction sequence, moved from 0x2E61D80 to 0x2E645F0). Dropped stale 1.0.0.3999 hardcoded table-offset sig[0] (entry shifted from 715 to 658 in code-pointer table, causing sig[0] to collide with wrong function 0x2E33B40).",
    "credit": {
     "found_by": "mod",
     "unnamed": true
@@ -454987,11 +455048,10 @@
    },
    "signatures": [
     {
-     "pattern": "8D 05 ?? ?? ?? ?? 48 89 03 C7 83 D8 00 00 00 E7 FF FB FF",
+     "pattern": "B8 F5 03 00 00 66 89 45 EF C6 45 F1 FF 89 5D F2 41 0F B7 46 0C 66 89 45 F6 48 89 7D F8 E8 ?? ?? ?? ?? 89 5D B7",
      "ops": [
-      "rip 2 6",
-      "ptr 0x1658",
-      "expect 48 89 5C 24 08 55 56 57 41 54 41 55"
+      "func_start",
+      "expect 48 89 5C 24 08 55 56 57 41 54 41 55 41 56 41 57 48 8D 6C 24 D9 48 81 EC 00 01 00 00"
      ]
     },
     {
@@ -455044,7 +455104,10 @@
      "status": "resolved"
     },
     "1.0.0.4084": null,
-    "1.0.0.4090": null
+    "1.0.0.4090": {
+     "value": "0x2E645F0",
+     "status": "resolved"
+    }
    },
    "why_none": {
     "1.0.0.4084": "quarantined"
@@ -457011,7 +457074,7 @@
    "kind": "function",
    "area": "mod_gaps",
    "retired": false,
-   "description": "Slot 2 (+0x10) of the TrocTrRegionInOutReq packet vtable, the slot other TrocTr packet IDs call Receive/Execute/Slot2. RCX = handler object (byte +0x21 = skip flag, u16 +0xC), RDX = u32* status out (0 ok, DAT_1471B89B4 parse failure, DAT_1471B89B8 length mismatch), R8 = message (message[3] = buffer, u16 at buffer+3 = body length, message+0x10 = size). Shape read on the two decompiled classes (Region, Recovery). Decompiled: reads and validates the packet body, then checks the actor from the message and calls FUN_142ED55A0 on the service at (service+0xD0)+0x1A0; on a non-zero result it sends event 0x3F5. Used by Ship Ahoy (the mod swaps the vtable slot that holds it, seen on 1.0.0.3732). Two independent research runs followed it from the game's code with REA's Ghidra tools and agreed on the address on 1.0.0.3663 and 1.0.0.3732. Address-only where the name says Unclassified: no calling thread or safe use is established. Values on 1.0.0.3663, 1.0.0.3732. No in-game validation.",
+   "description": "Slot 2 (+0x10) of the TrocTrRegionInOutReq packet vtable, the slot other TrocTr packet IDs call Receive/Execute/Slot2. RCX = handler object (byte +0x21 = skip flag, u16 +0xC), RDX = u32* status out (0 ok, DAT_1471B89B4 parse failure, DAT_1471B89B8 length mismatch), R8 = message (message[3] = buffer, u16 at buffer+3 = body length, message+0x10 = size). Shape read on the two decompiled classes (Region, Recovery). Decompiled: reads and validates the packet body, then checks the actor from the message and calls FUN_142ED55A0 on the service at (service+0xD0)+0x1A0; on a non-zero result it sends event 0x3F5. Used by Ship Ahoy (the mod swaps the vtable slot that holds it, seen on 1.0.0.3732). Two independent research runs followed it from the game's code with REA's Ghidra tools and agreed on the address on 1.0.0.3663 and 1.0.0.3732. Address-only where the name says Unclassified: no calling thread or safe use is established. Values on 1.0.0.3663, 1.0.0.3732. No in-game validation. Unchanged on 1.0.0.4090 (identical instruction sequence, moved from 0x2DAEF40 to 0x2DB17A0). Dropped stale 1.0.0.3999 hardcoded table-offset sig[0] (entry shifted from 1399 to 1510 in code-pointer table, causing sig[0] to collide with wrong function 0x2DCC260).",
    "credit": {
     "found_by": "mod",
     "unnamed": true
@@ -457031,11 +457094,10 @@
    },
    "signatures": [
     {
-     "pattern": "8D 05 ?? ?? ?? ?? 48 89 03 C7 83 D8 00 00 00 E7 FF FB FF",
+     "pattern": "48 8B 1B 44 8B 45 ?? 48 8D 55 ?? 48 8B 0D ?? ?? ?? ?? 48 8B 09 E8 ?? ?? ?? ?? 90 80 7D ?? 00 75 05 E9 ?? ?? ?? ?? 4C 8B 7D ?? 48 8B 03 48 8B CB FF 90 60 01 00 00",
      "ops": [
-      "rip 2 6",
-      "ptr 0x2bb8",
-      "expect 48 89 5C 24 08 55 56 57 41 54 41 55"
+      "func_start",
+      "expect 48 89 5C 24 08 55 56 57 41 54 41 55 41 56 41 57 48 8D 6C 24 E0 48 81 EC 30 01 00 00"
      ]
     },
     {
@@ -457088,7 +457150,10 @@
      "status": "resolved"
     },
     "1.0.0.4084": null,
-    "1.0.0.4090": null
+    "1.0.0.4090": {
+     "value": "0x2DB17A0",
+     "status": "resolved"
+    }
    },
    "why_none": {
     "1.0.0.4084": "quarantined"
@@ -457102,7 +457167,7 @@
    "kind": "function",
    "area": "mod_gaps",
    "retired": false,
-   "description": "Slot 2 (+0x10) of the TrocTrGimmickExecuteFrameEventReq packet vtable, the slot other TrocTr packet IDs call Receive/Execute/Slot2. RCX = handler object (byte +0x21 = skip flag, u16 +0xC), RDX = u32* status out (0 ok, DAT_1471B89B4 parse failure, DAT_1471B89B8 length mismatch), R8 = message (message[3] = buffer, u16 at buffer+3 = body length, message+0x10 = size). Shape read on the two decompiled classes (Region, Recovery). Not decompiled by this run: only the slot and prologue were checked. Used by Ship Ahoy (the mod swaps the vtable slot that holds it, seen on 1.0.0.3732). Two independent research runs followed it from the game's code with REA's Ghidra tools and agreed on the address on 1.0.0.3663 and 1.0.0.3732. Address-only where the name says Unclassified: no calling thread or safe use is established. Values on 1.0.0.3663, 1.0.0.3732. No in-game validation.",
+   "description": "Slot 2 (+0x10) of the TrocTrGimmickExecuteFrameEventReq packet vtable, the slot other TrocTr packet IDs call Receive/Execute/Slot2. RCX = handler object (byte +0x21 = skip flag, u16 +0xC), RDX = u32* status out (0 ok, DAT_1471B89B4 parse failure, DAT_1471B89B8 length mismatch), R8 = message (message[3] = buffer, u16 at buffer+3 = body length, message+0x10 = size). Shape read on the two decompiled classes (Region, Recovery). Not decompiled by this run: only the slot and prologue were checked. Used by Ship Ahoy (the mod swaps the vtable slot that holds it, seen on 1.0.0.3732). Two independent research runs followed it from the game's code with REA's Ghidra tools and agreed on the address on 1.0.0.3663 and 1.0.0.3732. Address-only where the name says Unclassified: no calling thread or safe use is established. Values on 1.0.0.3663, 1.0.0.3732. No in-game validation. Unchanged on 1.0.0.4090 (identical instruction sequence, moved from 0x2E2DF70 to 0x2E307E0). Dropped stale 1.0.0.3999 hardcoded table-offset sig[0] (entry shifted from 883 to 727 in code-pointer table, causing sig[0] to collide with wrong function 0x2E3A880).",
    "credit": {
     "found_by": "mod",
     "unnamed": true
@@ -457122,11 +457187,10 @@
    },
    "signatures": [
     {
-     "pattern": "8D 05 ?? ?? ?? ?? 48 89 03 C7 83 D8 00 00 00 E7 FF FB FF",
+     "pattern": "41 B8 02 00 00 00 48 8D 95 50 01 00 00 48 8D 4D A0 41 FF D1 84 C0 0F 84 ?? ?? ?? ?? 41 0F B7 44 24 03 39 45 CC",
      "ops": [
-      "rip 2 6",
-      "ptr 0x1b98",
-      "expect 48 89 5C 24 08 55 56 57 41 54 41 55"
+      "func_start",
+      "expect 48 89 5C 24 08 55 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 00 FF FF FF 48 81 EC 10 02 00 00"
      ]
     },
     {
@@ -457179,7 +457243,10 @@
      "status": "resolved"
     },
     "1.0.0.4084": null,
-    "1.0.0.4090": null
+    "1.0.0.4090": {
+     "value": "0x2E307E0",
+     "status": "resolved"
+    }
    },
    "why_none": {
     "1.0.0.4084": "quarantined"
@@ -457193,7 +457260,7 @@
    "kind": "function",
    "area": "mod_gaps",
    "retired": false,
-   "description": "Slot 2 (+0x10) of the TrocTrSelectMercenarySpawnReq packet vtable, the slot other TrocTr packet IDs call Receive/Execute/Slot2. RCX = handler object (byte +0x21 = skip flag, u16 +0xC), RDX = u32* status out (0 ok, DAT_1471B89B4 parse failure, DAT_1471B89B8 length mismatch), R8 = message (message[3] = buffer, u16 at buffer+3 = body length, message+0x10 = size). Shape read on the two decompiled classes (Region, Recovery). Not decompiled by this run: only the slot and prologue were checked. Used by Ship Ahoy (the mod swaps the vtable slot that holds it, seen on 1.0.0.3732). Two independent research runs followed it from the game's code with REA's Ghidra tools and agreed on the address on 1.0.0.3663 and 1.0.0.3732. Address-only where the name says Unclassified: no calling thread or safe use is established. Values on 1.0.0.3663, 1.0.0.3732. No in-game validation.",
+   "description": "Slot 2 (+0x10) of the TrocTrSelectMercenarySpawnReq packet vtable, the slot other TrocTr packet IDs call Receive/Execute/Slot2. RCX = handler object (byte +0x21 = skip flag, u16 +0xC), RDX = u32* status out (0 ok, DAT_1471B89B4 parse failure, DAT_1471B89B8 length mismatch), R8 = message (message[3] = buffer, u16 at buffer+3 = body length, message+0x10 = size). Shape read on the two decompiled classes (Region, Recovery). Not decompiled by this run: only the slot and prologue were checked. Used by Ship Ahoy (the mod swaps the vtable slot that holds it, seen on 1.0.0.3732). Two independent research runs followed it from the game's code with REA's Ghidra tools and agreed on the address on 1.0.0.3663 and 1.0.0.3732. Address-only where the name says Unclassified: no calling thread or safe use is established. Values on 1.0.0.3663, 1.0.0.3732. No in-game validation. Code unchanged on 1.0.0.4090 (0x2E82C10 -> 0x2E85480); code-pointer table entry shifted from 427 (+0xD58) to 577 (+0x1208), causing stale sig[0] to collide with 0x2E75620.",
    "credit": {
     "found_by": "mod",
     "unnamed": true
@@ -457213,11 +457280,10 @@
    },
    "signatures": [
     {
-     "pattern": "8D 05 ?? ?? ?? ?? 48 89 03 C7 83 D8 00 00 00 E7 FF FB FF",
+     "pattern": "C5 F8 57 C0 C5 FA 11 45 DF C5 FA 11 45 E3 C5 FA 11 45 E7 41 0F B7 4F 03 4C 8D 25 ?? ?? ?? ?? 4C 89 65 EF C6 45 F7 00 48 89 7D FF 48 89 7D 07 4C 8D 2D ?? ?? ?? ??",
      "ops": [
-      "rip 2 6",
-      "ptr 0xd58",
-      "expect 48 89 5C 24 08 55 56 57 41 54 41 55"
+      "func_start",
+      "expect 48 89 5C 24 ?? 55 56 57 41 54 41 55 41 56 41 57 48 8D 6C 24 ?? 48 81 EC ?? ?? ?? ?? 4D 8B F0 48 8B DA 48 8B F1"
      ]
     },
     {
@@ -457270,7 +457336,10 @@
      "status": "resolved"
     },
     "1.0.0.4084": null,
-    "1.0.0.4090": null
+    "1.0.0.4090": {
+     "value": "0x2E85480",
+     "status": "resolved"
+    }
    },
    "why_none": {
     "1.0.0.4084": "quarantined"
@@ -457284,13 +457353,13 @@
    "kind": "function",
    "area": "mod_gaps",
    "retired": false,
-   "description": "Slot 2 (+0x10) of the TrocTrRecoveryMercenaryReq packet vtable, the slot other TrocTr packet IDs call Receive/Execute/Slot2. RCX = handler object (byte +0x21 = skip flag, u16 +0xC), RDX = u32* status out (0 ok, DAT_1471B89B4 parse failure, DAT_1471B89B8 length mismatch), R8 = message (message[3] = buffer, u16 at buffer+3 = body length, message+0x10 = size). Shape read on the two decompiled classes (Region, Recovery). Decompiled: validates the packet length, parses it, and for the actor in the message calls FUN_142EA82A0 on (actor+0x68)+0x110 and sends event 0x3F5 with the resulting int. Used by Ship Ahoy (the mod swaps the vtable slot that holds it, seen on 1.0.0.3732). Two independent research runs followed it from the game's code with REA's Ghidra tools and agreed on the address on 1.0.0.3663 and 1.0.0.3732. Address-only where the name says Unclassified: no calling thread or safe use is established. Values on 1.0.0.3663, 1.0.0.3732. No in-game validation.",
+   "description": "Slot 2 (+0x10) of the TrocTrRecoveryMercenaryReq packet vtable, the slot other TrocTr packet IDs call Receive/Execute/Slot2. RCX = handler object (byte +0x21 = skip flag, u16 +0xC), RDX = u32* status out (0 ok, DAT_1471B89B4 parse failure, DAT_1471B89B8 length mismatch), R8 = message (message[3] = buffer, u16 at buffer+3 = body length, message+0x10 = size). Shape read on the two decompiled classes (Region, Recovery). Decompiled: validates the packet length, parses it, and for the actor in the message calls FUN_142EA82A0 on (actor+0x68)+0x110 and sends event 0x3F5 with the resulting int. Used by Ship Ahoy (the mod swaps the vtable slot that holds it, seen on 1.0.0.3732). Two independent research runs followed it from the game's code with REA's Ghidra tools and agreed on the address on 1.0.0.3663 and 1.0.0.3732. Address-only where the name says Unclassified: no calling thread or safe use is established. Values on 1.0.0.3663, 1.0.0.3732. No in-game validation. Code unchanged on 1.0.0.4090 (0x2E843C0 -> 0x2E86C30); code-pointer table entry shifted from 391 (+0xC38) to 553 (+0x1148), causing stale sig[0] to collide with 0x2E95290. Existing sig[2] resolves uniquely on both builds.",
    "credit": {
     "found_by": "mod",
     "unnamed": true
    },
    "game_code": {
-    "signature": 1,
+    "signature": 0,
     "how": "RTTI vtable slot 2 of the class.",
     "checked_builds": [
      "1.0.0.3663",
@@ -457303,14 +457372,6 @@
     ]
    },
    "signatures": [
-    {
-     "pattern": "8D 05 ?? ?? ?? ?? 48 89 03 C7 83 D8 00 00 00 E7 FF FB FF",
-     "ops": [
-      "rip 2 6",
-      "ptr 0xc38",
-      "expect 48 89 5C 24 08 55 56 57 41 54 41 55"
-     ]
-    },
     {
      "pattern": "rtti .?AVTrocTrRecoveryMercenaryReq@pa@@",
      "ops": [
@@ -457361,7 +457422,10 @@
      "status": "resolved"
     },
     "1.0.0.4084": null,
-    "1.0.0.4090": null
+    "1.0.0.4090": {
+     "value": "0x2E86C30",
+     "status": "resolved"
+    }
    },
    "why_none": {
     "1.0.0.4084": "quarantined"
@@ -457375,7 +457439,7 @@
    "kind": "function",
    "area": "mod_gaps",
    "retired": false,
-   "description": "Slot 2 (+0x10) of the TrocTrSyncStageOceanLevelCandidatePostionReq packet vtable, the slot other TrocTr packet IDs call Receive/Execute/Slot2. RCX = handler object (byte +0x21 = skip flag, u16 +0xC), RDX = u32* status out (0 ok, DAT_1471B89B4 parse failure, DAT_1471B89B8 length mismatch), R8 = message (message[3] = buffer, u16 at buffer+3 = body length, message+0x10 = size). Shape read on the two decompiled classes (Region, Recovery). Not decompiled by this run: only the slot and prologue (0x1160-byte frame with a __chkstk call) were checked. Used by Ship Ahoy (the mod swaps the vtable slot that holds it, seen on 1.0.0.3732). Two independent research runs followed it from the game's code with REA's Ghidra tools and agreed on the address on 1.0.0.3663 and 1.0.0.3732. Address-only where the name says Unclassified: no calling thread or safe use is established. Values on 1.0.0.3663, 1.0.0.3732. No in-game validation.",
+   "description": "Slot 2 (+0x10) of the TrocTrSyncStageOceanLevelCandidatePostionReq packet vtable, the slot other TrocTr packet IDs call Receive/Execute/Slot2. RCX = handler object (byte +0x21 = skip flag, u16 +0xC), RDX = u32* status out (0 ok, DAT_1471B89B4 parse failure, DAT_1471B89B8 length mismatch), R8 = message (message[3] = buffer, u16 at buffer+3 = body length, message+0x10 = size). Shape read on the two decompiled classes (Region, Recovery). Not decompiled by this run: only the slot and prologue (0x1160-byte frame with a __chkstk call) were checked. Used by Ship Ahoy (the mod swaps the vtable slot that holds it, seen on 1.0.0.3732). Two independent research runs followed it from the game's code with REA's Ghidra tools and agreed on the address on 1.0.0.3663 and 1.0.0.3732. Address-only where the name says Unclassified: no calling thread or safe use is established. Values on 1.0.0.3663, 1.0.0.3732. No in-game validation. Code unchanged on 1.0.0.4090 (0x2EB4990 -> 0x2EB7200); code-pointer table entry shifted from 337 (+0xA88) to 145 (+0x488), causing stale sig[0] to collide with 0x2E916D0.",
    "credit": {
     "found_by": "mod",
     "unnamed": true
@@ -457395,11 +457459,10 @@
    },
    "signatures": [
     {
-     "pattern": "8D 05 ?? ?? ?? ?? 48 89 03 C7 83 D8 00 00 00 E7 FF FB FF",
+     "pattern": "44 88 AD A0 10 00 00 C5 F8 57 C0 C5 FA 11 45 D8 C5 FA 11 45 DC C5 FA 11 45 E0 4C 89 6D B0 48 8D 45 40 48 89 45 30 44 89 6D 38",
      "ops": [
-      "rip 2 6",
-      "ptr 0xa88",
-      "expect 48 89 5C 24 08 55 56 57 41 54 41 55"
+      "func_start",
+      "expect 48 89 5C 24 ?? 55 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 ?? ?? ?? ?? B8 60 11 00 00 E8"
      ]
     },
     {
@@ -457452,7 +457515,10 @@
      "status": "resolved"
     },
     "1.0.0.4084": null,
-    "1.0.0.4090": null
+    "1.0.0.4090": {
+     "value": "0x2EB7200",
+     "status": "resolved"
+    }
    },
    "why_none": {
     "1.0.0.4084": "quarantined"

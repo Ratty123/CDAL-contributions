@@ -521,9 +521,18 @@
       "name": "GimmickEventHandlerData_EnableDetectMode::Execute",
       "kind": "function",
       "found_by": "cdal",
-      "description": "In this description H is the handler data (RCX), O the result buffer (RDX, returned in RAX), T the target actor (R9), P or E the event context (the stack argument at +0x28) and C, or C(T), the target's gimmick component [[T+0x68]+0x30]; the function is slot 4 (+0x20) of the handler class. Loads byte H+0x58 into EDX and invokes C’s virtual +0x3E8. The immediate target is the selected actor’s gimmick component. The client implementation obtains additional actor scopes and, when those gates pass, stores the byte at C+0x47B on 3663, C+0x473 on 3576. It then routes further work through those actors. Execute writes zero even when the client gates prevent an update. Not established: complete meanings of the downstream components and modes, perception outcome, thread, lifetime and safe direct calls. Read on 1.0.0.3576 and 1.0.0.3663. Found from the game's code alone; two independent research runs gave the same address and contract (the second was given only the proposed name), and the signature resolves to these values on both builds. On 1.0.0.3999, GimmickEventHandlerData_EnableDetectMode::Execute resolved to 0x276AB90.",
+      "description": "In this description H is the handler data (RCX), O the result buffer (RDX, returned in RAX), T the target actor (R9), P or E the event context (the stack argument at +0x28) and C, or C(T), the target's gimmick component [[T+0x68]+0x30]; the function is slot 4 (+0x20) of the handler class. Loads byte H+0x58 into EDX and invokes C’s virtual +0x3E8. The immediate target is the selected actor’s gimmick component. The client implementation obtains additional actor scopes and, when those gates pass, stores the byte at C+0x47B on 3663, C+0x473 on 3576. It then routes further work through those actors. Execute writes zero even when the client gates prevent an update. Not established: complete meanings of the downstream components and modes, perception outcome, thread, lifetime and safe direct calls. Read on 1.0.0.3576 and 1.0.0.3663. Found from the game's code alone; two independent research runs gave the same address and contract (the second was given only the proposed name), and the signature resolves to these values on both builds. On 1.0.0.3999, GimmickEventHandlerData_EnableDetectMode::Execute resolved to 0x276AB90. On 1.0.0.4090, GimmickEventHandlerData_EnableDetectMode::Execute is unchanged in code at 0x276D430 (still calls virtual +0x410). Dropped stale cross-table find_ptr signature (index 3) which collided with 0x276D190, and added constructor enum 0x68 -> vtable slot 4 signature.",
       "seen_in": "1.0.0.3576, 1.0.0.3663",
       "signatures": [
+        {
+          "pattern": "C6 44 24 ?? 68 48 8D 54 24 ?? E8 ?? ?? ?? ?? 90 48 8D 05 ?? ?? ?? ??",
+          "ops": [
+            "rip 19 23",
+            "ptr 0x20",
+            "expect 40 53 48 83 EC ?? 49 8B 41 68 48 8B DA 0F B6 51 58"
+          ],
+          "source": "CDAL, from the game's code alone on 1.0.0.4014 and 1.0.0.4090: GimmickEventHandlerData_EnableDetectMode constructor sets handler type enum 0x68 (registered with \"EnableDetectMode\" at 0x18FBEFF/0x18FE68F), stores its vtable via RIP-relative LEA, and slot 4 (+0x20) is Execute."
+        },
         {
           "pattern": "40 53 48 83 EC 20 49 8B 41 68 48 8B DA 0F B6 51 58 48 8B 48 30 48 8B 01 FF 90 10 04 00 00 48 8B C3",
           "source": "CDAL, from the game's code alone on 1.0.0.3999: unique function prologue and body at 0x276AB90"
@@ -543,26 +552,9 @@
             "expect 40 53 48 83 EC ?? 49 8B 41 68 48 8B"
           ],
           "source": "CDAL, from the game's code alone on 1.0.0.3663 and 1.0.0.3732 (game-code proof 2026-11-21)"
-        },
-        {
-          "pattern": "40 53 48 83 EC ?? 49 8B 41 68 4C 8B C1 48 8B DA 48 8B 48 30 48 8B 01 FF 90 68 04 00 00",
-          "ops": [
-            "find_ptr",
-            "ptr 88",
-            "expect 40 53 48 83 EC ?? 49 8B 41 68 48 8B DA"
-          ],
-          "source": "CDAL secondary signature from game code. Locate a different method by its code and find its only table pointer. Follow the slot +11 places from that pointer and check the target code. Checked offline on 1.0.0.3999 and 1.0.0.4014."
         }
       ],
-      "game_code": {
-        "signature": 2,
-        "how": "Blind run from the name, kind and contract alone (REA on 1.0.0.3732, the game code on 1.0.0.3663): Slot 4 (+0x20) of pa::GimmickEventHandlerData_EnableDetectMode; C=[[r9+0x68]+0x30]; EDX=byte [rcx+0x58], C virtual +0x3E8; writes 0.",
-        "checked_builds": [
-          "1.0.0.3663",
-          "1.0.0.3732"
-        ],
-        "agreed_runs": 2
-      }
+      "game_code": {"signature": 3, "how": "Blind run from the name, kind and contract alone (REA on 1.0.0.3732, the game code on 1.0.0.3663): Slot 4 (+0x20) of pa::GimmickEventHandlerData_EnableDetectMode; C=[[r9+0x68]+0x30]; EDX=byte [rcx+0x58], C virtual +0x3E8; writes 0.", "checked_builds": ["1.0.0.3663", "1.0.0.3732"], "agreed_runs": 2}
     },
     {
       "id": 3681,
@@ -765,9 +757,18 @@
       "name": "GimmickEventHandlerData_RecoverEquipItemCoolTime::Execute",
       "kind": "function",
       "found_by": "cdal",
-      "description": "Uses the Execute ABI. From the resolved target’s gimmick component, calls virtual +0x180 to obtain an interface, then interface virtual +0x168 with RCX=interface, RDX=result, R8=handler. The server path consumes a u16 selector at handler +0x58 and an eight-byte payload at +0x60. Selector 0xFFFF requests a fallback selector from the owning actor’s component at list offset +0x170, field +0x34. Not established: payload units or numeric type, exact recovery arithmetic, thread, lifetime, safe external invocation, or completion from zero status alone. Read on 1.0.0.3576 and 1.0.0.3663. Found from the game's code alone; two independent research runs gave the same address and contract (the second was given only the proposed name), and the signature resolves to these values on both builds.",
+      "description": "Uses the Execute ABI. From the resolved target’s gimmick component, calls virtual +0x180 to obtain an interface, then interface virtual +0x168 with RCX=interface, RDX=result, R8=handler. The server path consumes a u16 selector at handler +0x58 and an eight-byte payload at +0x60. Selector 0xFFFF requests a fallback selector from the owning actor’s component at list offset +0x170, field +0x34. Not established: payload units or numeric type, exact recovery arithmetic, thread, lifetime, safe external invocation, or completion from zero status alone. Read on 1.0.0.3576 and 1.0.0.3663. Found from the game's code alone; two independent research runs gave the same address and contract (the second was given only the proposed name), and the signature resolves to these values on both builds. On 1.0.0.4090, GimmickEventHandlerData_RecoverEquipItemCoolTime::Execute is unchanged in code at 0x2772A60 (still calls virtual +0x180 then interface virtual +0x178). Dropped stale cross-table find_ptr signature (index 3) which collided with 0x2773290, and added constructor enum 0x9F -> vtable slot 4 signature.",
       "seen_in": "1.0.0.3576, 1.0.0.3663",
       "signatures": [
+        {
+          "pattern": "C6 44 24 ?? 9F 48 8D 54 24 ?? E8 ?? ?? ?? ?? 90 48 8D 05 ?? ?? ?? ??",
+          "ops": [
+            "rip 19 23",
+            "ptr 0x20",
+            "expect 48 89 5C 24 ?? 57 48 83 EC ?? 49 8B 41 68 48 8B D9 48 8B FA"
+          ],
+          "source": "CDAL, from the game's code alone on 1.0.0.4014 and 1.0.0.4090: GimmickEventHandlerData_RecoverEquipItemCoolTime constructor sets handler type enum 0x9F (registered with \"RecoverEquipItemCoolTime\" at 0x18FC427/0x18FEBB7), stores its vtable via RIP-relative LEA, and slot 4 (+0x20) is Execute."
+        },
         {
           "pattern": "48 89 5C 24 ?? 57 48 83 EC ?? 49 8B 41 68 48 8B D9 48 8B FA 48 8B 48 30 48 8B 01 FF 90 80 01 00 00 48 8B D7 48 8B C8 4C 8B 00 4D 8B 88 78 01 00 00",
           "ops": [],
@@ -788,27 +789,9 @@
             "expect 48 89 5C 24 08 57 48 83 EC 20"
           ],
           "source": "CDAL, from the game's code alone on 1.0.0.3663 and 1.0.0.3732 (game-code proof 2026-11-21)"
-        },
-        {
-          "pattern": "48 8D 53 60 41 B8 04 00 00 00 48 8B CF FF 50 08 48 8B 07 48 8D 53 65 41 B8 01 00 00 00",
-          "ops": [
-            "func_start",
-            "find_ptr",
-            "ptr 128",
-            "expect 48 89 5C 24 ?? 57 48 83 EC ?? 49 8B 41 68"
-          ],
-          "source": "CDAL secondary signature from game code. Locate a different method by its code and find its only table pointer. Follow the slot +16 places from that pointer and check the target code. Checked offline on 1.0.0.3999 and 1.0.0.4014."
         }
       ],
-      "game_code": {
-        "signature": 2,
-        "how": "Blind run from the name, kind and contract alone (REA on 1.0.0.3732, the game code on 1.0.0.3663): Slot 4 (+0x20) of pa::GimmickEventHandlerData_RecoverEquipItemCoolTime; C=[[r9+0x68]+0x30]; C virtual +0x180 interface, its virtual +0x168 with RDX=result, R8=handler.",
-        "checked_builds": [
-          "1.0.0.3663",
-          "1.0.0.3732"
-        ],
-        "agreed_runs": 2
-      }
+      "game_code": {"signature": 3, "how": "Blind run from the name, kind and contract alone (REA on 1.0.0.3732, the game code on 1.0.0.3663): Slot 4 (+0x20) of pa::GimmickEventHandlerData_RecoverEquipItemCoolTime; C=[[r9+0x68]+0x30]; C virtual +0x180 interface, its virtual +0x168 with RDX=result, R8=handler.", "checked_builds": ["1.0.0.3663", "1.0.0.3732"], "agreed_runs": 2}
     },
     {
       "id": 3686,

@@ -1459,9 +1459,21 @@
       "id": 2143,
       "name": "FactionScheduleInfo::ReadDefinition_FieldC2Read",
       "kind": "code",
-      "description": "The read of the field at +0xC2 in FactionScheduleInfo::ReadDefinition. Inside ID 1152 FactionScheduleInfo::ReadDefinition. Calls a reader helper with RCX equal to the reader and RDX equal to RBP plus 0xC2. The helper reads a four-byte key and writes a 16-bit lookup result or 0xFFFF to the destination. Two other runs chose the LEA that forms RDX just before this call; the stored site is the call. Found again from the game's code alone on 1.0.0.3663 and 1.0.0.3732 by two independent runs that agree (2026-11-19); values on earlier builds were withdrawn. Address-only: no prototype, calling thread or safe use is established. No in-game validation.",
+      "description": "The read of the field at +0xC2 in FactionScheduleInfo::ReadDefinition. Inside ID 1152 FactionScheduleInfo::ReadDefinition. Calls a reader helper with RCX equal to the reader and RDX equal to RBP plus 0xC2. The helper reads a four-byte key and writes a 16-bit lookup result or 0xFFFF to the destination. Two other runs chose the LEA that forms RDX just before this call; the stored site is the call. Found again from the game's code alone on 1.0.0.3663 and 1.0.0.3732 by two independent runs that agree (2026-11-19); values on earlier builds were withdrawn. Address-only: no prototype, calling thread or safe use is established. No in-game validation. On 1.0.0.4090, destination register changed from RBP to R14 and offset is +0xA2 (was RBP+0xCA on 1.0.0.4014); call site is 0x180E07E.",
       "seen_in": "1.0.0.3663, 1.0.0.3732",
       "signatures": [
+        {
+          "pattern": "str FactionScheduleInfo_StatData의 _needSkillInfo를 읽어들이는데 실패했다.",
+          "ops": [
+            "add -9",
+            "expect E8 ?? ?? ?? ?? 84 C0 75 09"
+          ],
+          "source": "String anchor on FactionScheduleInfo_StatData _needSkillInfo failure message; the call site is 9 bytes before the LEA. Verified on 1.0.0.4014 (0x180BAD8) and 1.0.0.4090 (0x180E07E)."
+        },
+        {
+          "pattern": "E8 ?? ?? ?? ?? 84 C0 75 09 48 8D 05 ?? ?? ?? ?? EB 21 ?? 8D ?? ?? 00 00 00 48 8B 06 41 B8 08 00 00 00",
+          "source": "Register- and offset-wildcarded call site before _addRewardPercentByStat read. Verified on 1.0.0.4014 (0x180BAD8) and 1.0.0.4090 (0x180E07E)."
+        },
         {
           "pattern": "E8 ?? ?? ?? ?? 84 C0 75 ?? 48 8D 05 ?? ?? ?? ?? EB ?? 48 8D 95 ?? ?? ?? ?? 48 8B 06 41 B8 08 00 00 00",
           "source": "Written from the game's code alone on 1.0.0.3663 and 1.0.0.3732 (2026-11-19); two independent runs agree on the address; unique on both builds"
@@ -1481,15 +1493,7 @@
           "source": "CDAL secondary signature from game code. Identify the enclosing function from another part of its body and require one local match for the site. Checked offline on 1.0.0.3999 and 1.0.0.4014."
         }
       ],
-      "game_code": {
-        "signature": 1,
-        "how": "The failure branch names FactionScheduleInfo_StatData and _needSkillInfo. This call passes RSI as the reader and RBP+0xC2 as the destination for the helper that reads a four-byte key and stores a 16-bit lookup result or 0xFFFF.",
-        "checked_builds": [
-          "1.0.0.3663",
-          "1.0.0.3732"
-        ],
-        "agreed_runs": 2
-      }
+      "game_code": {"signature": 3, "how": "The failure branch names FactionScheduleInfo_StatData and _needSkillInfo. This call passes RSI as the reader and RBP+0xC2 as the destination for the helper that reads a four-byte key and stores a 16-bit lookup result or 0xFFFF.", "checked_builds": ["1.0.0.3663", "1.0.0.3732"], "agreed_runs": 2}
     },
     {
       "id": 2144,
@@ -21787,9 +21791,33 @@
       "id": 2703,
       "name": "WarehouseUi::HandleControlInput_Callee_Call",
       "kind": "code",
-      "description": "The call at +0x497 in a function (called from WarehouseUi::HandleControlInput (2 callers in all)). Used by Outfit Manager (byte pattern; name generated from the surrounding code (existing IDs, vtable slots, named callers, strings), not reviewed site by site). Address-only: the name comes from the surrounding code and the mod's use; no prototype, register contract, calling thread or safe use is established. Values on 1.0.0.3479, 1.0.0.3527, 1.0.0.3576 (latest builds only). No in-game validation. On 1.0.0.3840 the call is at +0x514 of the callee (0xF5C530); the frame offsets changed (lea rcx,[rbp+0x70], [rbp+0x18]).",
+      "description": "The call at +0x497 in a function (called from WarehouseUi::HandleControlInput (2 callers in all)). Used by Outfit Manager (byte pattern; name generated from the surrounding code (existing IDs, vtable slots, named callers, strings), not reviewed site by site). Address-only: the name comes from the surrounding code and the mod's use; no prototype, register contract, calling thread or safe use is established. Values on 1.0.0.3479, 1.0.0.3527, 1.0.0.3576 (latest builds only). No in-game validation. On 1.0.0.3840 the call is at +0x514 of the callee (0xF5C530); the frame offsets changed (lea rcx,[rbp+0x70], [rbp+0x18]). On 1.0.0.4090 the call is at +0x5F4 of the callee (0xF7E0C0 -> 0xF7E6B4); preceded by lea rcx,[rbp] (was [rbp+0x70]) and followed by nop; lea rcx,[rsp+0x70]; call 0x1D3F320; mov rcx,[rax] before the virtual call [rax+8].",
       "seen_in": "1.0.0.3479, 1.0.0.3527, 1.0.0.3576",
       "signatures": [
+        {
+          "pattern": "rtti .?AVUIGamePlayControlRootWarehouse2@uiCommonScript@pa@@",
+          "ops": [
+            "ptr 0x440",
+            "add 0xE0",
+            "expect E8",
+            "rip 1 5",
+            "add 0x97",
+            "expect E8",
+            "rip 1 5",
+            "find_in_func 0F B6 D0 48 8B CF E8 ?? ?? ?? ?? 49 8B FE 48 83 F8 01 48 0F 45 F8 48 8D 4D ?? E8",
+            "add 0x1A",
+            "expect E8"
+          ],
+          "source": "UIGamePlayControlRootWarehouse2 slot 136 (0xF7F770) +0xE0 calls helper 0xF7DFF0, whose +0x97 call goes to callee 0xF7E0C0; find_in_func locates the call at +0x5F4 (0xF7E6B4) preceded by movzx edx,al; mov rcx,rdi; call; mov rdi,r14; cmp rax,1; cmovne rdi,rax; lea rcx,[rbp]"
+        },
+        {
+          "pattern": "0F B6 D0 48 8B CF E8 ?? ?? ?? ?? 49 8B FE 48 83 F8 01 48 0F 45 F8 48 8D 4D ?? E8",
+          "ops": [
+            "add 0x1A",
+            "expect E8"
+          ],
+          "source": "Unique instruction sequence immediately preceding the call at 0xF7E6B4 in 0xF7E0C0 (matches 0xF7DE94 on 1.0.0.4014 and 0xF7E6B4 on 1.0.0.4090)"
+        },
         {
           "pattern": "E8 ?? ?? ?? ?? 90 48 8B 4D ?? 48 8B 01 33 D2",
           "ops": [
@@ -21841,19 +21869,7 @@
           "source": "CDAL secondary signature from a separate range in the function and one guarded instruction site."
         }
       ],
-      "game_code": {
-        "signature": 4,
-        "how": "Anchor run from the earlier build. Identify the containing function by a separate range and require one match for the masked instruction sequence in it. Independent matching of the complete normalized function placed the same instruction. Earlier check (1.0.0.3663, 1.0.0.3732). Anchored from the stored address (rtti): UIGamePlayControlRootWarehouse2 slot 136 (+0x440) calls (+0xE0) F8880-type helper, whose +0x90 call goes to the callee of the ID; call at callee+0x438 (expect lea rcx,[rbp+0x80] before). The callee has 2 callers; the other (slot 115, HandleControlInput) drifts between builds (+0x4F6/+0x4E0) so the stable one is used",
-        "checked_builds": [
-          "1.0.0.3999",
-          "1.0.0.4014"
-        ],
-        "agreed_runs": 2,
-        "tools": [
-          "Capstone",
-          "cdal resolve"
-        ]
-      }
+      "game_code": {"signature": 6, "how": "Anchor run from the earlier build. Identify the containing function by a separate range and require one match for the masked instruction sequence in it. Independent matching of the complete normalized function placed the same instruction. Earlier check (1.0.0.3663, 1.0.0.3732). Anchored from the stored address (rtti): UIGamePlayControlRootWarehouse2 slot 136 (+0x440) calls (+0xE0) F8880-type helper, whose +0x90 call goes to the callee of the ID; call at callee+0x438 (expect lea rcx,[rbp+0x80] before). The callee has 2 callers; the other (slot 115, HandleControlInput) drifts between builds (+0x4F6/+0x4E0) so the stable one is used", "checked_builds": ["1.0.0.3999", "1.0.0.4014"], "agreed_runs": 2, "tools": ["Capstone", "cdal resolve"]}
     },
     {
       "id": 2704,
@@ -22061,9 +22077,17 @@
       "id": 2708,
       "name": "WarehouseUi::HandleSelection_Read5",
       "kind": "code",
-      "description": "The read at +0x2E8 in WarehouseUi::HandleSelection. Used by Bulk Sell And Donate (byte pattern; name generated from the surrounding code (existing IDs, vtable slots, named callers, strings), not reviewed site by site). Address-only: the name comes from the surrounding code and the mod's use; no prototype, register contract, calling thread or safe use is established. Values on 1.0.0.3479, 1.0.0.3527, 1.0.0.3576 (latest builds only). No in-game validation. 1.0.0.3840 (checked 2026-11-28 against 1.0.0.3732 with diff-query): on 1.0.0.3840 the index is computed as lea rcx,[rbp*4]; add; shl 5, as on 1.0.0.3576.",
+      "description": "The read at +0x2E8 in WarehouseUi::HandleSelection. Used by Bulk Sell And Donate (byte pattern; name generated from the surrounding code (existing IDs, vtable slots, named callers, strings), not reviewed site by site). Address-only: the name comes from the surrounding code and the mod's use; no prototype, register contract, calling thread or safe use is established. Values on 1.0.0.3479, 1.0.0.3527, 1.0.0.3576 (latest builds only). No in-game validation. 1.0.0.3840 (checked 2026-11-28 against 1.0.0.3732 with diff-query): on 1.0.0.3840 the index is computed as lea rcx,[rbp*4]; add; shl 5, as on 1.0.0.3576. On 1.0.0.4090 the element stride in WarehouseUi::HandleSelection (0xF7FAD0, slot 118) shrank from 0xA0 (lea rcx,[rbp*4]; add rcx,rbp; shl rcx,5) to 0x30 (lea rcx,[rbp*2]; add rcx,rbp; shl rcx,4) at +0x30D (0xF7FDDD).",
       "seen_in": "1.0.0.3479, 1.0.0.3527, 1.0.0.3576",
       "signatures": [
+        {
+          "pattern": "rtti .?AVUIGamePlayControlRootWarehouse2@uiCommonScript@pa@@",
+          "ops": [
+            "ptr 0x3B0",
+            "find_in_func 48 8D ?? ?? 00 00 00 00 48 03 ?? 48 C1 ?? ?? 48 03 ?? 38 45 0F B7 ?? 48 8B 54 24 ?? E8 ?? ?? ?? ?? 84 C0"
+          ],
+          "source": "UIGamePlayControlRootWarehouse2 slot 118 (0xF7FAD0) item-loop index computation at +0x30D (0xF7FDDD): lea rcx,[rbp*2]; add rcx,rbp; shl rcx,4; add rcx,[rdx+0x38]; movzx r8d,r12w; mov rdx,[rsp+0x60]; call; test al,al (matches 0xF7F57D on 1.0.0.4014 and 0xF7FDDD on 1.0.0.4090)"
+        },
         {
           "pattern": "4B 8D 14 B6 48 C1 E2 05 48 8B 48 38 48 03 CA 45 0F B7 C5 48 8B 55 ?? E8 ?? ?? ?? ?? 84 C0",
           "source": "Codex proposal, 1.0.0.3663, checked by disassembly (same operation on the same fields; see the patch-day evidence)"
@@ -22097,19 +22121,7 @@
           "source": "CDAL secondary signature from a separate range in the function and one guarded instruction site."
         }
       ],
-      "game_code": {
-        "signature": 4,
-        "how": "Anchor run from the earlier build. Identify the containing function by a separate range and require one match for the masked instruction sequence in it. Independent matching of the complete normalized function placed the same instruction. Earlier check (1.0.0.3663, 1.0.0.3732). Anchored from the stored address (rtti): same function (slot 118); +0x2CF is lea rdx,[r14+r14*4] before shl 5 in the item-loop",
-        "checked_builds": [
-          "1.0.0.3999",
-          "1.0.0.4014"
-        ],
-        "agreed_runs": 2,
-        "tools": [
-          "Capstone",
-          "cdal resolve"
-        ]
-      }
+      "game_code": {"signature": 5, "how": "Anchor run from the earlier build. Identify the containing function by a separate range and require one match for the masked instruction sequence in it. Independent matching of the complete normalized function placed the same instruction. Earlier check (1.0.0.3663, 1.0.0.3732). Anchored from the stored address (rtti): same function (slot 118); +0x2CF is lea rdx,[r14+r14*4] before shl 5 in the item-loop", "checked_builds": ["1.0.0.3999", "1.0.0.4014"], "agreed_runs": 2, "tools": ["Capstone", "cdal resolve"]}
     },
     {
       "id": 2709,
@@ -54752,18 +54764,9 @@
       "id": 5222,
       "name": "pa::TrocTrQuestDialogEndReq::Slot2",
       "kind": "function",
-      "description": "Slot 2 (+0x10) of the primary vtable of pa::TrocTrQuestDialogEndReq. Used by Harem - Multiple Marriage and Partner Manager (in-game hook seen by the lab collector on 1.0.0.3663; name generated from the surrounding code (existing IDs, vtable slots, named callers, strings), not reviewed site by site). Address-only: the name comes from the surrounding code and the mod's use; no prototype, register contract, calling thread or safe use is established. Values on 1.0.0.3663 (latest builds only). No in-game validation.",
+      "description": "Slot 2 (+0x10) of the primary vtable of pa::TrocTrQuestDialogEndReq. Used by Harem - Multiple Marriage and Partner Manager (in-game hook seen by the lab collector on 1.0.0.3663; name generated from the surrounding code (existing IDs, vtable slots, named callers, strings), not reviewed site by site). Address-only: the name comes from the surrounding code and the mod's use; no prototype, register contract, calling thread or safe use is established. Values on 1.0.0.3663 (latest builds only). No in-game validation. Stale table-offset signature 0 (+0xb18) shifted to +0x680 on 1.0.0.4090 and collided with 0x2EA0C40; dropped sig 0. Existing body signature 3 resolves cleanly to 0x2EA34D0 (identical to 1.0.0.4014 0x2EA0C60).",
       "seen_in": "1.0.0.3663",
       "signatures": [
-        {
-          "pattern": "8D 05 ?? ?? ?? ?? 48 89 03 C7 83 D8 00 00 00 E7 FF FB FF",
-          "ops": [
-            "rip 2 6",
-            "ptr 0xb18",
-            "expect 48 89 5C 24 08 55 56 57 41 54 41 55"
-          ],
-          "source": "cdal auto-repair, 1.0.0.3999"
-        },
         {
           "pattern": "rtti .?AVTrocTrQuestDialogEndReq@pa@@",
           "ops": [
@@ -54789,15 +54792,7 @@
           "source": "CDAL secondary signature from game code. A separate instruction sequence identifies the function body. Unwind to its entry and check the opening instructions. Checked offline on 1.0.0.3999 and 1.0.0.4014."
         }
       ],
-      "game_code": {
-        "signature": 2,
-        "how": "Scripted blind run from the name alone: slot 2 (+0x10) of the RTTI-identified TrocTrQuestDialogEndReq vtable holds exactly the stored address on 1.0.0.3663 and 1.0.0.3732.",
-        "checked_builds": [
-          "1.0.0.3663",
-          "1.0.0.3732"
-        ],
-        "agreed_runs": 2
-      }
+      "game_code": {"signature": 1, "how": "Scripted blind run from the name alone: slot 2 (+0x10) of the RTTI-identified TrocTrQuestDialogEndReq vtable holds exactly the stored address on 1.0.0.3663 and 1.0.0.3732.", "checked_builds": ["1.0.0.3663", "1.0.0.3732"], "agreed_runs": 2}
     },
     {
       "id": 5223,
@@ -59995,18 +59990,9 @@
       "id": 5365,
       "name": "pa::TrocTrBuyStockFromStoreReq::Slot2",
       "kind": "function",
-      "description": "Slot 2 (+0x10) of the primary vtable of pa::TrocTrBuyStockFromStoreReq. Used by Pywel Dominion(Stock Trading), Pywel Casino(gambling) (in-game hook seen by the lab collector on 1.0.0.3663; name generated from the surrounding code (existing IDs, vtable slots, named callers, strings), not reviewed site by site). Address-only: the name comes from the surrounding code and the mod's use; no prototype, register contract, calling thread or safe use is established. Values on 1.0.0.3663 (latest builds only). No in-game validation.",
+      "description": "Slot 2 (+0x10) of the primary vtable of pa::TrocTrBuyStockFromStoreReq. Used by Pywel Dominion(Stock Trading), Pywel Casino(gambling) (in-game hook seen by the lab collector on 1.0.0.3663; name generated from the surrounding code (existing IDs, vtable slots, named callers, strings), not reviewed site by site). Address-only: the name comes from the surrounding code and the mod's use; no prototype, register contract, calling thread or safe use is established. Values on 1.0.0.3663 (latest builds only). No in-game validation. On 1.0.0.4090 the function is at 0x2E59180 (matched by existing body signature 3); dropped stale signature 0 whose hardcoded table offset ptr 0x14f0 collided with 0x2E61EB0 after the handler shifted from entry 670 (+0x14f0) to entry 844 (+0x1a60) in the code-pointer table.",
       "seen_in": "1.0.0.3663",
       "signatures": [
-        {
-          "pattern": "8D 05 ?? ?? ?? ?? 48 89 03 C7 83 D8 00 00 00 E7 FF FB FF",
-          "ops": [
-            "rip 2 6",
-            "ptr 0x14f0",
-            "expect 48 89 5C 24 08 55 56 57 41 54 41 55"
-          ],
-          "source": "cdal auto-repair, 1.0.0.3999"
-        },
         {
           "pattern": "rtti .?AVTrocTrBuyStockFromStoreReq@pa@@",
           "ops": [
@@ -60032,15 +60018,7 @@
           "source": "CDAL secondary signature from game code. A separate instruction sequence identifies the function body. Unwind to its entry and check the opening instructions. Checked offline on 1.0.0.3999 and 1.0.0.4014."
         }
       ],
-      "game_code": {
-        "signature": 2,
-        "how": "Scripted blind run from the name alone: slot 2 (+0x10) of the RTTI-identified TrocTrBuyStockFromStoreReq vtable holds exactly the stored address on 1.0.0.3663 and 1.0.0.3732.",
-        "checked_builds": [
-          "1.0.0.3663",
-          "1.0.0.3732"
-        ],
-        "agreed_runs": 2
-      }
+      "game_code": {"signature": 1, "how": "Scripted blind run from the name alone: slot 2 (+0x10) of the RTTI-identified TrocTrBuyStockFromStoreReq vtable holds exactly the stored address on 1.0.0.3663 and 1.0.0.3732.", "checked_builds": ["1.0.0.3663", "1.0.0.3732"], "agreed_runs": 2}
     },
     {
       "id": 5366,
@@ -63332,7 +63310,7 @@
       "id": 5455,
       "name": "Unclassified::WhiteCrowCompanionSiteF",
       "kind": "code",
-      "description": "An instruction outside any function the exception table lists: jmp 0xeb39320. Used by White Crow Companion (in-game hook seen by the lab collector on 1.0.0.3663; name generated from the surrounding code (existing IDs, vtable slots, named callers, strings), not reviewed site by site). Address-only: the name comes from the surrounding code and the mod's use; no prototype, register contract, calling thread or safe use is established. Values on 1.0.0.3663 (latest builds only). No in-game validation. Exact place, read on 1.0.0.3663 and 1.0.0.3732 on 2026-11-24 (where the text above says otherwise, this holds): Slot 2 (+0x10) of ServerDamageBuffProcessor's vtable, a jmp stub. On 1.0.0.3999 RTTI is stripped; BuffProcessor factory 0x305BE30 (+0x54) stores vtable 0x60E6178 whose slot 2 (+0x10) at 0x2F28D60 is still a 5-byte E9 jmp stub (jmp 0xE3C8FA0).",
+      "description": "An instruction outside any function the exception table lists: jmp 0xeb39320. Used by White Crow Companion (in-game hook seen by the lab collector on 1.0.0.3663; name generated from the surrounding code (existing IDs, vtable slots, named callers, strings), not reviewed site by site). Address-only: the name comes from the surrounding code and the mod's use; no prototype, register contract, calling thread or safe use is established. Values on 1.0.0.3663 (latest builds only). No in-game validation. Exact place, read on 1.0.0.3663 and 1.0.0.3732 on 2026-11-24 (where the text above says otherwise, this holds): Slot 2 (+0x10) of ServerDamageBuffProcessor's vtable, a jmp stub. On 1.0.0.3999 RTTI is stripped; BuffProcessor factory 0x305BE30 (+0x54) stores vtable 0x60E6178 whose slot 2 (+0x10) at 0x2F28D60 is still a 5-byte E9 jmp stub (jmp 0xE3C8FA0). Stale secondary find_ptr signature 3 (ptr -56) shifted to 0x60E9FE8 and collided with 0x2F2BC40 (jmp 0xE4A1C90) on 1.0.0.4090; dropped sig 3. Existing BuffProcessor init signature 0 resolves cleanly to 0x2F2B710 (slot 2 of vtable 0x60EA018, jmp 0xE4A1040, far body identical to 1.0.0.4014 0xDF3EFE0).",
       "seen_in": "1.0.0.3663",
       "signatures": [
         {
@@ -63360,26 +63338,9 @@
             "expect E9"
           ],
           "source": "CDAL, from the game's code on 1.0.0.3663 and 1.0.0.3732 (2026-11-24)"
-        },
-        {
-          "pattern": "48 89 5C 24 ?? 48 89 74 24 ?? 57 48 83 EC ?? 48 8B DA 48 8B 42 10 48 83 B8 A0 00 00 00 00",
-          "ops": [
-            "find_ptr",
-            "ptr -56",
-            "expect E9 ?? ?? ?? ??"
-          ],
-          "source": "CDAL secondary signature from game code. Locate a different method by its code and find its only table pointer. Follow the slot -7 places from that pointer and check the target code. Checked offline on 1.0.0.3999 and 1.0.0.4014."
         }
       ],
-      "game_code": {
-        "signature": 2,
-        "how": "Anchor run (the 1.0.0.3732 address was given, 1.0.0.3663 was found without it): The jmp is vtable slot 2 of .?AVServerDamageBuffProcessor@pa@@ (pointer at 0x5F76D70); far body identical on both builds (push rbx; sub rsp,0x40; test r9; call [rax+0x38]).",
-        "checked_builds": [
-          "1.0.0.3663",
-          "1.0.0.3732"
-        ],
-        "agreed_runs": 2
-      }
+      "game_code": {"signature": 2, "how": "Anchor run (the 1.0.0.3732 address was given, 1.0.0.3663 was found without it): The jmp is vtable slot 2 of .?AVServerDamageBuffProcessor@pa@@ (pointer at 0x5F76D70); far body identical on both builds (push rbx; sub rsp,0x40; test r9; call [rax+0x38]).", "checked_builds": ["1.0.0.3663", "1.0.0.3732"], "agreed_runs": 2}
     },
     {
       "id": 5456,
@@ -72998,18 +72959,9 @@
       "id": 5744,
       "name": "pa::TrocTrMercenaryEquipItemReq::Receive",
       "kind": "function",
-      "description": "Receive handler, ABI (rcx=this, rdx=result dword*, r8=packet context). Checks payload length = header word - 5 and the 0x7FC1/0x7FC2 length limit, returns error code DAT_1471b89b4/b8 on failure and 0 on success. Reads three u16 fields, checks the payload was consumed, then calls the equip routine 0x2EAA9A0 on the component at [[ctx.obj+0x68]+0x110] (mercenary side); failure logged with code 0x3F5. Not established: field meanings, atomicity. Used by Dye All - dye everything you own at the camp dyer (the mod hooks it, seen on 1.0.0.3732). Two independent research runs followed it from the game's code with REA's Ghidra tools and agreed on the address on 1.0.0.3663 and 1.0.0.3732. Address-only where the name says Unclassified: no calling thread or safe use is established. Values on 1.0.0.3663, 1.0.0.3732. No in-game validation.",
+      "description": "Receive handler, ABI (rcx=this, rdx=result dword*, r8=packet context). Checks payload length = header word - 5 and the 0x7FC1/0x7FC2 length limit, returns error code DAT_1471b89b4/b8 on failure and 0 on success. Reads three u16 fields, checks the payload was consumed, then calls the equip routine 0x2EAA9A0 on the component at [[ctx.obj+0x68]+0x110] (mercenary side); failure logged with code 0x3F5. Not established: field meanings, atomicity. Used by Dye All - dye everything you own at the camp dyer (the mod hooks it, seen on 1.0.0.3732). Two independent research runs followed it from the game's code with REA's Ghidra tools and agreed on the address on 1.0.0.3663 and 1.0.0.3732. Address-only where the name says Unclassified: no calling thread or safe use is established. Values on 1.0.0.3663, 1.0.0.3732. No in-game validation. Stale table-offset signature 0 (+0x12f8) shifted to +0x1820 on 1.0.0.4090 and collided with 0x2E601B0; dropped sig 0. Existing body signature 2 resolves cleanly to 0x2E56500 (identical to 1.0.0.4014 0x2E53C90).",
       "seen_in": "1.0.0.3663, 1.0.0.3732",
       "signatures": [
-        {
-          "pattern": "8D 05 ?? ?? ?? ?? 48 89 03 C7 83 D8 00 00 00 E7 FF FB FF",
-          "ops": [
-            "rip 2 6",
-            "ptr 0x12f8",
-            "expect 48 89 5C 24 08 55 56 57 41 54 41 55"
-          ],
-          "source": "cdal auto-repair, 1.0.0.3999"
-        },
         {
           "pattern": "rtti .?AVTrocTrMercenaryEquipItemReq@pa@@",
           "ops": [
@@ -73027,19 +72979,7 @@
           "source": "CDAL secondary signature from game code. A separate instruction sequence identifies the function body. Unwind to its entry and check the opening instructions. Checked offline on 1.0.0.3999 and 1.0.0.4014."
         }
       ],
-      "game_code": {
-        "signature": 1,
-        "how": "RTTI vtable .?AVpa::TrocTrMercenaryEquipItemReq@pa@@ slot 2 (+0x10).",
-        "checked_builds": [
-          "1.0.0.3663",
-          "1.0.0.3732"
-        ],
-        "agreed_runs": 2,
-        "tools": [
-          "rea",
-          "cdal disasm"
-        ]
-      }
+      "game_code": {"signature": 0, "how": "RTTI vtable .?AVpa::TrocTrMercenaryEquipItemReq@pa@@ slot 2 (+0x10).", "checked_builds": ["1.0.0.3663", "1.0.0.3732"], "agreed_runs": 2, "tools": ["rea", "cdal disasm"]}
     },
     {
       "id": 5745,
@@ -73140,9 +73080,16 @@
       "id": 5747,
       "name": "pa::TrocTrMoveItemInventoryToVehicleReq::Receive",
       "kind": "function",
-      "description": "Receive handler, ABI (rcx=this, rdx=result dword*, r8=packet context). Checks payload length = header word - 5 and the 0x7FC1/0x7FC2 length limit, returns error code DAT_1471b89b4/b8 on failure and 0 on success. Reads fields of widths 2/2/8/4 then calls 0x2F57C80. Not established: field meanings, atomicity. Used by Dye All - dye everything you own at the camp dyer (the mod hooks it, seen on 1.0.0.3732). Two independent research runs followed it from the game's code with REA's Ghidra tools and agreed on the address on 1.0.0.3663 and 1.0.0.3732. Address-only where the name says Unclassified: no calling thread or safe use is established. Values on 1.0.0.3663, 1.0.0.3732. No in-game validation. On 1.0.0.3999 RTTI is stripped; TrocTrMoveItemInventoryToVehicleReq::Receive at 0x2E5C190 keeps the identical prologue, 2/2/8/4 deserialize widths, and call to 0x30BA850 (verified calling 0x2FD2A80, matching 0x2FB5AF0 on 1.0.0.3850).",
+      "description": "Receive handler, ABI (rcx=this, rdx=result dword*, r8=packet context). Checks payload length = header word - 5 and the 0x7FC1/0x7FC2 length limit, returns error code DAT_1471b89b4/b8 on failure and 0 on success. Reads fields of widths 2/2/8/4 then calls 0x2F57C80. Not established: field meanings, atomicity. Used by Dye All - dye everything you own at the camp dyer (the mod hooks it, seen on 1.0.0.3732). Two independent research runs followed it from the game's code with REA's Ghidra tools and agreed on the address on 1.0.0.3663 and 1.0.0.3732. Address-only where the name says Unclassified: no calling thread or safe use is established. Values on 1.0.0.3663, 1.0.0.3732. No in-game validation. On 1.0.0.3999 RTTI is stripped; TrocTrMoveItemInventoryToVehicleReq::Receive at 0x2E5C190 keeps the identical prologue, 2/2/8/4 deserialize widths, and call to 0x30BA850 (verified calling 0x2FD2A80, matching 0x2FB5AF0 on 1.0.0.3850). On 1.0.0.4090 moved to 0x2E5EAD0 (table 0x60DF350 entry 640); identical prologue, 2/2/8/4 deserialize, and call to 0x30BD200 -> 0x2FD5430.",
       "seen_in": "1.0.0.3663, 1.0.0.3732",
       "signatures": [
+        {
+          "pattern": "4C 8D 4D 7F 4C 8D 45 77 49 8B D6 48 8B CE E8 84 E5 25 00 89 3B",
+          "ops": [
+            "func_start"
+          ],
+          "source": "CDAL, from game code on 1.0.0.4090: TrocTrMoveItemInventoryToVehicleReq::Receive call to 0x30BD200 (which calls unique inner helper 0x2FD5430, matching 0x30BA920 -> 0x2FD2B50 on 1.0.0.4014)"
+        },
         {
           "pattern": "4C 8D 4D 7F 4C 8D 45 77 49 8B D6 48 8B CE E8 14 E5 25 00 89 3B",
           "ops": [
@@ -73167,27 +73114,22 @@
           "source": "written from the game's code by two independent research runs (Claude, with REA's Ghidra tools) on 1.0.0.3732; checked on the 1.0.0.3663 and 1.0.0.3732 dumps"
         }
       ],
-      "game_code": {
-        "signature": 2,
-        "how": "RTTI vtable .?AVpa::TrocTrMoveItemInventoryToVehicleReq@pa@@ slot 2 (+0x10).",
-        "checked_builds": [
-          "1.0.0.3663",
-          "1.0.0.3732"
-        ],
-        "agreed_runs": 2,
-        "tools": [
-          "rea",
-          "cdal disasm"
-        ]
-      }
+      "game_code": {"signature": 3, "how": "RTTI vtable .?AVpa::TrocTrMoveItemInventoryToVehicleReq@pa@@ slot 2 (+0x10).", "checked_builds": ["1.0.0.3663", "1.0.0.3732"], "agreed_runs": 2, "tools": ["rea", "cdal disasm"]}
     },
     {
       "id": 5748,
       "name": "pa::TrocTrMoveItemVehicleToInventoryReq::Receive",
       "kind": "function",
-      "description": "Receive handler, ABI (rcx=this, rdx=result dword*, r8=packet context). Checks payload length = header word - 5 and the 0x7FC1/0x7FC2 length limit, returns error code DAT_1471b89b4/b8 on failure and 0 on success. Same shape as the inventory-to-vehicle request: widths 2/2/8/4, then calls 0x2F57E20. Not established: field meanings, atomicity. Used by Dye All - dye everything you own at the camp dyer (the mod hooks it, seen on 1.0.0.3732). Two independent research runs followed it from the game's code with REA's Ghidra tools and agreed on the address on 1.0.0.3663 and 1.0.0.3732. Address-only where the name says Unclassified: no calling thread or safe use is established. Values on 1.0.0.3663, 1.0.0.3732. No in-game validation. On 1.0.0.3999 RTTI is stripped; TrocTrMoveItemVehicleToInventoryReq::Receive at 0x2E5C4C0 keeps the identical prologue, 2/2/8/4 deserialize widths, and call to 0x30BA9F0 (verified calling 0x2FD2F40, matching 0x2FB5FB0 on 1.0.0.3850).",
+      "description": "Receive handler, ABI (rcx=this, rdx=result dword*, r8=packet context). Checks payload length = header word - 5 and the 0x7FC1/0x7FC2 length limit, returns error code DAT_1471b89b4/b8 on failure and 0 on success. Same shape as the inventory-to-vehicle request: widths 2/2/8/4, then calls 0x2F57E20. Not established: field meanings, atomicity. Used by Dye All - dye everything you own at the camp dyer (the mod hooks it, seen on 1.0.0.3732). Two independent research runs followed it from the game's code with REA's Ghidra tools and agreed on the address on 1.0.0.3663 and 1.0.0.3732. Address-only where the name says Unclassified: no calling thread or safe use is established. Values on 1.0.0.3663, 1.0.0.3732. No in-game validation. On 1.0.0.3999 RTTI is stripped; TrocTrMoveItemVehicleToInventoryReq::Receive at 0x2E5C4C0 keeps the identical prologue, 2/2/8/4 deserialize widths, and call to 0x30BA9F0 (verified calling 0x2FD2F40, matching 0x2FB5FB0 on 1.0.0.3850). On 1.0.0.4090 moved to 0x2E5EE00 (table 0x60DF350 entry 643); identical prologue, 2/2/8/4 deserialize, and call to 0x30BD3A0 -> 0x2FD58F0.",
       "seen_in": "1.0.0.3663, 1.0.0.3732",
       "signatures": [
+        {
+          "pattern": "4C 8D 4D 7F 4C 8D 45 77 49 8B D6 48 8B CE E8 F4 E3 25 00 89 3B",
+          "ops": [
+            "func_start"
+          ],
+          "source": "CDAL, from game code on 1.0.0.4090: TrocTrMoveItemVehicleToInventoryReq::Receive call to 0x30BD3A0 (which calls unique inner helper 0x2FD58F0, matching 0x30BAAC0 -> 0x2FD3010 on 1.0.0.4014)"
+        },
         {
           "pattern": "4C 8D 4D 7F 4C 8D 45 77 49 8B D6 48 8B CE E8 84 E3 25 00 89 3B",
           "ops": [
@@ -73212,19 +73154,7 @@
           "source": "written from the game's code by two independent research runs (Claude, with REA's Ghidra tools) on 1.0.0.3732; checked on the 1.0.0.3663 and 1.0.0.3732 dumps"
         }
       ],
-      "game_code": {
-        "signature": 2,
-        "how": "RTTI vtable .?AVpa::TrocTrMoveItemVehicleToInventoryReq@pa@@ slot 2 (+0x10).",
-        "checked_builds": [
-          "1.0.0.3663",
-          "1.0.0.3732"
-        ],
-        "agreed_runs": 2,
-        "tools": [
-          "rea",
-          "cdal disasm"
-        ]
-      }
+      "game_code": {"signature": 3, "how": "RTTI vtable .?AVpa::TrocTrMoveItemVehicleToInventoryReq@pa@@ slot 2 (+0x10).", "checked_builds": ["1.0.0.3663", "1.0.0.3732"], "agreed_runs": 2, "tools": ["rea", "cdal disasm"]}
     },
     {
       "id": 5749,
@@ -73362,17 +73292,16 @@
       "id": 5752,
       "name": "TrocTrSwapEquipSlotToOtherSlotReq::Slot2",
       "kind": "function",
-      "description": "Slot 2 (+0x10) of the pa::TrocTrSwapEquipSlotToOtherSlotReq request vtable: the native receiver. RCX = request object (byte at +0x21 set => status 0 without work), RDX = writable u32 status (0 on success, global error DAT_1471b89b4 on read/length failure, DAT_1471b89b8 on a bad packet length), R8 = execution context: +0 actor, +0x10 u16 packet length, +0x18 packet pointer, +0x38 byte flag. Returns RDX. After the length check (length-5 == u16 at packet+3, and flag!=0 or length<0x7fc2) it reads one u16 from the packet and calls an inventory-side function (FUN_142de4fe0) on the component at [actor+0x68]->+0x38; on a non-zero result it reports event 0x3F5 through the shared notifier. Not established: field meanings, thread, safe direct call. Used by Dye All - dye everything you own at the camp dyer (the mod hooks it, seen on 1.0.0.3732). Two independent research runs followed it from the game's code with REA's Ghidra tools and agreed on the address on 1.0.0.3663 and 1.0.0.3732. Address-only where the name says Unclassified: no calling thread or safe use is established. Values on 1.0.0.3663, 1.0.0.3732. No in-game validation.",
+      "description": "Slot 2 (+0x10) of the pa::TrocTrSwapEquipSlotToOtherSlotReq request vtable: the native receiver. RCX = request object (byte at +0x21 set => status 0 without work), RDX = writable u32 status (0 on success, global error DAT_1471b89b4 on read/length failure, DAT_1471b89b8 on a bad packet length), R8 = execution context: +0 actor, +0x10 u16 packet length, +0x18 packet pointer, +0x38 byte flag. Returns RDX. After the length check (length-5 == u16 at packet+3, and flag!=0 or length<0x7fc2) it reads one u16 from the packet and calls an inventory-side function (FUN_142de4fe0) on the component at [actor+0x68]->+0x38; on a non-zero result it reports event 0x3F5 through the shared notifier. Not established: field meanings, thread, safe direct call. Used by Dye All - dye everything you own at the camp dyer (the mod hooks it, seen on 1.0.0.3732). Two independent research runs followed it from the game's code with REA's Ghidra tools and agreed on the address on 1.0.0.3663 and 1.0.0.3732. Address-only where the name says Unclassified: no calling thread or safe use is established. Values on 1.0.0.3663, 1.0.0.3732. No in-game validation. Unchanged on 1.0.0.4090 (identical instruction sequence, moved from 0x2E61D80 to 0x2E645F0). Dropped stale 1.0.0.3999 hardcoded table-offset sig[0] (entry shifted from 715 to 658 in code-pointer table, causing sig[0] to collide with wrong function 0x2E33B40).",
       "seen_in": "1.0.0.3663, 1.0.0.3732",
       "signatures": [
         {
-          "pattern": "8D 05 ?? ?? ?? ?? 48 89 03 C7 83 D8 00 00 00 E7 FF FB FF",
+          "pattern": "B8 F5 03 00 00 66 89 45 EF C6 45 F1 FF 89 5D F2 41 0F B7 46 0C 66 89 45 F6 48 89 7D F8 E8 ?? ?? ?? ?? 89 5D B7",
           "ops": [
-            "rip 2 6",
-            "ptr 0x1658",
-            "expect 48 89 5C 24 08 55 56 57 41 54 41 55"
+            "func_start",
+            "expect 48 89 5C 24 08 55 56 57 41 54 41 55 41 56 41 57 48 8D 6C 24 D9 48 81 EC 00 01 00 00"
           ],
-          "source": "cdal auto-repair, 1.0.0.3999"
+          "source": "TrocTrSwapEquipSlotToOtherSlotReq::Slot2 event 0x3F5 notification block with frame-specific stack offsets, unwound via func_start and checked against the full prologue; checked on 1.0.0.4014 (0x2E61D80) and 1.0.0.4090 (0x2E645F0)."
         },
         {
           "pattern": "rtti .?AVTrocTrSwapEquipSlotToOtherSlotReq@pa@@",
@@ -73391,19 +73320,7 @@
           "source": "CDAL secondary signature from game code. A separate instruction sequence identifies the function body. Unwind to its entry and check the opening instructions. Checked offline on 1.0.0.3999 and 1.0.0.4014."
         }
       ],
-      "game_code": {
-        "signature": 1,
-        "how": "RTTI vtable of pa::TrocTrSwapEquipSlotToOtherSlotReq, slot 2 (+0x10).",
-        "checked_builds": [
-          "1.0.0.3663",
-          "1.0.0.3732"
-        ],
-        "agreed_runs": 2,
-        "tools": [
-          "rea",
-          "cdal disasm"
-        ]
-      }
+      "game_code": {"signature": 1, "how": "RTTI vtable of pa::TrocTrSwapEquipSlotToOtherSlotReq, slot 2 (+0x10).", "checked_builds": ["1.0.0.3663", "1.0.0.3732"], "agreed_runs": 2, "tools": ["rea", "cdal disasm"]}
     },
     {
       "id": 5753,
@@ -74366,17 +74283,16 @@
       "id": 5774,
       "name": "TrocTrRegionInOutReq::Slot2",
       "kind": "function",
-      "description": "Slot 2 (+0x10) of the TrocTrRegionInOutReq packet vtable, the slot other TrocTr packet IDs call Receive/Execute/Slot2. RCX = handler object (byte +0x21 = skip flag, u16 +0xC), RDX = u32* status out (0 ok, DAT_1471B89B4 parse failure, DAT_1471B89B8 length mismatch), R8 = message (message[3] = buffer, u16 at buffer+3 = body length, message+0x10 = size). Shape read on the two decompiled classes (Region, Recovery). Decompiled: reads and validates the packet body, then checks the actor from the message and calls FUN_142ED55A0 on the service at (service+0xD0)+0x1A0; on a non-zero result it sends event 0x3F5. Used by Ship Ahoy (the mod swaps the vtable slot that holds it, seen on 1.0.0.3732). Two independent research runs followed it from the game's code with REA's Ghidra tools and agreed on the address on 1.0.0.3663 and 1.0.0.3732. Address-only where the name says Unclassified: no calling thread or safe use is established. Values on 1.0.0.3663, 1.0.0.3732. No in-game validation.",
+      "description": "Slot 2 (+0x10) of the TrocTrRegionInOutReq packet vtable, the slot other TrocTr packet IDs call Receive/Execute/Slot2. RCX = handler object (byte +0x21 = skip flag, u16 +0xC), RDX = u32* status out (0 ok, DAT_1471B89B4 parse failure, DAT_1471B89B8 length mismatch), R8 = message (message[3] = buffer, u16 at buffer+3 = body length, message+0x10 = size). Shape read on the two decompiled classes (Region, Recovery). Decompiled: reads and validates the packet body, then checks the actor from the message and calls FUN_142ED55A0 on the service at (service+0xD0)+0x1A0; on a non-zero result it sends event 0x3F5. Used by Ship Ahoy (the mod swaps the vtable slot that holds it, seen on 1.0.0.3732). Two independent research runs followed it from the game's code with REA's Ghidra tools and agreed on the address on 1.0.0.3663 and 1.0.0.3732. Address-only where the name says Unclassified: no calling thread or safe use is established. Values on 1.0.0.3663, 1.0.0.3732. No in-game validation. Unchanged on 1.0.0.4090 (identical instruction sequence, moved from 0x2DAEF40 to 0x2DB17A0). Dropped stale 1.0.0.3999 hardcoded table-offset sig[0] (entry shifted from 1399 to 1510 in code-pointer table, causing sig[0] to collide with wrong function 0x2DCC260).",
       "seen_in": "1.0.0.3663, 1.0.0.3732",
       "signatures": [
         {
-          "pattern": "8D 05 ?? ?? ?? ?? 48 89 03 C7 83 D8 00 00 00 E7 FF FB FF",
+          "pattern": "48 8B 1B 44 8B 45 ?? 48 8D 55 ?? 48 8B 0D ?? ?? ?? ?? 48 8B 09 E8 ?? ?? ?? ?? 90 80 7D ?? 00 75 05 E9 ?? ?? ?? ?? 4C 8B 7D ?? 48 8B 03 48 8B CB FF 90 60 01 00 00",
           "ops": [
-            "rip 2 6",
-            "ptr 0x2bb8",
-            "expect 48 89 5C 24 08 55 56 57 41 54 41 55"
+            "func_start",
+            "expect 48 89 5C 24 08 55 56 57 41 54 41 55 41 56 41 57 48 8D 6C 24 E0 48 81 EC 30 01 00 00"
           ],
-          "source": "cdal auto-repair, 1.0.0.3999"
+          "source": "TrocTrRegionInOutReq::Slot2 actor service lookup and virtual call at +0x160, unwound via func_start and checked against the full prologue; checked on 1.0.0.4014 (0x2DAEF40) and 1.0.0.4090 (0x2DB17A0)."
         },
         {
           "pattern": "rtti .?AVTrocTrRegionInOutReq@pa@@",
@@ -74395,35 +74311,22 @@
           "source": "CDAL secondary signature from game code. A separate instruction sequence identifies the function body. Unwind to its entry and check the opening instructions. Checked offline on 1.0.0.3999 and 1.0.0.4014."
         }
       ],
-      "game_code": {
-        "signature": 1,
-        "how": "RTTI vtable slot 2 of the class.",
-        "checked_builds": [
-          "1.0.0.3663",
-          "1.0.0.3732"
-        ],
-        "agreed_runs": 2,
-        "tools": [
-          "rea",
-          "cdal disasm"
-        ]
-      }
+      "game_code": {"signature": 1, "how": "RTTI vtable slot 2 of the class.", "checked_builds": ["1.0.0.3663", "1.0.0.3732"], "agreed_runs": 2, "tools": ["rea", "cdal disasm"]}
     },
     {
       "id": 5775,
       "name": "TrocTrGimmickExecuteFrameEventReq::Slot2",
       "kind": "function",
-      "description": "Slot 2 (+0x10) of the TrocTrGimmickExecuteFrameEventReq packet vtable, the slot other TrocTr packet IDs call Receive/Execute/Slot2. RCX = handler object (byte +0x21 = skip flag, u16 +0xC), RDX = u32* status out (0 ok, DAT_1471B89B4 parse failure, DAT_1471B89B8 length mismatch), R8 = message (message[3] = buffer, u16 at buffer+3 = body length, message+0x10 = size). Shape read on the two decompiled classes (Region, Recovery). Not decompiled by this run: only the slot and prologue were checked. Used by Ship Ahoy (the mod swaps the vtable slot that holds it, seen on 1.0.0.3732). Two independent research runs followed it from the game's code with REA's Ghidra tools and agreed on the address on 1.0.0.3663 and 1.0.0.3732. Address-only where the name says Unclassified: no calling thread or safe use is established. Values on 1.0.0.3663, 1.0.0.3732. No in-game validation.",
+      "description": "Slot 2 (+0x10) of the TrocTrGimmickExecuteFrameEventReq packet vtable, the slot other TrocTr packet IDs call Receive/Execute/Slot2. RCX = handler object (byte +0x21 = skip flag, u16 +0xC), RDX = u32* status out (0 ok, DAT_1471B89B4 parse failure, DAT_1471B89B8 length mismatch), R8 = message (message[3] = buffer, u16 at buffer+3 = body length, message+0x10 = size). Shape read on the two decompiled classes (Region, Recovery). Not decompiled by this run: only the slot and prologue were checked. Used by Ship Ahoy (the mod swaps the vtable slot that holds it, seen on 1.0.0.3732). Two independent research runs followed it from the game's code with REA's Ghidra tools and agreed on the address on 1.0.0.3663 and 1.0.0.3732. Address-only where the name says Unclassified: no calling thread or safe use is established. Values on 1.0.0.3663, 1.0.0.3732. No in-game validation. Unchanged on 1.0.0.4090 (identical instruction sequence, moved from 0x2E2DF70 to 0x2E307E0). Dropped stale 1.0.0.3999 hardcoded table-offset sig[0] (entry shifted from 883 to 727 in code-pointer table, causing sig[0] to collide with wrong function 0x2E3A880).",
       "seen_in": "1.0.0.3663, 1.0.0.3732",
       "signatures": [
         {
-          "pattern": "8D 05 ?? ?? ?? ?? 48 89 03 C7 83 D8 00 00 00 E7 FF FB FF",
+          "pattern": "41 B8 02 00 00 00 48 8D 95 50 01 00 00 48 8D 4D A0 41 FF D1 84 C0 0F 84 ?? ?? ?? ?? 41 0F B7 44 24 03 39 45 CC",
           "ops": [
-            "rip 2 6",
-            "ptr 0x1b98",
-            "expect 48 89 5C 24 08 55 56 57 41 54 41 55"
+            "func_start",
+            "expect 48 89 5C 24 08 55 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 00 FF FF FF 48 81 EC 10 02 00 00"
           ],
-          "source": "cdal auto-repair, 1.0.0.3999"
+          "source": "TrocTrGimmickExecuteFrameEventReq::Slot2 2-byte trailing packet read and body-length verification ([r12+3] vs [rbp-0x34]), unwound via func_start and checked against the full prologue; checked on 1.0.0.4014 (0x2E2DF70) and 1.0.0.4090 (0x2E307E0)."
         },
         {
           "pattern": "rtti .?AVTrocTrGimmickExecuteFrameEventReq@pa@@",
@@ -74442,35 +74345,22 @@
           "source": "CDAL secondary signature from game code. A separate instruction sequence identifies the function body. Unwind to its entry and check the opening instructions. Checked offline on 1.0.0.3999 and 1.0.0.4014."
         }
       ],
-      "game_code": {
-        "signature": 1,
-        "how": "RTTI vtable slot 2 of the class.",
-        "checked_builds": [
-          "1.0.0.3663",
-          "1.0.0.3732"
-        ],
-        "agreed_runs": 2,
-        "tools": [
-          "rea",
-          "cdal disasm"
-        ]
-      }
+      "game_code": {"signature": 1, "how": "RTTI vtable slot 2 of the class.", "checked_builds": ["1.0.0.3663", "1.0.0.3732"], "agreed_runs": 2, "tools": ["rea", "cdal disasm"]}
     },
     {
       "id": 5776,
       "name": "TrocTrSelectMercenarySpawnReq::Slot2",
       "kind": "function",
-      "description": "Slot 2 (+0x10) of the TrocTrSelectMercenarySpawnReq packet vtable, the slot other TrocTr packet IDs call Receive/Execute/Slot2. RCX = handler object (byte +0x21 = skip flag, u16 +0xC), RDX = u32* status out (0 ok, DAT_1471B89B4 parse failure, DAT_1471B89B8 length mismatch), R8 = message (message[3] = buffer, u16 at buffer+3 = body length, message+0x10 = size). Shape read on the two decompiled classes (Region, Recovery). Not decompiled by this run: only the slot and prologue were checked. Used by Ship Ahoy (the mod swaps the vtable slot that holds it, seen on 1.0.0.3732). Two independent research runs followed it from the game's code with REA's Ghidra tools and agreed on the address on 1.0.0.3663 and 1.0.0.3732. Address-only where the name says Unclassified: no calling thread or safe use is established. Values on 1.0.0.3663, 1.0.0.3732. No in-game validation.",
+      "description": "Slot 2 (+0x10) of the TrocTrSelectMercenarySpawnReq packet vtable, the slot other TrocTr packet IDs call Receive/Execute/Slot2. RCX = handler object (byte +0x21 = skip flag, u16 +0xC), RDX = u32* status out (0 ok, DAT_1471B89B4 parse failure, DAT_1471B89B8 length mismatch), R8 = message (message[3] = buffer, u16 at buffer+3 = body length, message+0x10 = size). Shape read on the two decompiled classes (Region, Recovery). Not decompiled by this run: only the slot and prologue were checked. Used by Ship Ahoy (the mod swaps the vtable slot that holds it, seen on 1.0.0.3732). Two independent research runs followed it from the game's code with REA's Ghidra tools and agreed on the address on 1.0.0.3663 and 1.0.0.3732. Address-only where the name says Unclassified: no calling thread or safe use is established. Values on 1.0.0.3663, 1.0.0.3732. No in-game validation. Code unchanged on 1.0.0.4090 (0x2E82C10 -> 0x2E85480); code-pointer table entry shifted from 427 (+0xD58) to 577 (+0x1208), causing stale sig[0] to collide with 0x2E75620.",
       "seen_in": "1.0.0.3663, 1.0.0.3732",
       "signatures": [
         {
-          "pattern": "8D 05 ?? ?? ?? ?? 48 89 03 C7 83 D8 00 00 00 E7 FF FB FF",
+          "pattern": "C5 F8 57 C0 C5 FA 11 45 DF C5 FA 11 45 E3 C5 FA 11 45 E7 41 0F B7 4F 03 4C 8D 25 ?? ?? ?? ?? 4C 89 65 EF C6 45 F7 00 48 89 7D FF 48 89 7D 07 4C 8D 2D ?? ?? ?? ??",
           "ops": [
-            "rip 2 6",
-            "ptr 0xd58",
-            "expect 48 89 5C 24 08 55 56 57 41 54 41 55"
+            "func_start",
+            "expect 48 89 5C 24 ?? 55 56 57 41 54 41 55 41 56 41 57 48 8D 6C 24 ?? 48 81 EC ?? ?? ?? ?? 4D 8B F0 48 8B DA 48 8B F1"
           ],
-          "source": "cdal auto-repair, 1.0.0.3999"
+          "source": "Zero-initialization of the three float fields and packet reader setup in TrocTrSelectMercenarySpawnReq::Slot2, unwound with func_start; checked on 1.0.0.4014 and 1.0.0.4090."
         },
         {
           "pattern": "rtti .?AVTrocTrSelectMercenarySpawnReq@pa@@",
@@ -74489,36 +74379,15 @@
           "source": "CDAL secondary signature from game code. The receiver copies the first qword to a stack slot and selects the +0x28 reader for the following 12-byte field. The slot 2 receiver was identified through the 3576 RTTI table and checked against both later registrations. Checked offline on 1.0.0.3999 and 1.0.0.4014."
         }
       ],
-      "game_code": {
-        "signature": 1,
-        "how": "RTTI vtable slot 2 of the class.",
-        "checked_builds": [
-          "1.0.0.3663",
-          "1.0.0.3732"
-        ],
-        "agreed_runs": 2,
-        "tools": [
-          "rea",
-          "cdal disasm"
-        ]
-      }
+      "game_code": {"signature": 1, "how": "RTTI vtable slot 2 of the class.", "checked_builds": ["1.0.0.3663", "1.0.0.3732"], "agreed_runs": 2, "tools": ["rea", "cdal disasm"]}
     },
     {
       "id": 5777,
       "name": "TrocTrRecoveryMercenaryReq::Slot2",
       "kind": "function",
-      "description": "Slot 2 (+0x10) of the TrocTrRecoveryMercenaryReq packet vtable, the slot other TrocTr packet IDs call Receive/Execute/Slot2. RCX = handler object (byte +0x21 = skip flag, u16 +0xC), RDX = u32* status out (0 ok, DAT_1471B89B4 parse failure, DAT_1471B89B8 length mismatch), R8 = message (message[3] = buffer, u16 at buffer+3 = body length, message+0x10 = size). Shape read on the two decompiled classes (Region, Recovery). Decompiled: validates the packet length, parses it, and for the actor in the message calls FUN_142EA82A0 on (actor+0x68)+0x110 and sends event 0x3F5 with the resulting int. Used by Ship Ahoy (the mod swaps the vtable slot that holds it, seen on 1.0.0.3732). Two independent research runs followed it from the game's code with REA's Ghidra tools and agreed on the address on 1.0.0.3663 and 1.0.0.3732. Address-only where the name says Unclassified: no calling thread or safe use is established. Values on 1.0.0.3663, 1.0.0.3732. No in-game validation.",
+      "description": "Slot 2 (+0x10) of the TrocTrRecoveryMercenaryReq packet vtable, the slot other TrocTr packet IDs call Receive/Execute/Slot2. RCX = handler object (byte +0x21 = skip flag, u16 +0xC), RDX = u32* status out (0 ok, DAT_1471B89B4 parse failure, DAT_1471B89B8 length mismatch), R8 = message (message[3] = buffer, u16 at buffer+3 = body length, message+0x10 = size). Shape read on the two decompiled classes (Region, Recovery). Decompiled: validates the packet length, parses it, and for the actor in the message calls FUN_142EA82A0 on (actor+0x68)+0x110 and sends event 0x3F5 with the resulting int. Used by Ship Ahoy (the mod swaps the vtable slot that holds it, seen on 1.0.0.3732). Two independent research runs followed it from the game's code with REA's Ghidra tools and agreed on the address on 1.0.0.3663 and 1.0.0.3732. Address-only where the name says Unclassified: no calling thread or safe use is established. Values on 1.0.0.3663, 1.0.0.3732. No in-game validation. Code unchanged on 1.0.0.4090 (0x2E843C0 -> 0x2E86C30); code-pointer table entry shifted from 391 (+0xC38) to 553 (+0x1148), causing stale sig[0] to collide with 0x2E95290. Existing sig[2] resolves uniquely on both builds.",
       "seen_in": "1.0.0.3663, 1.0.0.3732",
       "signatures": [
-        {
-          "pattern": "8D 05 ?? ?? ?? ?? 48 89 03 C7 83 D8 00 00 00 E7 FF FB FF",
-          "ops": [
-            "rip 2 6",
-            "ptr 0xc38",
-            "expect 48 89 5C 24 08 55 56 57 41 54 41 55"
-          ],
-          "source": "cdal auto-repair, 1.0.0.3999"
-        },
         {
           "pattern": "rtti .?AVTrocTrRecoveryMercenaryReq@pa@@",
           "ops": [
@@ -74536,35 +74405,22 @@
           "source": "CDAL secondary signature from game code. A separate instruction sequence identifies the function body. Unwind to its entry and check the opening instructions. Checked offline on 1.0.0.3999 and 1.0.0.4014."
         }
       ],
-      "game_code": {
-        "signature": 1,
-        "how": "RTTI vtable slot 2 of the class.",
-        "checked_builds": [
-          "1.0.0.3663",
-          "1.0.0.3732"
-        ],
-        "agreed_runs": 2,
-        "tools": [
-          "rea",
-          "cdal disasm"
-        ]
-      }
+      "game_code": {"signature": 0, "how": "RTTI vtable slot 2 of the class.", "checked_builds": ["1.0.0.3663", "1.0.0.3732"], "agreed_runs": 2, "tools": ["rea", "cdal disasm"]}
     },
     {
       "id": 5778,
       "name": "TrocTrSyncStageOceanLevelCandidatePostionReq::Slot2",
       "kind": "function",
-      "description": "Slot 2 (+0x10) of the TrocTrSyncStageOceanLevelCandidatePostionReq packet vtable, the slot other TrocTr packet IDs call Receive/Execute/Slot2. RCX = handler object (byte +0x21 = skip flag, u16 +0xC), RDX = u32* status out (0 ok, DAT_1471B89B4 parse failure, DAT_1471B89B8 length mismatch), R8 = message (message[3] = buffer, u16 at buffer+3 = body length, message+0x10 = size). Shape read on the two decompiled classes (Region, Recovery). Not decompiled by this run: only the slot and prologue (0x1160-byte frame with a __chkstk call) were checked. Used by Ship Ahoy (the mod swaps the vtable slot that holds it, seen on 1.0.0.3732). Two independent research runs followed it from the game's code with REA's Ghidra tools and agreed on the address on 1.0.0.3663 and 1.0.0.3732. Address-only where the name says Unclassified: no calling thread or safe use is established. Values on 1.0.0.3663, 1.0.0.3732. No in-game validation.",
+      "description": "Slot 2 (+0x10) of the TrocTrSyncStageOceanLevelCandidatePostionReq packet vtable, the slot other TrocTr packet IDs call Receive/Execute/Slot2. RCX = handler object (byte +0x21 = skip flag, u16 +0xC), RDX = u32* status out (0 ok, DAT_1471B89B4 parse failure, DAT_1471B89B8 length mismatch), R8 = message (message[3] = buffer, u16 at buffer+3 = body length, message+0x10 = size). Shape read on the two decompiled classes (Region, Recovery). Not decompiled by this run: only the slot and prologue (0x1160-byte frame with a __chkstk call) were checked. Used by Ship Ahoy (the mod swaps the vtable slot that holds it, seen on 1.0.0.3732). Two independent research runs followed it from the game's code with REA's Ghidra tools and agreed on the address on 1.0.0.3663 and 1.0.0.3732. Address-only where the name says Unclassified: no calling thread or safe use is established. Values on 1.0.0.3663, 1.0.0.3732. No in-game validation. Code unchanged on 1.0.0.4090 (0x2EB4990 -> 0x2EB7200); code-pointer table entry shifted from 337 (+0xA88) to 145 (+0x488), causing stale sig[0] to collide with 0x2E916D0.",
       "seen_in": "1.0.0.3663, 1.0.0.3732",
       "signatures": [
         {
-          "pattern": "8D 05 ?? ?? ?? ?? 48 89 03 C7 83 D8 00 00 00 E7 FF FB FF",
+          "pattern": "44 88 AD A0 10 00 00 C5 F8 57 C0 C5 FA 11 45 D8 C5 FA 11 45 DC C5 FA 11 45 E0 4C 89 6D B0 48 8D 45 40 48 89 45 30 44 89 6D 38",
           "ops": [
-            "rip 2 6",
-            "ptr 0xa88",
-            "expect 48 89 5C 24 08 55 56 57 41 54 41 55"
+            "func_start",
+            "expect 48 89 5C 24 ?? 55 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 ?? ?? ?? ?? B8 60 11 00 00 E8"
           ],
-          "source": "cdal auto-repair, 1.0.0.3999"
+          "source": "Local frame initialization after skip-flag check in TrocTrSyncStageOceanLevelCandidatePostionReq::Slot2, unwound with func_start; checked on 1.0.0.4014 and 1.0.0.4090."
         },
         {
           "pattern": "rtti .?AVTrocTrSyncStageOceanLevelCandidatePostionReq@pa@@",
@@ -74583,19 +74439,7 @@
           "source": "CDAL secondary signature from game code. A separate instruction sequence identifies the function body. Unwind to its entry and check the opening instructions. Checked offline on 1.0.0.3999 and 1.0.0.4014."
         }
       ],
-      "game_code": {
-        "signature": 1,
-        "how": "RTTI vtable slot 2 of the class.",
-        "checked_builds": [
-          "1.0.0.3663",
-          "1.0.0.3732"
-        ],
-        "agreed_runs": 2,
-        "tools": [
-          "rea",
-          "cdal disasm"
-        ]
-      }
+      "game_code": {"signature": 1, "how": "RTTI vtable slot 2 of the class.", "checked_builds": ["1.0.0.3663", "1.0.0.3732"], "agreed_runs": 2, "tools": ["rea", "cdal disasm"]}
     },
     {
       "id": 5779,

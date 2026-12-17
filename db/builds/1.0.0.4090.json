@@ -5,7 +5,7 @@
   "steam_build_id": "27471360",
   "resolved_at": "2026-12-17",
   "source": "cdal resolve",
-  "bsx_checked": "offline clean comparison against 1.0.0.4084 (audit --write-bsx-checks: 10/10 checked_ids, 0 BSX offsets/layouts/contracts changed)",
+  "bsx_checked": "offline clean comparison against 1.0.0.4014 (audit --write-bsx-checks: 10/10 checked_ids, 0 BSX offsets/layouts/contracts changed)",
   "exe_sha256": "0b51531ccd56e3699c6aee3101171ca3379a506ed5857308c35d35fb7859fe1e",
   "exe_size": 326183832,
   "game_version": "2.07.03",
@@ -2559,6 +2559,10 @@
       "value": "0x3D1F600",
       "status": "resolved"
     },
+    "1152": {
+      "value": "0x180DC30",
+      "status": "resolved"
+    },
     "1153": {
       "value": "0x183C960",
       "status": "resolved"
@@ -2877,6 +2881,10 @@
     },
     "1263": {
       "value": "0xC6F023D",
+      "status": "resolved"
+    },
+    "1264": {
+      "value": "0xB8C21C4",
       "status": "resolved"
     },
     "1265": {
@@ -3415,6 +3423,10 @@
       "value": "0x4AD5230",
       "status": "resolved"
     },
+    "1921": {
+      "value": "0x5F1C438",
+      "status": "resolved"
+    },
     "1922": {
       "value": "0x25F0CE0",
       "status": "resolved"
@@ -3477,6 +3489,10 @@
     },
     "1937": {
       "value": "0x2ED69C0",
+      "status": "resolved"
+    },
+    "1938": {
+      "value": "0x237CC00",
       "status": "resolved"
     },
     "1939": {
@@ -4045,6 +4061,10 @@
     },
     "2142": {
       "value": "0x3E758C9",
+      "status": "resolved"
+    },
+    "2143": {
+      "value": "0x180E07E",
       "status": "resolved"
     },
     "2144": {
@@ -6099,6 +6119,10 @@
       "value": "0x2C4D0C7",
       "status": "resolved"
     },
+    "2703": {
+      "value": "0xF7E6B4",
+      "status": "resolved"
+    },
     "2704": {
       "value": "0xF7FB6A",
       "status": "resolved"
@@ -6113,6 +6137,10 @@
     },
     "2707": {
       "value": "0xF7FD07",
+      "status": "resolved"
+    },
+    "2708": {
+      "value": "0xF7FDDD",
       "status": "resolved"
     },
     "2710": {
@@ -9179,8 +9207,16 @@
       "value": "0x258DB38",
       "status": "resolved"
     },
+    "3592": {
+      "value": "0x23C4A50",
+      "status": "resolved"
+    },
     "3593": {
       "value": "0x23C4A00",
+      "status": "resolved"
+    },
+    "3594": {
+      "value": "0x23B9CB0",
       "status": "resolved"
     },
     "3595": {
@@ -9511,6 +9547,10 @@
       "value": "0x275F190",
       "status": "resolved"
     },
+    "3680": {
+      "value": "0x276D430",
+      "status": "resolved"
+    },
     "3681": {
       "value": "0x276EEF0",
       "status": "resolved"
@@ -9525,6 +9565,10 @@
     },
     "3684": {
       "value": "0x276F570",
+      "status": "resolved"
+    },
+    "3685": {
+      "value": "0x2772A60",
       "status": "resolved"
     },
     "3686": {
@@ -10195,6 +10239,10 @@
       "value": "0xD97160",
       "status": "resolved"
     },
+    "3858": {
+      "value": "0x2E5ABE0",
+      "status": "resolved"
+    },
     "3859": {
       "value": "0xD97520",
       "status": "resolved"
@@ -10361,6 +10409,10 @@
     },
     "3900": {
       "value": "0x21A90E0",
+      "status": "resolved"
+    },
+    "3901": {
+      "value": "0x276D080",
       "status": "resolved"
     },
     "3902": {
@@ -15471,6 +15523,10 @@
       "value": "0x2E3A880",
       "status": "resolved"
     },
+    "5222": {
+      "value": "0x2EA34D0",
+      "status": "resolved"
+    },
     "5223": {
       "value": "0x30B9970",
       "status": "resolved"
@@ -16027,6 +16083,10 @@
       "value": "0x2B98670",
       "status": "resolved"
     },
+    "5365": {
+      "value": "0x2E59180",
+      "status": "resolved"
+    },
     "5366": {
       "value": "0x2E59DA0",
       "status": "resolved"
@@ -16369,6 +16429,10 @@
     },
     "5454": {
       "value": "0x2D88C40",
+      "status": "resolved"
+    },
+    "5455": {
+      "value": "0x2F2B710",
       "status": "resolved"
     },
     "5456": {
@@ -17375,8 +17439,20 @@
       "value": "0x2E55880",
       "status": "resolved"
     },
+    "5744": {
+      "value": "0x2E56500",
+      "status": "resolved"
+    },
     "5746": {
       "value": "0x2E5DE00",
+      "status": "resolved"
+    },
+    "5747": {
+      "value": "0x2E5EAD0",
+      "status": "resolved"
+    },
+    "5748": {
+      "value": "0x2E5EE00",
       "status": "resolved"
     },
     "5749": {
@@ -17389,6 +17465,10 @@
     },
     "5751": {
       "value": "0x2E615D0",
+      "status": "resolved"
+    },
+    "5752": {
+      "value": "0x2E645F0",
       "status": "resolved"
     },
     "5753": {
@@ -17473,6 +17553,26 @@
     },
     "5773": {
       "value": "0x154DA00",
+      "status": "resolved"
+    },
+    "5774": {
+      "value": "0x2DB17A0",
+      "status": "resolved"
+    },
+    "5775": {
+      "value": "0x2E307E0",
+      "status": "resolved"
+    },
+    "5776": {
+      "value": "0x2E85480",
+      "status": "resolved"
+    },
+    "5777": {
+      "value": "0x2E86C30",
+      "status": "resolved"
+    },
+    "5778": {
+      "value": "0x2EB7200",
       "status": "resolved"
     },
     "5779": {

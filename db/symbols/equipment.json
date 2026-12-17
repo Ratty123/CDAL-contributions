@@ -1350,18 +1350,9 @@
       "name": "TrocTrRepairItemToEquipSlotReq::Receive",
       "kind": "function",
       "found_by": "cdal",
-      "description": "Uses the handler/result/context ABI above and returns the result pointer. It parses fields with widths 2/2/2/8/1/4/4: equipment-slot tag, resource-inventory key and slot, requested resource amount, repair-style byte and two presently unnamed 32-bit context fields. It rejects invalid slot/key sentinels, amount −1 and styles outside 0–2, applies an actor virtual gate, and dispatches to the repair component. Receiver result 0 is not an application-success guarantee. Not established: meanings of the final two fields, full virtual-gate semantics, transaction completion, thread or safe independent invocation. Read on 1.0.0.3576 and 1.0.0.3663. Found from the game's code alone; two independent research runs gave the same address and contract, and the signature resolves to these values on both builds.",
+      "description": "Uses the handler/result/context ABI above and returns the result pointer. It parses fields with widths 2/2/2/8/1/4/4: equipment-slot tag, resource-inventory key and slot, requested resource amount, repair-style byte and two presently unnamed 32-bit context fields. It rejects invalid slot/key sentinels, amount −1 and styles outside 0–2, applies an actor virtual gate, and dispatches to the repair component. Receiver result 0 is not an application-success guarantee. Not established: meanings of the final two fields, full virtual-gate semantics, transaction completion, thread or safe independent invocation. Read on 1.0.0.3576 and 1.0.0.3663. Found from the game's code alone; two independent research runs gave the same address and contract, and the signature resolves to these values on both builds. Moved from 0x2E58370 to 0x2E5ABE0 on 1.0.0.4090 with identical prologue/body (verified by existing sig 3). Dropped stale sig 0 (fixed table offset ptr 0x1460) which collided with a different handler at 0x2E63200 after the table shifted.",
       "seen_in": "1.0.0.3576, 1.0.0.3663",
       "signatures": [
-        {
-          "pattern": "8D 05 ?? ?? ?? ?? 48 89 03 C7 83 D8 00 00 00 E7 FF FB FF",
-          "ops": [
-            "rip 2 6",
-            "ptr 0x1460",
-            "expect 48 89 5C 24 08 55 56 57 41 54 41 55"
-          ],
-          "source": "cdal auto-repair, 1.0.0.3999"
-        },
         {
           "pattern": "rtti .?AVTrocTrRepairItemToEquipSlotReq@pa@@",
           "ops": [
@@ -1387,15 +1378,7 @@
           "source": "CDAL secondary signature from game code. A separate instruction sequence identifies the function body. Unwind to its entry and check the opening instructions. Checked offline on 1.0.0.3999 and 1.0.0.4014."
         }
       ],
-      "game_code": {
-        "signature": 2,
-        "how": "Blind run from the name, kind and contract alone (REA on 1.0.0.3732, the game code on 1.0.0.3663): Slot 2 of TrocTrRepairItemToEquipSlotReq.",
-        "checked_builds": [
-          "1.0.0.3663",
-          "1.0.0.3732"
-        ],
-        "agreed_runs": 2
-      }
+      "game_code": {"signature": 1, "how": "Blind run from the name, kind and contract alone (REA on 1.0.0.3732, the game code on 1.0.0.3663): Slot 2 of TrocTrRepairItemToEquipSlotReq.", "checked_builds": ["1.0.0.3663", "1.0.0.3732"], "agreed_runs": 2}
     },
     {
       "id": 5691,

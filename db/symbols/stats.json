@@ -1302,7 +1302,7 @@
       "name": "CommonBlockRegenerateStatBuffProcessor::ApplyDifference",
       "kind": "function",
       "found_by": "cdal",
-      "description": "Win64 arguments are RCX processor, RDX i32* result, R8 nullable old buff record, R9 nullable new buff record, unused fifth argument, and sixth argument target actor. At function entry, the sixth argument is [RSP+0x30]. Each present record is resolved through ID 1150 and must have discriminator 0x5D; its stat ordinal is u16 data +0x90. The old record calls ID 297 with DL=0; the new record calls it with DL=1. It writes zero or a type-error value to the result and returns that result pointer in RAX. Not established: safe fabricated records, external balancing of hold counts, thread and lifetime; the operation is not atomic, and its result does not confirm a successful stat mutation. Read on 1.0.0.3576 and 1.0.0.3663. Found from the game's code alone; two independent research runs gave the same address and contract (the second was given only the proposed name), and the signature resolves to these values on both builds. On 1.0.0.3999, CommonBlockRegenerateStatBuffProcessor::ApplyDifference resolved to 0x23C21C0.",
+      "description": "Win64 arguments are RCX processor, RDX i32* result, R8 nullable old buff record, R9 nullable new buff record, unused fifth argument, and sixth argument target actor. At function entry, the sixth argument is [RSP+0x30]. Each present record is resolved through ID 1150 and must have discriminator 0x5D; its stat ordinal is u16 data +0x90. The old record calls ID 297 with DL=0; the new record calls it with DL=1. It writes zero or a type-error value to the result and returns that result pointer in RAX. Not established: safe fabricated records, external balancing of hold counts, thread and lifetime; the operation is not atomic, and its result does not confirm a successful stat mutation. Read on 1.0.0.3576 and 1.0.0.3663. Found from the game's code alone; two independent research runs gave the same address and contract (the second was given only the proposed name), and the signature resolves to these values on both builds. On 1.0.0.3999, CommonBlockRegenerateStatBuffProcessor::ApplyDifference resolved to 0x23C21C0. On 1.0.0.4090, CommonBlockRegenerateStatBuffProcessor::ApplyDifference resolved to 0x23C4A50 (jmp 0xC718190); dropped stale sig[2] whose ptr -56 collided with 0x3BDFD0.",
       "seen_in": "1.0.0.3576, 1.0.0.3663",
       "signatures": [
         {
@@ -1321,27 +1321,9 @@
             "expect E9"
           ],
           "source": "Found from the game's code alone (strings, RTTI, vtables and disassembly); two independent research runs agreed; checked by resolving on 1.0.0.3576 and 1.0.0.3663"
-        },
-        {
-          "pattern": "41 55 41 56 41 57 48 81 EC ?? ?? ?? ?? 4D 8B F1 4C 8B FA 45 33 ED 48 C7 C5 FF FF FF FF",
-          "ops": [
-            "func_start",
-            "find_ptr",
-            "ptr -56",
-            "expect E9 ?? ?? ?? ??"
-          ],
-          "source": "CDAL secondary signature from game code. Locate a different method by its code and find its only table pointer. Follow the slot -7 places from that pointer and check the target code. Checked offline on 1.0.0.3999 and 1.0.0.4014."
         }
       ],
-      "game_code": {
-        "signature": 1,
-        "how": "Blind run from the name, kind and contract alone (REA on 1.0.0.3732, the game code on 1.0.0.3663) reached the body in protected code (0xcd62ad0 on 1.0.0.3663, 0xc7a37e0 on 1.0.0.3732); the stored entry is a single jmp to it (PF-045). CDAL's signature `rtti .?AVCommonBlockRegenerateStatBuffProcessor@pa@@` with `ptr 0x10` finds the entry.",
-        "checked_builds": [
-          "1.0.0.3663",
-          "1.0.0.3732"
-        ],
-        "agreed_runs": 2
-      }
+      "game_code": {"signature": 1, "how": "Blind run from the name, kind and contract alone (REA on 1.0.0.3732, the game code on 1.0.0.3663) reached the body in protected code (0xcd62ad0 on 1.0.0.3663, 0xc7a37e0 on 1.0.0.3732); the stored entry is a single jmp to it (PF-045). CDAL's signature `rtti .?AVCommonBlockRegenerateStatBuffProcessor@pa@@` with `ptr 0x10` finds the entry.", "checked_builds": ["1.0.0.3663", "1.0.0.3732"], "agreed_runs": 2}
     },
     {
       "id": 3593,
@@ -1394,7 +1376,7 @@
       "name": "CommonVaryDataDefinedRegenerateValueBuffProcessor::ApplyDifference",
       "kind": "function",
       "found_by": "cdal",
-      "description": "Uses the same six-argument ABI as the preceding processor. Resolved buff data must have discriminator +0x08 == 0x0E; u16 +0x90 is the stat ordinal and signed i64 +0x98 is the contribution. It removes the old contribution and adds the new one through 0x194EB90 / 0x18E9420, forwarding native time, the fifth argument’s source/context and a skill-derived byte. It writes zero/type-error through RDX and returns that pointer. This updates a regeneration contribution, rather than directly applying an immediate heal. Not established: complete contribution-entry contract, source/context and skill-byte meaning, units, lifetime and thread; result zero does not establish the eventual gameplay effect. Read on 1.0.0.3576 and 1.0.0.3663. Found from the game's code alone; two independent research runs gave the same address and contract (the second was given only the proposed name), and the signature resolves to these values on both builds. 1.0.0.3840: slot 2 of the class vtable is 0x239BD00, still a jmp stub into virtualized code; the rtti signature resolves it. On 1.0.0.3999, CommonVaryDataDefinedRegenerateValueBuffProcessor::ApplyDifference resolved to 0x23B7420.",
+      "description": "Uses the same six-argument ABI as the preceding processor. Resolved buff data must have discriminator +0x08 == 0x0E; u16 +0x90 is the stat ordinal and signed i64 +0x98 is the contribution. It removes the old contribution and adds the new one through 0x194EB90 / 0x18E9420, forwarding native time, the fifth argument’s source/context and a skill-derived byte. It writes zero/type-error through RDX and returns that pointer. This updates a regeneration contribution, rather than directly applying an immediate heal. Not established: complete contribution-entry contract, source/context and skill-byte meaning, units, lifetime and thread; result zero does not establish the eventual gameplay effect. Read on 1.0.0.3576 and 1.0.0.3663. Found from the game's code alone; two independent research runs gave the same address and contract (the second was given only the proposed name), and the signature resolves to these values on both builds. 1.0.0.3840: slot 2 of the class vtable is 0x239BD00, still a jmp stub into virtualized code; the rtti signature resolves it. On 1.0.0.3999, CommonVaryDataDefinedRegenerateValueBuffProcessor::ApplyDifference resolved to 0x23B7420. On 1.0.0.4090, CommonVaryDataDefinedRegenerateValueBuffProcessor::ApplyDifference is at 0x23B9CB0 (jmp stub to 0xC6E5B30, slot 2 of vtable 0x5BA61C8 constructed at 0x305EDED into [rbx+0x70]). Dropped stale cross-table find_ptr signature (index 2) which collided with 0x3BDFD0 after table layout shifted.",
       "seen_in": "1.0.0.3576, 1.0.0.3663",
       "signatures": [
         {
@@ -1413,27 +1395,9 @@
             "expect E9"
           ],
           "source": "Found from the game's code alone (strings, RTTI, vtables and disassembly); two independent research runs agreed; checked by resolving on 1.0.0.3576 and 1.0.0.3663"
-        },
-        {
-          "pattern": "E8 ?? ?? ?? ?? 49 8B 4E 68 4C 8D 8D ?? ?? ?? ?? 48 8B 15 ?? ?? ?? ?? 4C 8D 85 ?? ?? ?? ??",
-          "ops": [
-            "func_start",
-            "find_ptr",
-            "ptr 112",
-            "expect E9 ?? ?? ?? ??"
-          ],
-          "source": "CDAL secondary signature from game code. Locate a different method by its code and find its only table pointer. Follow the slot +14 places from that pointer and check the target code. Checked offline on 1.0.0.3999 and 1.0.0.4014."
         }
       ],
-      "game_code": {
-        "signature": 1,
-        "how": "Blind run from the name, kind and contract alone (REA on 1.0.0.3732, the game code on 1.0.0.3663) reached the body in protected code (0xcd11400 on 1.0.0.3663, 0xc76b990 on 1.0.0.3732); the stored entry is a single jmp to it (PF-045). CDAL's signature `rtti .?AVCommonVaryDataDefinedRegenerateValueBuffProcessor@pa@@` with `ptr 0x10` finds the entry.",
-        "checked_builds": [
-          "1.0.0.3663",
-          "1.0.0.3732"
-        ],
-        "agreed_runs": 2
-      }
+      "game_code": {"signature": 1, "how": "Blind run from the name, kind and contract alone (REA on 1.0.0.3732, the game code on 1.0.0.3663) reached the body in protected code (0xcd11400 on 1.0.0.3663, 0xc76b990 on 1.0.0.3732); the stored entry is a single jmp to it (PF-045). CDAL's signature `rtti .?AVCommonVaryDataDefinedRegenerateValueBuffProcessor@pa@@` with `ptr 0x10` finds the entry.", "checked_builds": ["1.0.0.3663", "1.0.0.3732"], "agreed_runs": 2}
     },
     {
       "id": 3595,

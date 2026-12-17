@@ -1417,9 +1417,16 @@
       "id": 1264,
       "name": "InventoryInfo::AcceptsItem_FirstCategoryCountCheck",
       "kind": "code",
-      "description": "Four-byte cmp dword [rsi+0x20], 0 in AcceptsItem. RSI is the InventoryInfo definition row and RDI points to the item's u16 row. This tests the first category-list count; if nonzero the following branch enters list processing, while a zero count leads to a separate check of the second list count at +0x30. The earlier inventory-key check and subsequent list tests also affect acceptance, so this one comparison is not a general accept-any-item switch. A mid hook can observe this point; no safe override or calling context is established. Checked offline on 3392/3424/3446/3460/3462/3479; no matching 2976 site was established and no in-game validation was done. On 1.0.0.3840 the zero-count branch compares the second count with an obfuscated constant instead of a plain cmp [rsi+0x30],0. On 1.0.0.3999 moved to 0xB9BA883 (+0xF3 in function, was +0xE4); identical cmp dword ptr [rsi+0x20], 0 and branch.",
+      "description": "Four-byte cmp dword [rsi+0x20], 0 in AcceptsItem. RSI is the InventoryInfo definition row and RDI points to the item's u16 row. This tests the first category-list count; if nonzero the following branch enters list processing, while a zero count leads to a separate check of the second list count at +0x30. The earlier inventory-key check and subsequent list tests also affect acceptance, so this one comparison is not a general accept-any-item switch. A mid hook can observe this point; no safe override or calling context is established. Checked offline on 3392/3424/3446/3460/3462/3479; no matching 2976 site was established and no in-game validation was done. On 1.0.0.3840 the zero-count branch compares the second count with an obfuscated constant instead of a plain cmp [rsi+0x30],0. On 1.0.0.3999 moved to 0xB9BA883 (+0xF3 in function, was +0xE4); identical cmp dword ptr [rsi+0x20], 0 and branch. Moved to 0xB8C21C4 (+0xE4 in AcceptsItem at 0xB8C20E0) on 1.0.0.4090; identical cmp dword ptr [rsi+0x20], 0, with the zero-count branch comparing [rsi+0x30] against an obfuscated zero constant.",
       "seen_in": "1.0.0.3392, 1.0.0.3424, 1.0.0.3446, 1.0.0.3460, 1.0.0.3462, 1.0.0.3479",
       "signatures": [
+        {
+          "pattern": "48 89 CE 0F 85 ?? ?? ?? ?? 0F B7 12 48 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 4C 8B 05 ?? ?? ?? ??",
+          "ops": [
+            "find_in_func 83 7E 20 00 75"
+          ],
+          "source": "CDAL, from the game's code on 1.0.0.4090: unique cmp dword ptr [rsi+0x20], 0; jne inside InventoryInfo::AcceptsItem regardless of whether the following [rsi+0x30] check is plain or obfuscated"
+        },
         {
           "pattern": "83 7E 20 00 75 ?? 83 7E 30 00 0F 84",
           "source": "CDAL, from the game's code alone on 1.0.0.3999: cmp dword ptr [rsi+0x20], 0 guard inside InventoryInfo::AcceptsItem at +0xF3"
@@ -1485,15 +1492,7 @@
           "source": "CDAL secondary signature from game code. Identify the enclosing function from another part of its body and require one local match for the site. Checked offline on 1.0.0.3999 and 1.0.0.4014."
         }
       ],
-      "game_code": {
-        "signature": 6,
-        "how": "After the InventoryInfo key gate, cmp dword ptr [RSI+0x20],0 tests the first count checked by the function. Its zero path explicitly tests the second count at +0x30 before the category-list logic.",
-        "checked_builds": [
-          "1.0.0.3663",
-          "1.0.0.3732"
-        ],
-        "agreed_runs": 2
-      }
+      "game_code": {"signature": 7, "how": "After the InventoryInfo key gate, cmp dword ptr [RSI+0x20],0 tests the first count checked by the function. Its zero path explicitly tests the second count at +0x30 before the category-list logic.", "checked_builds": ["1.0.0.3663", "1.0.0.3732"], "agreed_runs": 2}
     },
     {
       "id": 1277,

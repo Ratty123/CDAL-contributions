@@ -710,7 +710,7 @@
       "name": "GimmickEventHandlerData_SelectTrapTarget::Execute",
       "kind": "function",
       "found_by": "cdal",
-      "description": "RCX is handler data; RDX is result storage; R9 is the actor. Incoming R8 is overwritten. Resolves actor components +0x68, gimmick component +0x30, then calls that component's virtual +0x438 with RCX=component, RDX=original result pointer and R8=handler data. Returns the original result pointer in RAX. Not established: caller thread, complete handler-data lifetime, downstream completion and behavior of every component implementation. A returned result pointer does not establish a trap caught anything. Read on 1.0.0.3576 and 1.0.0.3663. Found from the game's code alone; two independent research runs gave the same address and contract (the second was given only the proposed name), and the signature resolves to these values on both builds. On 1.0.0.3999, GimmickEventHandlerData_SelectTrapTarget::Execute resolved to 0x276A7E0.",
+      "description": "RCX is handler data; RDX is result storage; R9 is the actor. Incoming R8 is overwritten. Resolves actor components +0x68, gimmick component +0x30, then calls that component's virtual +0x438 with RCX=component, RDX=original result pointer and R8=handler data. Returns the original result pointer in RAX. Not established: caller thread, complete handler-data lifetime, downstream completion and behavior of every component implementation. A returned result pointer does not establish a trap caught anything. Read on 1.0.0.3576 and 1.0.0.3663. Found from the game's code alone; two independent research runs gave the same address and contract (the second was given only the proposed name), and the signature resolves to these values on both builds. On 1.0.0.3999, GimmickEventHandlerData_SelectTrapTarget::Execute resolved to 0x276A7E0. Moved from 0x276A8B0 to 0x276D080 on 1.0.0.4090 with identical 38-byte body (still calls virtual +0x468; verified by unique sig 0). Dropped stale sig 3 (find_ptr + ptr -88) which collided with a different handler at 0x276D400 after the table shifted.",
       "seen_in": "1.0.0.3576, 1.0.0.3663",
       "signatures": [
         {
@@ -732,26 +732,9 @@
             "expect 40 53 48 83 EC 20 49 8B 41 68 4C 8B C1 48 8B DA"
           ],
           "source": "CDAL, from the game's code alone on 1.0.0.3663 and 1.0.0.3732 (game-code proof 2026-11-21)"
-        },
-        {
-          "pattern": "40 53 48 83 EC ?? 49 8B 41 68 48 8B DA 0F B6 51 58 48 8B 48 30 48 8B 01 FF 90 10 04 00 00",
-          "ops": [
-            "find_ptr",
-            "ptr -88",
-            "expect 40 53 48 83 EC ?? 49 8B 41 68 4C 8B C1"
-          ],
-          "source": "CDAL secondary signature from game code. Locate a different method by its code and find its only table pointer. Follow the slot -11 places from that pointer and check the target code. Checked offline on 1.0.0.3999 and 1.0.0.4014."
         }
       ],
-      "game_code": {
-        "signature": 2,
-        "how": "Blind run from the name, kind and contract alone (REA on 1.0.0.3732, the game code on 1.0.0.3663): Slot 4 of GimmickEventHandlerData_SelectTrapTarget vtable: loads r9+0x68, [+0x30], calls virtual +0x438 with r8=rcx, returns rdx.",
-        "checked_builds": [
-          "1.0.0.3663",
-          "1.0.0.3732"
-        ],
-        "agreed_runs": 2
-      }
+      "game_code": {"signature": 2, "how": "Blind run from the name, kind and contract alone (REA on 1.0.0.3732, the game code on 1.0.0.3663): Slot 4 of GimmickEventHandlerData_SelectTrapTarget vtable: loads r9+0x68, [+0x30], calls virtual +0x438 with r8=rcx, returns rdx.", "checked_builds": ["1.0.0.3663", "1.0.0.3732"], "agreed_runs": 2}
     },
     {
       "id": 3902,
