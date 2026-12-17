@@ -72985,17 +72985,16 @@
       "id": 5745,
       "name": "pa::TrocTrMercenaryUnequipItemReq::Receive",
       "kind": "function",
-      "description": "Receive handler, ABI (rcx=this, rdx=result dword*, r8=packet context). Checks payload length = header word - 5 and the 0x7FC1/0x7FC2 length limit, returns error code DAT_1471b89b4/b8 on failure and 0 on success. Reads one u16, checks payload consumed, calls 0x2F56860(this,ctx,..,&u16). Not established: what the u16 is. Used by Dye All - dye everything you own at the camp dyer (the mod hooks it, seen on 1.0.0.3732). Two independent research runs followed it from the game's code with REA's Ghidra tools and agreed on the address on 1.0.0.3663 and 1.0.0.3732. Address-only where the name says Unclassified: no calling thread or safe use is established. Values on 1.0.0.3663, 1.0.0.3732. No in-game validation.",
+      "description": "Receive handler, ABI (rcx=this, rdx=result dword*, r8=packet context). Checks payload length = header word - 5 and the 0x7FC1/0x7FC2 length limit, returns error code DAT_1471b89b4/b8 on failure and 0 on success. Reads one u16, checks payload consumed, calls 0x2F56860(this,ctx,..,&u16). Not established: what the u16 is. Used by Dye All - dye everything you own at the camp dyer (the mod hooks it, seen on 1.0.0.3732). Two independent research runs followed it from the game's code with REA's Ghidra tools and agreed on the address on 1.0.0.3663 and 1.0.0.3732. Address-only where the name says Unclassified: no calling thread or safe use is established. Values on 1.0.0.3663, 1.0.0.3732. No in-game validation. On 1.0.0.4090, the Receive handler moved to 0x2E56940 (calling 0x30BBDE0, identical to 0x30B9500 on 1.0.0.4014) and shifted from entry 610 (0x1310) to entry 775 (0x1838) in the dispatch table (0x60DF350), causing stale table-offset signatures 0 and 2 to collide with wrong handlers (0x2E60FF0 and 0x2E5CAE0).",
       "seen_in": "1.0.0.3663, 1.0.0.3732",
       "signatures": [
         {
-          "pattern": "8D 05 ?? ?? ?? ?? 48 89 03 C7 83 D8 00 00 00 E7 FF FB FF",
+          "pattern": "41 B8 08 00 00 00 48 8D 55 ?? 48 8D 4D ?? 4C 3B C8 75 07 E8 ?? ?? ?? ?? EB 03 41 FF D1 84 C0 0F 84 ?? ?? ?? ?? 48 8B 45 ?? 48 89 45 ?? 48 8B 45 ?? 4C 8B 48 28 48 8D 05 ?? ?? ?? ?? 4C 3B C8 0F 84 ?? ?? ?? ?? 41 B8 02 00 00 00 48 8D 55 ?? 48 8D 4D ?? 41 FF D1 84 C0 74 ?? 41 0F B7 47 03 39 45 ?? 74 12",
           "ops": [
-            "rip 2 6",
-            "ptr 0x1310",
-            "expect 48 89 5C 24 08 55 56 57 41 54 41 55"
+            "func_start",
+            "expect 48 89 5C 24 ?? 55 56 57 41 54 41 55"
           ],
-          "source": "cdal auto-repair, 1.0.0.3999"
+          "source": "Direct code signature on the (u64, u16) Receive deserializer body leading to the unique handler callee (0x30B9500 on 1.0.0.4014 -> 0x30BBDE0 on 1.0.0.4090); avoids fragile dispatch-table slot offsets. Verified via test-sig on 1.0.0.4014 (0x2E540D0) and 1.0.0.4090 (0x2E56940)."
         },
         {
           "pattern": "rtti .?AVTrocTrMercenaryUnequipItemReq@pa@@",
@@ -73004,31 +73003,9 @@
             "expect 48 89 5C 24 ?? 55 56 57 41 54 41 55"
           ],
           "source": "written from the game's code by two independent research runs (Claude, with REA's Ghidra tools) on 1.0.0.3732; checked on the 1.0.0.3663 and 1.0.0.3732 dumps"
-        },
-        {
-          "pattern": "4D 8B E8 4C 8B E2 4C 8B F9 4D 8B 70 18 4C 89 75 ?? 45 0F B7 4E 03 41 0F B7 40 10",
-          "ops": [
-            "func_start",
-            "find_ptr",
-            "ptr -168",
-            "expect 48 89 5C 24 ?? 55 56 57 41 54 41 55"
-          ],
-          "source": "CDAL secondary signature from game code. Locate a different method by its code and find its only table pointer. Follow the slot -21 places from that pointer and check the target code. Checked offline on 1.0.0.3999 and 1.0.0.4014."
         }
       ],
-      "game_code": {
-        "signature": 1,
-        "how": "RTTI vtable .?AVpa::TrocTrMercenaryUnequipItemReq@pa@@ slot 2 (+0x10).",
-        "checked_builds": [
-          "1.0.0.3663",
-          "1.0.0.3732"
-        ],
-        "agreed_runs": 2,
-        "tools": [
-          "rea",
-          "cdal disasm"
-        ]
-      }
+      "game_code": {"signature": 1, "how": "RTTI vtable .?AVpa::TrocTrMercenaryUnequipItemReq@pa@@ slot 2 (+0x10).", "checked_builds": ["1.0.0.3663", "1.0.0.3732"], "agreed_runs": 2, "tools": ["rea", "cdal disasm"]}
     },
     {
       "id": 5746,
