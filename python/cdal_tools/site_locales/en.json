@@ -24,7 +24,6 @@
   "repairs_title": "Initial data for {version} is live, repairs still in progress",
   "repairs_body": "{found} of {total} IDs are ready (run Update CDAL.cmd to install them). {under_review} IDs that BSX and enrolled mods use are still being checked and are held back safely while priority repairs roll out. Mods that use those IDs keep the affected features off until the next data update.",
   "repairs_body_open": "{found} of {total} IDs are ready (run Update CDAL.cmd to install them). Follow-up repairs are still rolling out. Mods keep a feature off while one of its IDs is not ready, until the next data update.",
-  "background_note": "{n} more IDs are still being checked in the background. Mods keep a feature off while one of its IDs is not ready, until a later data update.",
   "about_summary": "Latest game update and what a scan means",
   "patch_title": "Latest game update: {game}",
   "patch_title_date": "Latest game update: {game} · CDAL data from {date}",

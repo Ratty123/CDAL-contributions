@@ -1020,22 +1020,6 @@ def _repairs_notice(latest_game: dict | None, patch: dict | None) -> str:
             f'<div class="muted">{body}</div></div><span class="badge warn">Repairs in Progress</span></div>')
 
 
-def _background_notice(latest_game: dict | None, patch: dict | None) -> str:
-    """A quiet notice while IDs outside Tier 0 are still under review on the newest build
-    (patch.background_under_review): no badge and no warning colour, since no mod that depends on them is listed.
-    The text is the status page's English one (site_locales/en.json: background_note)."""
-    if not latest_game or latest_game.get("cdal_update_pending") or not patch:
-        return ""
-    n = int(patch.get("background_under_review") or 0)
-    if n <= 0:
-        return ""
-    from . import i18n
-
-    texts = i18n.load(Path(__file__).resolve().parent / "site_locales", i18n.SOURCE)
-    body = i18n.fill(escape(texts["background_note"]), n=f"{n:,}")
-    return f'\n  <div class="notice" id="background-repairs"><div class="muted">{body}</div></div>'
-
-
 def _ids_breakdown(stats: dict) -> str:
     """The KPI card's line under found / total shows how many IDs the game replaced or removed, how many
     are deliberately held, and how many CDAL catalogs across all builds. The text
@@ -1116,9 +1100,9 @@ def _pending_notice(
     link_mods: bool = True,
 ) -> str:
     if latest_game and not latest_game.get("cdal_update_pending") and latest_game.get("repairs_in_progress"):
-        return _repairs_notice(latest_game, patch) + _background_notice(latest_game, patch)
+        return _repairs_notice(latest_game, patch)
     if not latest_game or not latest_game.get("cdal_update_pending"):
-        return _background_notice(latest_game, patch)
+        return ""
     ver = escape(latest_game.get("version") or "")
     pd = latest_game.get("patch_day")
     details = _progress_details(ver, latest_game.get("progress"), enrolled, link_mods=link_mods)

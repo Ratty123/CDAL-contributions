@@ -2163,7 +2163,7 @@ def test_the_banner_follows_tier_0_and_an_open_repair_pull_request_not_the_backg
     assert data["latest_game"]["repairs_in_progress"] is False
 
 
-def test_background_ids_under_review_get_a_quiet_line_not_the_banner(site_db, monkeypatch):
+def test_background_ids_under_review_do_not_show_a_separate_notice(site_db, monkeypatch):
     from cdal_tools import repair
 
     clean = site.build_data(site_db)
@@ -2174,18 +2174,19 @@ def test_background_ids_under_review_get_a_quiet_line_not_the_banner(site_db, mo
     data = site.build_data(site_db)
     assert data["latest_game"]["repairs_in_progress"] is False and data["patch"]["background_under_review"] == 1
     html = site.render(data)
-    assert "repairs-note" not in html
-    assert '<p class="muted background-note">1 more IDs are still being checked in the background.' in html
+    assert "repairs-note" not in html and "background-note" not in html
+    assert "still being checked in the background" not in html
     hub = site_hub._pending_notice(data["latest_game"], data["patch"])
-    assert 'id="background-repairs"' in hub and "repairs-in-progress" not in hub and "badge" not in hub
-    assert "1 more IDs are still being checked in the background" in hub and "\u2014" not in html + hub
+    assert hub == ""
     for lang in site.LANGUAGES:
-        assert "background-note" in site.render(data, lang), lang
-    # with the banner on (an open repair pull request), the quiet line still gives the background count
+        assert "background-note" not in site.render(data, lang), lang
+    # with the banner on (an open repair pull request), only the yellow repairs notice renders
     data = site.build_data(site_db, repairs_open=True)
     hub = site_hub._pending_notice(data["latest_game"], data["patch"])
-    assert 'id="repairs-in-progress"' in hub and 'id="background-repairs"' in hub
-    assert "repairs-note" in site.render(data) and "background-note" in site.render(data)
+    assert 'id="repairs-in-progress"' in hub and 'id="background-repairs"' not in hub
+    assert "still being checked in the background" not in hub and "\u2014" not in hub
+    html = site.render(data)
+    assert "repairs-note" in html and "background-note" not in html
     # a pending update shows only its own banner
     data = site.build_data(site_db, latest_game_version="3.0")
     assert "background-note" not in site.render(data)

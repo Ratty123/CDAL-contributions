@@ -26,7 +26,7 @@ Every codebase uses the same catalog format: one flat JSON file per language, a 
 
 | Codebase | Catalogs | Read by |
 |---|---|---|
-| Status page | `python/cdal_tools/site_locales/<lang>.json` | `cdal_tools/site.py`; the page's script gets its texts as JSON in the page. The update banners are `update_*`, `patch_day_*` and `repairs_*` (the Wave 2 notice; `repairs_body_open` is its text without counts), plus `background_note`, the quiet line for IDs still checked in the background, and `ids_breakdown` with `ids_part_gone` and `ids_part_held`, the line under found of total that names the gone and held IDs and the cataloged count |
+| Status page | `python/cdal_tools/site_locales/<lang>.json` | `cdal_tools/site.py`; the page's script gets its texts as JSON in the page. The update banners are `update_*`, `patch_day_*` and `repairs_*` (the Wave 2 notice; `repairs_body_open` is its text without counts), and `ids_breakdown` with `ids_part_gone` and `ids_part_held`, the line under found of total that names the gone and held IDs and the cataloged count |
 | CDAL Studio | `studio/locales/<lang>.json` | the Svelte app's `t()` and `tn()` (`studio/app/src/lib/i18n.svelte.ts`, including **Last game run**) and the Rust core's `tr()` (`studio/core/src/i18n.rs`, embedded by `build.rs`; the app's commands in `studio/app/src-tauri/src` use the same `tr()`) |
 | Discord bot | `worker/locales/<lang>.json` (crimson-discord) | `worker/src/i18n.js` |
 

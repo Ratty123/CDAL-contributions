@@ -1846,13 +1846,6 @@ def repairs_note(T: _Text, patch: dict) -> str:
             f'{body}</p>')
 
 
-def background_note(T: _Text, patch: dict) -> str:
-    """The quiet line under the header while IDs outside Tier 0 are still under review on the newest build
-    (patch.background_under_review), or nothing. Unlike the banner it never says a mod is affected."""
-    n = int(patch.get("background_under_review") or 0)
-    return f'<p class="muted background-note">{T("background_note", n=T.num(n))}</p>' if n > 0 else ""
-
-
 def render(data: dict, lang: str = i18n.SOURCE) -> str:
     T = _Text(lang)
     builds = data["builds"]
@@ -1884,8 +1877,6 @@ def render(data: dict, lang: str = i18n.SOURCE) -> str:
                    f'{T("update_body", version=_e(game["version"]))}{step}</p>')
     elif game.get("repairs_in_progress") and data.get("patch"):
         out.append(repairs_note(T, data["patch"]))
-    if not game["cdal_update_pending"] and data.get("patch"):
-        out.append(background_note(T, data["patch"]))
     # The latest game update, the totals and what a scan means stay one click away.
     out.append(_about(T, data))
     no_ids = sum(_opt_in(m) for m in data["mods"])
