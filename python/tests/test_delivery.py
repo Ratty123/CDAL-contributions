@@ -43,14 +43,28 @@ def test_delayed_refresh_cannot_reuse_old_receipt(tmp_path, monkeypatch):
     delivery.apply_to_site(data, [BUILD], tmp_path)
     assert data["latest_game"]["cdal_update_pending"]
     assert not data["latest_game"]["repairs_in_progress"]
-    assert "Download status unknown" in site_hub._pending_notice(data["latest_game"])
+    assert data["latest_game"]["delivery"] == "publishing"
+    assert data["delivery"] == [{"build": BUILD, "state": "publishing"}]
+    html = site_hub._pending_notice(data["latest_game"])
+    assert "Updating Now" in html and "is publishing" in html
+    assert "Download status unknown" not in html and "Download verification failed" not in html
+    assert delivery.read_ledger(tmp_path, "work/repo", "test") == {}
     doc["generation"] = "8" * 40
     assert delivery.read_ledger(tmp_path, "work/repo", "test") == {BUILD: OK}
 
 
+@pytest.mark.parametrize("state", ["unknown", "failed", "publishing", "checking"])
+def test_hub_pending_notice_never_shows_unknown_or_failed_delivery_text(state):
+    html = site_hub._pending_notice({"version": BUILD, "cdal_update_pending": True, "delivery": state})
+    assert "Updating Now" in html
+    assert "Download status unknown" not in html
+    assert "Download verification failed" not in html
+    assert "Data under review" not in html
+
+
 def test_error_and_private_only_publication_do_not_leak(monkeypatch, tmp_path):
     monkeypatch.setenv("PUBLIC_REPO", "")
-    monkeypatch.setattr(delivery, "read_ledger", lambda *a: {BUILD: OK})
+    monkeypatch.setattr(delivery, "read_ledger", lambda *a, **k: {BUILD: OK})
     data = {"latest_game": {"version": BUILD}}
     delivery.apply_to_site(data, [BUILD], tmp_path)
     assert data["delivery"] == [{"build": BUILD, "state": "unknown"}]
@@ -58,7 +72,7 @@ def test_error_and_private_only_publication_do_not_leak(monkeypatch, tmp_path):
     monkeypatch.setenv("GITHUB_REPOSITORY", "work/repo")
     monkeypatch.setenv("GH_TOKEN", "test")
 
-    def fail(*args):
+    def fail(*args, **kwargs):
         raise OSError("private")
     monkeypatch.setattr(delivery, "read_ledger", fail)
     delivery.apply_to_site(data, [BUILD], tmp_path)
@@ -172,7 +186,7 @@ def test_hub_rechecks_published_receipts(tmp_path, monkeypatch, change):
     monkeypatch.setenv("GITHUB_REPOSITORY", "work/repo")
     monkeypatch.setenv("PUBLIC_REPO", "cdal-dev/CDAL")
     monkeypatch.setenv("GH_TOKEN", "test")
-    monkeypatch.setattr(delivery, "read_ledger", lambda *a: {BUILD: OK, OTHER: {"build": OTHER, "state": "failed"}})
+    monkeypatch.setattr(delivery, "read_ledger", lambda *a, **k: {BUILD: OK, OTHER: {"build": OTHER, "state": "failed"}})
     assets = [{"name": f"CDAL-data-{BUILD}.zip", "state": "uploaded", "digest": "sha256:" + OK["zip_sha256"]},
               {"name": "ids.json.gz", "state": "uploaded", "digest": "sha256:" + OK["catalog_sha256"]}]
     if change == "removed":

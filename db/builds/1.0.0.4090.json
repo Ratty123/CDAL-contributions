@@ -531,6 +531,38 @@
       "value": "0x2FD72D0",
       "status": "resolved"
     },
+    "148": {
+      "value": "0x60E0C68",
+      "status": "resolved"
+    },
+    "149": {
+      "value": "0x60E0C50",
+      "status": "resolved"
+    },
+    "150": {
+      "value": "0x60E0B60",
+      "status": "resolved"
+    },
+    "151": {
+      "value": "0x60E0B78",
+      "status": "resolved"
+    },
+    "152": {
+      "value": "0x60E0C38",
+      "status": "resolved"
+    },
+    "153": {
+      "value": "0x60E06C8",
+      "status": "resolved"
+    },
+    "154": {
+      "value": "0x60E0728",
+      "status": "resolved"
+    },
+    "155": {
+      "value": "0x60E0710",
+      "status": "resolved"
+    },
     "156": {
       "value": "0x9E1760",
       "status": "resolved"
@@ -1617,6 +1649,10 @@
     },
     "682": {
       "value": "0x70AFC88",
+      "status": "resolved"
+    },
+    "683": {
+      "value": "0x5DB2638",
       "status": "resolved"
     },
     "684": {
@@ -21288,7 +21324,6 @@
     "6320": "changed-meaning"
   },
   "quarantined": {
-    "683": "no signature matches on this build",
     "5573": "held: MSVC ICF-folded onto 0x2ED94F0 (shared with 5574 ServerActorManager::FindUserActorScope) on 1.0.0.3999; collapsed_addresses rejects shared value"
   },
   "adapters": {

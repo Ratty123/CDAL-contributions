@@ -1124,10 +1124,12 @@ def _pending_notice(
         return f'\n  <div class="{cls}" id="pending-update"><div>{msg}</div>{badge}</div>'
     delivery = latest_game.get("delivery")
     if delivery in ("unknown", "publishing", "failed", "checking"):
-        message = {"unknown": "Download status unknown", "failed": "Download verification failed",
-                   "publishing": "Checking both downloads", "checking": "Data under review"}[delivery]
-        return (f'\n  <div class="notice warn" id="pending-update"><div>Game version <strong>{ver}</strong>. '
-                f'{message}. Try Update CDAL.cmd again later.</div></div>')
+        if delivery == "checking":
+            msg = f"CDAL data update for game version <strong>{ver}</strong> is in progress. Try Update CDAL.cmd again shortly."
+        else:
+            msg = f"CDAL data update for game version <strong>{ver}</strong> is publishing. Try Update CDAL.cmd again in a few minutes."
+        return (f'\n  <div class="notice warn" id="pending-update"><div>{msg}</div>'
+                '<span class="badge warn">Updating Now</span></div>')
     cls = "notice warn"
     badge = '<span class="badge warn">Update Pending</span>'
     msg = f"Newer game version detected: <strong>{ver}</strong>. CDAL data update pending."

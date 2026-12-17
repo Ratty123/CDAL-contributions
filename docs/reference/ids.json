@@ -101,7 +101,7 @@
    "build": "1.0.0.4090",
    "pe_timestamp": "0x6B2386B5",
    "size_of_image": "0x13C1F000",
-   "values": 5269
+   "values": 5278
   }
  ],
  "ids": [
@@ -18222,7 +18222,10 @@
      "status": "resolved"
     },
     "1.0.0.4084": null,
-    "1.0.0.4090": null
+    "1.0.0.4090": {
+     "value": "0x60E0C68",
+     "status": "resolved"
+    }
    },
    "why_none": {
     "1.0.0.4084": "quarantined"
@@ -18333,7 +18336,10 @@
      "status": "resolved"
     },
     "1.0.0.4084": null,
-    "1.0.0.4090": null
+    "1.0.0.4090": {
+     "value": "0x60E0C50",
+     "status": "resolved"
+    }
    },
    "why_none": {
     "1.0.0.4084": "quarantined"
@@ -18443,7 +18449,10 @@
      "status": "resolved"
     },
     "1.0.0.4084": null,
-    "1.0.0.4090": null
+    "1.0.0.4090": {
+     "value": "0x60E0B60",
+     "status": "resolved"
+    }
    },
    "why_none": {
     "1.0.0.4084": "quarantined"
@@ -18553,7 +18562,10 @@
      "status": "resolved"
     },
     "1.0.0.4084": null,
-    "1.0.0.4090": null
+    "1.0.0.4090": {
+     "value": "0x60E0B78",
+     "status": "resolved"
+    }
    },
    "why_none": {
     "1.0.0.4084": "quarantined"
@@ -18663,7 +18675,10 @@
      "status": "resolved"
     },
     "1.0.0.4084": null,
-    "1.0.0.4090": null
+    "1.0.0.4090": {
+     "value": "0x60E0C38",
+     "status": "resolved"
+    }
    },
    "why_none": {
     "1.0.0.4084": "quarantined"
@@ -18773,7 +18788,10 @@
      "status": "resolved"
     },
     "1.0.0.4084": null,
-    "1.0.0.4090": null
+    "1.0.0.4090": {
+     "value": "0x60E06C8",
+     "status": "resolved"
+    }
    },
    "why_none": {
     "1.0.0.4084": "quarantined"
@@ -18883,7 +18901,10 @@
      "status": "resolved"
     },
     "1.0.0.4084": null,
-    "1.0.0.4090": null
+    "1.0.0.4090": {
+     "value": "0x60E0728",
+     "status": "resolved"
+    }
    },
    "why_none": {
     "1.0.0.4084": "quarantined"
@@ -18993,7 +19014,10 @@
      "status": "resolved"
     },
     "1.0.0.4084": null,
-    "1.0.0.4090": null
+    "1.0.0.4090": {
+     "value": "0x60E0710",
+     "status": "resolved"
+    }
    },
    "why_none": {
     "1.0.0.4084": "quarantined"
@@ -54290,10 +54314,10 @@
      "value": "0x5DB2638",
      "status": "resolved"
     },
-    "1.0.0.4090": null
-   },
-   "why_none": {
-    "1.0.0.4090": "quarantined"
+    "1.0.0.4090": {
+     "value": "0x5DB2638",
+     "status": "resolved"
+    }
    }
   },
   {

@@ -49,15 +49,18 @@ def receipt(build: str, record: dict | None) -> dict:
     return {**result, "state": "available", **{k: record[k] for k in ("revision", "zip_sha256", "catalog_sha256")}}
 
 
-def read_ledger(root: Path, repository: str, token: str) -> dict:
+def read_ledger(root: Path, repository: str, token: str, *, allow_stale_publishing: bool = False) -> dict:
     request = Request(f"https://api.github.com/repos/{repository}/contents/delivery.json?ref={BRANCH}",
                       headers={"Authorization": "Bearer " + token, "Accept": "application/vnd.github.raw+json"})
     with urlopen(request, timeout=30) as response:
         doc = json.loads(response.read(16384))
-    if (isinstance(doc, dict) and doc.get("repository") == os.environ.get("PUBLIC_REPO", "")
-            and doc.get("generation") == generation(root)
-            and isinstance(doc.get("records"), dict)):
-        return doc["records"]
+    if isinstance(doc, dict) and doc.get("repository") == os.environ.get("PUBLIC_REPO", "") and isinstance(doc.get("records"), dict):
+        if doc.get("generation") == generation(root):
+            return doc["records"]
+        if allow_stale_publishing:
+            # A newer db/ commit just landed on main and Data release hasn't finished refreshing the new
+            # generation yet: never reuse old hashes or claim availability, report publishing instead of unknown.
+            return {b: {"build": b, "state": "publishing"} for b in doc["records"] if BUILD.fullmatch(b)}
     return {}
 
 
@@ -100,7 +103,8 @@ def still_published(record: dict) -> bool:
 def apply_to_site(data: dict, builds: list[str], root: Path) -> None:
     try:
         # Never project a work-repository SHA, even if a private installation lacks a public mirror.
-        records = (read_ledger(root, os.environ["GITHUB_REPOSITORY"], os.environ["GH_TOKEN"])
+        records = (read_ledger(root, os.environ["GITHUB_REPOSITORY"], os.environ["GH_TOKEN"],
+                               allow_stale_publishing=True)
                    if os.environ.get("PUBLIC_REPO") == "cdal-dev/CDAL" else {})
     except (OSError, ValueError, subprocess.SubprocessError):
         print("::warning::Delivery state unreadable. Showing unknown until the next refresh.")
