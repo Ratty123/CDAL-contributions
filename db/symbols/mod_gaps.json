@@ -24139,9 +24139,17 @@
       "id": 2759,
       "name": "pa::ServerFactionManager::Slot21_Callee_Site",
       "kind": "code",
-      "description": "The instruction at +0xD16 in a function (called from pa::ServerFactionManager::Slot21 (2 callers in all)). Used by Desert Tooling - Autoloot - Gather - Dispatch Rates (byte pattern; name generated from the surrounding code (existing IDs, vtable slots, named callers, strings), not reviewed site by site). Address-only: the name comes from the surrounding code and the mod's use; no prototype, register contract, calling thread or safe use is established. Values on 1.0.0.3479, 1.0.0.3527, 1.0.0.3576 (latest builds only). No in-game validation. Inside an instruction on purpose: One byte into `cmp byte ptr [rip+disp32], r15b` (44 38 3D disp32), the global flag test at +0xCD4 in the function called from slot 21 of pa::ServerFactionManager: the address is its opcode byte 38 after the REX prefix 44. On 1.0.0.3999 at 0x2C40E94 (intentional PF-040 mid-instruction byte +1 of 44 38 3D cmp byte ptr [rip+disp32], r15b in 0x2C40830).",
+      "description": "The instruction at +0xD16 in a function (called from pa::ServerFactionManager::Slot21 (2 callers in all)). Used by Desert Tooling - Autoloot - Gather - Dispatch Rates (byte pattern; name generated from the surrounding code (existing IDs, vtable slots, named callers, strings), not reviewed site by site). Address-only: the name comes from the surrounding code and the mod's use; no prototype, register contract, calling thread or safe use is established. Values on 1.0.0.3479, 1.0.0.3527, 1.0.0.3576 (latest builds only). No in-game validation. Inside an instruction on purpose: One byte into `cmp byte ptr [rip+disp32], r15b` (44 38 3D disp32), the global flag test at +0xCD4 in the function called from slot 21 of pa::ServerFactionManager: the address is its opcode byte 38 after the REX prefix 44. On 1.0.0.3999 at 0x2C40E94 (intentional PF-040 mid-instruction byte +1 of 44 38 3D cmp byte ptr [rip+disp32], r15b in 0x2C40830). On 1.0.0.4090 at 0x2C43804 (intentional PF-040 mid-instruction byte +1 of 44 38 3D cmp byte ptr [rip+disp32], r15b at 0x2C43803 in 0x2C431A0, unchanged from 1.0.0.4084; following struct load shifted from [rbx+0xB8] to [rbx+0x90]).",
       "seen_in": "1.0.0.3479, 1.0.0.3527, 1.0.0.3576, 1.0.0.3663",
       "signatures": [
+        {
+          "pattern": "48 8B CB E8 ?? ?? ?? ?? 44 38 3D ?? ?? ?? ?? 74 31 8B 83 ?? ?? ?? ?? 48 8B 4D ?? 48 2B C8 48 39 45 ?? 49 0F 46 CF",
+          "ops": [
+            "add 9",
+            "expect 38 3D"
+          ],
+          "source": "CDAL, from the game's code alone on 1.0.0.4084 and 1.0.0.4090: byte +1 opcode 38 of cmp byte ptr [rip+disp32], r15b at 0x2C43803 inside function 0x2C431A0 (2 callers, same function as ID 2758 at +0xEA), wildcarding the shifted [rbx+0x90] and stack displacements."
+        },
         {
           "pattern": "48 8B CB E8 ?? ?? ?? ?? 44 38 3D ?? ?? ?? ?? 74 31 8B 83 B8 00 00 00 48 8B 4D F7",
           "ops": [
@@ -24182,15 +24190,7 @@
           "source": "CDAL secondary signature from game code. Match a separate region of the enclosing function and locate the site relative to a unique instruction sequence inside it. Checked offline on 1.0.0.3999 and 1.0.0.4014."
         }
       ],
-      "game_code": {
-        "signature": 3,
-        "how": "Settled by a review of a doubt about this ID (rtti anchor): The function 0x2AF41F0 / 0x2AF6940 is called from slot 21 of pa::ServerFactionManager (0x2B135C0 on 3732) at +0x669. The stored +0xCD5 (3663 0x2AF4EC5, 3732 0x2AF7615) is the second byte of `44 38 3D disp32 cmp byte [rip+disp],r15b` at +0xCD4 (a global flag test followed by `je`). The stored byte is opcode 38 after REX 44, not an operand (disp32 at +0xCD7), so not an operand patch. Signature: RTTI slot 21, call at +0x669, add 0xCD5, expect 38 3D.",
-        "checked_builds": [
-          "1.0.0.3663",
-          "1.0.0.3732"
-        ],
-        "agreed_runs": 2
-      }
+      "game_code": {"signature": 4, "how": "Settled by a review of a doubt about this ID (rtti anchor): The function 0x2AF41F0 / 0x2AF6940 is called from slot 21 of pa::ServerFactionManager (0x2B135C0 on 3732) at +0x669. The stored +0xCD5 (3663 0x2AF4EC5, 3732 0x2AF7615) is the second byte of `44 38 3D disp32 cmp byte [rip+disp],r15b` at +0xCD4 (a global flag test followed by `je`). The stored byte is opcode 38 after REX 44, not an operand (disp32 at +0xCD7), so not an operand patch. Signature: RTTI slot 21, call at +0x669, add 0xCD5, expect 38 3D.", "checked_builds": ["1.0.0.3663", "1.0.0.3732"], "agreed_runs": 2}
     },
     {
       "id": 2760,
@@ -52623,9 +52623,25 @@
       "id": 5173,
       "name": "Unclassified::PrivateStorageAnywhereContinuedSiteA",
       "kind": "code",
-      "description": "An instruction outside any function the exception table lists: mov rax, qword ptr [rcx + 8]. Used by Private Storage Anywhere Continued (in-game hook seen by the lab collector on 1.0.0.3663; name generated from the surrounding code (existing IDs, vtable slots, named callers, strings), not reviewed site by site). Address-only: the name comes from the surrounding code and the mod's use; no prototype, register contract, calling thread or safe use is established. Values on 1.0.0.3663 (latest builds only). No in-game validation. On 1.0.0.2976 the address 0XA95F910 is where the mod lab saw PrivateStorageAnywherePLUS hook it (kept so the compat pages count that run); two independent research runs followed it to this ID's 1.0.0.3663 value. On 1.0.0.3576 the address 0XA1DB520 is where the mod lab saw Private Storage Anywhere Continued hook it (kept so the compat pages count that run); two independent research runs followed it to this ID's 1.0.0.3663 value. Moved on 1.0.0.3840 (previous 1.0.0.3732 value differs); re-found by code shape.",
+      "description": "An instruction outside any function the exception table lists: mov rax, qword ptr [rcx + 8]. Used by Private Storage Anywhere Continued (in-game hook seen by the lab collector on 1.0.0.3663; name generated from the surrounding code (existing IDs, vtable slots, named callers, strings), not reviewed site by site). Address-only: the name comes from the surrounding code and the mod's use; no prototype, register contract, calling thread or safe use is established. Values on 1.0.0.3663 (latest builds only). No in-game validation. On 1.0.0.2976 the address 0XA95F910 is where the mod lab saw PrivateStorageAnywherePLUS hook it (kept so the compat pages count that run); two independent research runs followed it to this ID's 1.0.0.3663 value. On 1.0.0.3576 the address 0XA1DB520 is where the mod lab saw Private Storage Anywhere Continued hook it (kept so the compat pages count that run); two independent research runs followed it to this ID's 1.0.0.3663 value. Moved on 1.0.0.3840 (previous 1.0.0.3732 value differs); re-found by code shape. On 1.0.0.4090 at 0xA040350 (reached via the same slot 6 jump at 0xFA33E0): identical getter contract, with the 0xFFFF sentinel load again XOR-obfuscated (mov ecx, [rip+disp32]; xor ecx, imm32).",
       "seen_in": "1.0.0.2976, 1.0.0.3576, 1.0.0.3663",
       "signatures": [
+        {
+          "pattern": "48 89 93 C0 01 00 00 C7 83 C8 01 00 00 FF FF FF FF 89 93 CC 01 00 00 C6 83 D0 01 00 00 01",
+          "ops": [
+            "find_in_func 48 8D 05 ?? ?? ?? ?? 48 89 03 33 D2 48 89 93 58 01 00 00",
+            "rip 3 7",
+            "ptr 0x30",
+            "expect E9 ?? ?? ?? ??",
+            "rip 1 5",
+            "expect 48 8B 41 08 49 89 C9 48 85 C0 74 ?? 44 0F B7 80 8A 00 00 00"
+          ],
+          "source": "CDAL, from the game's code alone on 1.0.0.4084 and 1.0.0.4090: NPC sell-store factory vtable slot 6 jump stub (0xFA33E0) to the shared bool getter, with expect stopping before the protector-obfuscated 0xFFFF constant load."
+        },
+        {
+          "pattern": "48 8B 41 08 49 89 C9 48 85 C0 74 ?? 44 0F B7 80 8A 00 00 00 8B 0D ?? ?? ?? ?? 81 F1 ?? ?? ?? ?? 66 41 39 C8 74 ?? 48 8B 40 58 48 8B 90 B0 00 00 00 4C 8B 92 B8 00 00 00 45 3B 42 08 73 ?? 49 8B 02 4A 83 3C C0 00 74 ?? 41 0F B6 81 30 01 00 00 C3",
+          "source": "CDAL, from the game's code alone on 1.0.0.4090: same getter as 0x9FFAB40 on 1.0.0.4084 ([rcx+8], word [+0x8A] vs 0xFFFF, [+0x58]/[+0xB0]/[+0xB8] table check, returns byte [r9+0x130]); 0xFFFF is loaded via mov ecx, [rip+disp32] + xor ecx, imm32 on 1.0.0.4090."
+        },
         {
           "pattern": "48 8B 41 08 49 89 C9 48 85 C0 74 ?? 44 0F B7 80 8A 00 00 00 B9 FF FF 00 00 66 41 39 C8 74 ?? 48 8B 40 58 48 8B 90 B0 00 00 00 4C 8B 92 B8 00 00 00 45 3B 42 08 73 ?? 49 8B 02 4A 83 3C C0 00 74 09 41 0F B6 81 30 01 00 00 C3",
           "source": "CDAL, from the game's code alone on 1.0.0.3840: same function (rcx+8 -> word [+0x8A] compared with 0xFFFF, then [+0x58]/[+0xB0]/[+0xB8] table check, returns byte [rcx+0x130]); the key-xor obfuscation is gone on 1.0.0.3840"
@@ -52656,15 +52672,7 @@
           "source": "CDAL secondary signature from game code. The NPC sell-store factory initializes +0x1C8 to -1 and +0x1D0 to 1. Its slot 6 jumps to the shared getter that checks the +0x8A index against 0xFFFF. This same path gives the getter on the 3576 RTTI table. Checked offline on 1.0.0.3999 and 1.0.0.4014."
         }
       ],
-      "game_code": {
-        "signature": 2,
-        "how": "Anchor run (the 1.0.0.3732 address was given, 1.0.0.3663 was found without it): First instruction of a small bool getter: returns byte [this+0x130] when [this+8] is set, its word [+0x8a] is not a sentinel and a slot in the table at [[[[this+8]+0x58]+0xb0]+0xb8] is non-null, else 0. Signature matches the unique second half (from +0x25) and adds -0x25.",
-        "checked_builds": [
-          "1.0.0.3663",
-          "1.0.0.3732"
-        ],
-        "agreed_runs": 2
-      }
+      "game_code": {"signature": 4, "how": "Anchor run (the 1.0.0.3732 address was given, 1.0.0.3663 was found without it): First instruction of a small bool getter: returns byte [this+0x130] when [this+8] is set, its word [+0x8a] is not a sentinel and a slot in the table at [[[[this+8]+0x58]+0xb0]+0xb8] is non-null, else 0. Signature matches the unique second half (from +0x25) and adds -0x25.", "checked_builds": ["1.0.0.3663", "1.0.0.3732"], "agreed_runs": 2}
     },
     {
       "id": 5174,

@@ -347,14 +347,14 @@
    "pe_timestamp": "0x6B2386B5",
    "bsx_checked": true,
    "ids": {
-    "found": 5250,
+    "found": 5253,
     "total": 5288,
     "gone": 197,
     "held": 1,
-    "lost": 3,
+    "lost": 1,
     "lost_why": {
      "held": 0,
-     "quarantined": 3,
+     "quarantined": 1,
      "changed_meaning": 0,
      "removed": 0,
      "not_found": 0

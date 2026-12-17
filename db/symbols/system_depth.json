@@ -3393,9 +3393,18 @@
       "name": "pa::ClientSelfQuestActorComponent::vftable",
       "kind": "vtable",
       "found_by": "cdal",
-      "description": "Offline research map from the follow-up review of 1.0.0.3479; addresses in this text are 3479 RVAs. RTTI table 59118A0 identifies ClientSelfQuestActorComponent installed at component index 27/offset 138 on the selected client path. Its manager factory and independent consumers establish this narrow identity, not all component variants. Address-only: no prototype, owner, lifetime, calling thread or safe use is established. The signature was written by cdal pack sign on 3479; the ID has values on 2976, 3392, 3424, 3446, 3460, 3462, 3479, 3527, 3576. No in-game validation. On 1.0.0.3999 at 0x5B75C10 (RTTI stripped on 1.0.0.3999; anchored on ClientSelfQuestActorComponent deleting destructor). On 1.0.0.4014, remains at 0x5B75C10, verified by deleting destructor 0x8CE6370 and unique reverse pointer lookup from slot +0x140 CreateManager (ID 2014, 0x6FBA90).",
+      "description": "Offline research map from the follow-up review of 1.0.0.3479; addresses in this text are 3479 RVAs. RTTI table 59118A0 identifies ClientSelfQuestActorComponent installed at component index 27/offset 138 on the selected client path. Its manager factory and independent consumers establish this narrow identity, not all component variants. Address-only: no prototype, owner, lifetime, calling thread or safe use is established. The signature was written by cdal pack sign on 3479; the ID has values on 2976, 3392, 3424, 3446, 3460, 3462, 3479, 3527, 3576. No in-game validation. On 1.0.0.3999 at 0x5B75C10 (RTTI stripped on 1.0.0.3999; anchored on ClientSelfQuestActorComponent deleting destructor). On 1.0.0.4014, remains at 0x5B75C10, verified by deleting destructor 0x8CE6370 and unique reverse pointer lookup from slot +0x140 CreateManager (ID 2014, 0x6FBA90). On 1.0.0.4090 remains at 0x5B78C98. Deleting destructor moved from 0x8C69460 to 0x8D5D050 with its short jump offset changed from 74 19 to 74 12 (hidden-zero constant removed), breaking sig 0 and leaving only find_ptr signatures (blocked by PF-168 without an agreeing direct RIP reference). Added direct RIP signature on the unprotected .text constructor site at 0xA1F5E1 in 0xA1EB40 (component index 0x27 / offset 0x138), agreeing with slot 0 thunk 0x6FB820 -> 0x8D5D050 and CreateManager slot +0x140 (ID 2014, 0x6FBCC0).",
       "seen_in": "1.0.0.2976, 1.0.0.3392, 1.0.0.3424, 1.0.0.3446, 1.0.0.3460, 1.0.0.3462, 1.0.0.3479, 1.0.0.3527, 1.0.0.3576",
       "signatures": [
+        {
+          "pattern": "48 89 9F C0 00 00 00 66 C7 87 C8 00 00 00 00 00 48 C7 87 CC 00 00 00 00 00 00 00 89 9F D4 00 00 00 EB 03 48 8B FB 48 89 5D ?? 48 8B C3 48 85 FF 48 0F 45 C7 48 89 45 ?? 4C 8D 4D ?? 41 B8 24 00 00 00",
+          "ops": [
+            "add 0xD3",
+            "expect 48 8D 05 ?? ?? ?? ?? 48 89 07 EB 03 48 8B FB 48 89 5D ?? 48 8B C3 48 85 FF 48 0F 45 C7 48 89 45 ?? 4C 8D 4D ?? 41 B8 27 00 00 00",
+            "rip 3 7"
+          ],
+          "source": "CDAL, from the game's code alone on 1.0.0.4084 and 1.0.0.4090: direct RIP vtable store for pa::ClientSelfQuestActorComponent in actor component setup function 0xA1EB40 (after component 0x24 registration, storing vftable at 0xA1F5E1 before registering component index 0x27 / offset 0x138); agrees with deleting destructor 0x8D5D050 (slot 0 thunk 0x6FB820) and CreateManager slot +0x140 (ID 2014, 0x6FBCC0)"
+        },
         {
           "pattern": "48 89 5C 24 10 48 89 4C 24 08 57 48 83 EC 20 89 D7 48 89 CB 48 8D 05 ?? ?? ?? ?? 48 89 01 48 8D 05 ?? ?? ?? ?? 48 89 01 48 8B 49 18 48 85 C9 74 19 48 8B 01 BA 01 00 00 00 FF 10",
           "ops": [
@@ -3429,20 +3438,7 @@
           "source": "CDAL, from the game's code on 1.0.0.3999 and 1.0.0.4014 (PF-132). The slot 22 method passes the manager at this+0x18 to a call and checks its status. Follow its unique table pointer back to the slot-zero deletion thunk and require that thunk to have exactly one table pointer. The independent CreateManager slot at +0x140 agrees."
         }
       ],
-      "game_code": {
-        "signature": 3,
-        "how": "The slot 22 method passes the manager at this+0x18 to a call and checks its status. Follow its unique table pointer back to the slot-zero deletion thunk and require that thunk to have exactly one table pointer. The independent CreateManager slot at +0x140 agrees.",
-        "checked_builds": [
-          "1.0.0.3999",
-          "1.0.0.4014"
-        ],
-        "agreed_runs": 2,
-        "tools": [
-          "cdal strings",
-          "cdal resolve",
-          "Capstone"
-        ]
-      }
+      "game_code": {"signature": 4, "how": "The slot 22 method passes the manager at this+0x18 to a call and checks its status. Follow its unique table pointer back to the slot-zero deletion thunk and require that thunk to have exactly one table pointer. The independent CreateManager slot at +0x140 agrees.", "checked_builds": ["1.0.0.3999", "1.0.0.4014"], "agreed_runs": 2, "tools": ["cdal strings", "cdal resolve", "Capstone"]}
     },
     {
       "id": 2014,

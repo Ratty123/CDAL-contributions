@@ -101,7 +101,7 @@
    "build": "1.0.0.4090",
    "pe_timestamp": "0x6B2386B5",
    "size_of_image": "0x13C1F000",
-   "values": 5240
+   "values": 5243
   }
  ],
  "ids": [
@@ -121071,12 +121071,12 @@
    "kind": "vtable",
    "area": "system_depth",
    "retired": false,
-   "description": "Offline research map from the follow-up review of 1.0.0.3479; addresses in this text are 3479 RVAs. RTTI table 59118A0 identifies ClientSelfQuestActorComponent installed at component index 27/offset 138 on the selected client path. Its manager factory and independent consumers establish this narrow identity, not all component variants. Address-only: no prototype, owner, lifetime, calling thread or safe use is established. The signature was written by cdal pack sign on 3479; the ID has values on 2976, 3392, 3424, 3446, 3460, 3462, 3479, 3527, 3576. No in-game validation. On 1.0.0.3999 at 0x5B75C10 (RTTI stripped on 1.0.0.3999; anchored on ClientSelfQuestActorComponent deleting destructor). On 1.0.0.4014, remains at 0x5B75C10, verified by deleting destructor 0x8CE6370 and unique reverse pointer lookup from slot +0x140 CreateManager (ID 2014, 0x6FBA90).",
+   "description": "Offline research map from the follow-up review of 1.0.0.3479; addresses in this text are 3479 RVAs. RTTI table 59118A0 identifies ClientSelfQuestActorComponent installed at component index 27/offset 138 on the selected client path. Its manager factory and independent consumers establish this narrow identity, not all component variants. Address-only: no prototype, owner, lifetime, calling thread or safe use is established. The signature was written by cdal pack sign on 3479; the ID has values on 2976, 3392, 3424, 3446, 3460, 3462, 3479, 3527, 3576. No in-game validation. On 1.0.0.3999 at 0x5B75C10 (RTTI stripped on 1.0.0.3999; anchored on ClientSelfQuestActorComponent deleting destructor). On 1.0.0.4014, remains at 0x5B75C10, verified by deleting destructor 0x8CE6370 and unique reverse pointer lookup from slot +0x140 CreateManager (ID 2014, 0x6FBA90). On 1.0.0.4090 remains at 0x5B78C98. Deleting destructor moved from 0x8C69460 to 0x8D5D050 with its short jump offset changed from 74 19 to 74 12 (hidden-zero constant removed), breaking sig 0 and leaving only find_ptr signatures (blocked by PF-168 without an agreeing direct RIP reference). Added direct RIP signature on the unprotected .text constructor site at 0xA1F5E1 in 0xA1EB40 (component index 0x27 / offset 0x138), agreeing with slot 0 thunk 0x6FB820 -> 0x8D5D050 and CreateManager slot +0x140 (ID 2014, 0x6FBCC0).",
    "credit": {
     "found_by": "cdal"
    },
    "game_code": {
-    "signature": 3,
+    "signature": 4,
     "how": "The slot 22 method passes the manager at this+0x18 to a call and checks its status. Follow its unique table pointer back to the slot-zero deletion thunk and require that thunk to have exactly one table pointer. The independent CreateManager slot at +0x140 agrees.",
     "checked_builds": [
      "1.0.0.3999",
@@ -121090,6 +121090,14 @@
     ]
    },
    "signatures": [
+    {
+     "pattern": "48 89 9F C0 00 00 00 66 C7 87 C8 00 00 00 00 00 48 C7 87 CC 00 00 00 00 00 00 00 89 9F D4 00 00 00 EB 03 48 8B FB 48 89 5D ?? 48 8B C3 48 85 FF 48 0F 45 C7 48 89 45 ?? 4C 8D 4D ?? 41 B8 24 00 00 00",
+     "ops": [
+      "add 0xD3",
+      "expect 48 8D 05 ?? ?? ?? ?? 48 89 07 EB 03 48 8B FB 48 89 5D ?? 48 8B C3 48 85 FF 48 0F 45 C7 48 89 45 ?? 4C 8D 4D ?? 41 B8 27 00 00 00",
+      "rip 3 7"
+     ]
+    },
     {
      "pattern": "48 89 5C 24 10 48 89 4C 24 08 57 48 83 EC 20 89 D7 48 89 CB 48 8D 05 ?? ?? ?? ?? 48 89 01 48 8D 05 ?? ?? ?? ?? 48 89 01 48 8B 49 18 48 85 C9 74 19 48 8B 01 BA 01 00 00 00 FF 10",
      "ops": [
@@ -121185,10 +121193,10 @@
      "value": "0x5B78C98",
      "status": "resolved"
     },
-    "1.0.0.4090": null
-   },
-   "why_none": {
-    "1.0.0.4090": "quarantined"
+    "1.0.0.4090": {
+     "value": "0x5B78C98",
+     "status": "resolved"
+    }
    }
   },
   {
@@ -185341,7 +185349,7 @@
    "kind": "code",
    "area": "mod_gaps",
    "retired": false,
-   "description": "The instruction at +0xD16 in a function (called from pa::ServerFactionManager::Slot21 (2 callers in all)). Used by Desert Tooling - Autoloot - Gather - Dispatch Rates (byte pattern; name generated from the surrounding code (existing IDs, vtable slots, named callers, strings), not reviewed site by site). Address-only: the name comes from the surrounding code and the mod's use; no prototype, register contract, calling thread or safe use is established. Values on 1.0.0.3479, 1.0.0.3527, 1.0.0.3576 (latest builds only). No in-game validation. Inside an instruction on purpose: One byte into `cmp byte ptr [rip+disp32], r15b` (44 38 3D disp32), the global flag test at +0xCD4 in the function called from slot 21 of pa::ServerFactionManager: the address is its opcode byte 38 after the REX prefix 44. On 1.0.0.3999 at 0x2C40E94 (intentional PF-040 mid-instruction byte +1 of 44 38 3D cmp byte ptr [rip+disp32], r15b in 0x2C40830).",
+   "description": "The instruction at +0xD16 in a function (called from pa::ServerFactionManager::Slot21 (2 callers in all)). Used by Desert Tooling - Autoloot - Gather - Dispatch Rates (byte pattern; name generated from the surrounding code (existing IDs, vtable slots, named callers, strings), not reviewed site by site). Address-only: the name comes from the surrounding code and the mod's use; no prototype, register contract, calling thread or safe use is established. Values on 1.0.0.3479, 1.0.0.3527, 1.0.0.3576 (latest builds only). No in-game validation. Inside an instruction on purpose: One byte into `cmp byte ptr [rip+disp32], r15b` (44 38 3D disp32), the global flag test at +0xCD4 in the function called from slot 21 of pa::ServerFactionManager: the address is its opcode byte 38 after the REX prefix 44. On 1.0.0.3999 at 0x2C40E94 (intentional PF-040 mid-instruction byte +1 of 44 38 3D cmp byte ptr [rip+disp32], r15b in 0x2C40830). On 1.0.0.4090 at 0x2C43804 (intentional PF-040 mid-instruction byte +1 of 44 38 3D cmp byte ptr [rip+disp32], r15b at 0x2C43803 in 0x2C431A0, unchanged from 1.0.0.4084; following struct load shifted from [rbx+0xB8] to [rbx+0x90]).",
    "credit": {
     "found_by": "mod",
     "patterns": [
@@ -185349,7 +185357,7 @@
     ]
    },
    "game_code": {
-    "signature": 3,
+    "signature": 4,
     "how": "Settled by a review of a doubt about this ID (rtti anchor): The function 0x2AF41F0 / 0x2AF6940 is called from slot 21 of pa::ServerFactionManager (0x2B135C0 on 3732) at +0x669. The stored +0xCD5 (3663 0x2AF4EC5, 3732 0x2AF7615) is the second byte of `44 38 3D disp32 cmp byte [rip+disp],r15b` at +0xCD4 (a global flag test followed by `je`). The stored byte is opcode 38 after REX 44, not an operand (disp32 at +0xCD7), so not an operand patch. Signature: RTTI slot 21, call at +0x669, add 0xCD5, expect 38 3D.",
     "checked_builds": [
      "1.0.0.3663",
@@ -185358,6 +185366,13 @@
     "agreed_runs": 2
    },
    "signatures": [
+    {
+     "pattern": "48 8B CB E8 ?? ?? ?? ?? 44 38 3D ?? ?? ?? ?? 74 31 8B 83 ?? ?? ?? ?? 48 8B 4D ?? 48 2B C8 48 39 45 ?? 49 0F 46 CF",
+     "ops": [
+      "add 9",
+      "expect 38 3D"
+     ]
+    },
     {
      "pattern": "48 8B CB E8 ?? ?? ?? ?? 44 38 3D ?? ?? ?? ?? 74 31 8B 83 B8 00 00 00 48 8B 4D F7",
      "ops": [
@@ -185438,11 +185453,13 @@
      "status": "resolved"
     },
     "1.0.0.4084": null,
-    "1.0.0.4090": null
+    "1.0.0.4090": {
+     "value": "0x2C43804",
+     "status": "resolved"
+    }
    },
    "why_none": {
-    "1.0.0.4084": "quarantined",
-    "1.0.0.4090": "quarantined"
+    "1.0.0.4084": "quarantined"
    }
   },
   {
@@ -403924,7 +403941,7 @@
    "kind": "code",
    "area": "mod_gaps",
    "retired": false,
-   "description": "An instruction outside any function the exception table lists: mov rax, qword ptr [rcx + 8]. Used by Private Storage Anywhere Continued (in-game hook seen by the lab collector on 1.0.0.3663; name generated from the surrounding code (existing IDs, vtable slots, named callers, strings), not reviewed site by site). Address-only: the name comes from the surrounding code and the mod's use; no prototype, register contract, calling thread or safe use is established. Values on 1.0.0.3663 (latest builds only). No in-game validation. On 1.0.0.2976 the address 0XA95F910 is where the mod lab saw PrivateStorageAnywherePLUS hook it (kept so the compat pages count that run); two independent research runs followed it to this ID's 1.0.0.3663 value. On 1.0.0.3576 the address 0XA1DB520 is where the mod lab saw Private Storage Anywhere Continued hook it (kept so the compat pages count that run); two independent research runs followed it to this ID's 1.0.0.3663 value. Moved on 1.0.0.3840 (previous 1.0.0.3732 value differs); re-found by code shape.",
+   "description": "An instruction outside any function the exception table lists: mov rax, qword ptr [rcx + 8]. Used by Private Storage Anywhere Continued (in-game hook seen by the lab collector on 1.0.0.3663; name generated from the surrounding code (existing IDs, vtable slots, named callers, strings), not reviewed site by site). Address-only: the name comes from the surrounding code and the mod's use; no prototype, register contract, calling thread or safe use is established. Values on 1.0.0.3663 (latest builds only). No in-game validation. On 1.0.0.2976 the address 0XA95F910 is where the mod lab saw PrivateStorageAnywherePLUS hook it (kept so the compat pages count that run); two independent research runs followed it to this ID's 1.0.0.3663 value. On 1.0.0.3576 the address 0XA1DB520 is where the mod lab saw Private Storage Anywhere Continued hook it (kept so the compat pages count that run); two independent research runs followed it to this ID's 1.0.0.3663 value. Moved on 1.0.0.3840 (previous 1.0.0.3732 value differs); re-found by code shape. On 1.0.0.4090 at 0xA040350 (reached via the same slot 6 jump at 0xFA33E0): identical getter contract, with the 0xFFFF sentinel load again XOR-obfuscated (mov ecx, [rip+disp32]; xor ecx, imm32).",
    "credit": {
     "found_by": "mod",
     "hooks": [
@@ -403932,7 +403949,7 @@
     ]
    },
    "game_code": {
-    "signature": 2,
+    "signature": 4,
     "how": "Anchor run (the 1.0.0.3732 address was given, 1.0.0.3663 was found without it): First instruction of a small bool getter: returns byte [this+0x130] when [this+8] is set, its word [+0x8a] is not a sentinel and a slot in the table at [[[[this+8]+0x58]+0xb0]+0xb8] is non-null, else 0. Signature matches the unique second half (from +0x25) and adds -0x25.",
     "checked_builds": [
      "1.0.0.3663",
@@ -403941,6 +403958,21 @@
     "agreed_runs": 2
    },
    "signatures": [
+    {
+     "pattern": "48 89 93 C0 01 00 00 C7 83 C8 01 00 00 FF FF FF FF 89 93 CC 01 00 00 C6 83 D0 01 00 00 01",
+     "ops": [
+      "find_in_func 48 8D 05 ?? ?? ?? ?? 48 89 03 33 D2 48 89 93 58 01 00 00",
+      "rip 3 7",
+      "ptr 0x30",
+      "expect E9 ?? ?? ?? ??",
+      "rip 1 5",
+      "expect 48 8B 41 08 49 89 C9 48 85 C0 74 ?? 44 0F B7 80 8A 00 00 00"
+     ]
+    },
+    {
+     "pattern": "48 8B 41 08 49 89 C9 48 85 C0 74 ?? 44 0F B7 80 8A 00 00 00 8B 0D ?? ?? ?? ?? 81 F1 ?? ?? ?? ?? 66 41 39 C8 74 ?? 48 8B 40 58 48 8B 90 B0 00 00 00 4C 8B 92 B8 00 00 00 45 3B 42 08 73 ?? 49 8B 02 4A 83 3C C0 00 74 ?? 41 0F B6 81 30 01 00 00 C3",
+     "ops": []
+    },
     {
      "pattern": "48 8B 41 08 49 89 C9 48 85 C0 74 ?? 44 0F B7 80 8A 00 00 00 B9 FF FF 00 00 66 41 39 C8 74 ?? 48 8B 40 58 48 8B 90 B0 00 00 00 4C 8B 92 B8 00 00 00 45 3B 42 08 73 ?? 49 8B 02 4A 83 3C C0 00 74 09 41 0F B6 81 30 01 00 00 C3",
      "ops": []
@@ -404012,10 +404044,10 @@
      "value": "0x9FFAB40",
      "status": "resolved"
     },
-    "1.0.0.4090": null
-   },
-   "why_none": {
-    "1.0.0.4090": "quarantined"
+    "1.0.0.4090": {
+     "value": "0xA040350",
+     "status": "resolved"
+    }
    }
   },
   {
