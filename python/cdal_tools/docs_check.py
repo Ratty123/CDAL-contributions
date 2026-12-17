@@ -1,6 +1,6 @@
 """`cdal docs-check`: a pull request that changes code also changes the guides that describe it.
 
-Three rules. The first two are checked on the files a pull request changes:
+Four rules. The first two are checked on the files a pull request changes:
 
 1. Code changed: `CHANGELOG.md` gets a line under `## Unreleased` (or, in a release, a new version section).
 2. Code in an area with its own guide changed (for example `pack.py` and docs/guides/PACKS.md): that guide,
@@ -11,6 +11,10 @@ Three rules. The first two are checked on the files a pull request changes:
    nothing to remind anyone. Link `docs/reference/ids.md#builds` (which `gen` keeps up to date), and
    keep dated testing notes in `CDAL-dev`'s `bsx/STATUS.md`, `CHANGELOG.md`, or `docs/pitfalls/README.md`.
    This rule reads every tracked guide, not only the changed ones (`stale_claims`).
+
+4. Each release section in `CHANGELOG.md` (including `## Unreleased`) has at most one top-level
+   `- **Database...**` bullet: merge new database ID ranges into the existing `Database` entry with
+   sub-bullets instead of listing separate `Database (...)` bullets (`duplicate_database_changelog_entries`).
 
 Data (`db/`), tests, lockfiles (`Cargo.lock`, `package-lock.json`) and generated files don't count as code:
 patch-day, ID request and lockfile-only pull requests pass without guide changes. Pull requests opened by
@@ -182,6 +186,35 @@ def stale_claims(files: list[str] | None = None) -> list[str]:
     return found
 
 
+_CHANGELOG_DATABASE_BULLET = re.compile(r"^[-*] (?:\*\*)?Database\b", re.IGNORECASE)
+
+
+def duplicate_database_changelog_entries(text: str | None = None) -> list[str]:
+    """Rule 4: each release section (`## ...`) in CHANGELOG.md may have at most one top-level
+    `- **Database...**` bullet so database ID ranges stay merged under a single entry."""
+    if text is None:
+        p = REPO / "CHANGELOG.md"
+        if not p.is_file():
+            return []
+        text = p.read_text(encoding="utf-8", errors="replace")
+    section = ""
+    hits: dict[str, list[int]] = {}
+    for n, line in enumerate(text.splitlines(), 1):
+        if line.startswith("## "):
+            section = line.strip()
+            continue
+        if section and _CHANGELOG_DATABASE_BULLET.match(line):
+            hits.setdefault(section, []).append(n)
+    out = []
+    for sec, lines in hits.items():
+        if len(lines) > 1:
+            joined = ", ".join(str(x) for x in lines)
+            out.append(f"CHANGELOG.md:{lines[1]}: section '{sec}' has {len(lines)} separate top-level "
+                       f"'Database' bullets (lines {joined}); merge them into one '- **Database (...)**' "
+                       "entry with sub-bullets.")
+    return out
+
+
 def _git(*args: str) -> str:
     return subprocess.run(["git", *args], cwd=REPO, capture_output=True, text=True, encoding="utf-8",
                           check=True).stdout
@@ -244,6 +277,10 @@ def run(base: str, head: str, body: str, author: str = "") -> int:
                         "docs/pitfalls/README.md, or CDAL-dev's bsx/STATUS.md.")
     if not claims:
         r.notes.append("No guide names a game build as the current one.")
+    dup_db = duplicate_database_changelog_entries()
+    r.errors.extend(dup_db)
+    if not dup_db:
+        r.notes.append("CHANGELOG.md keeps at most one top-level Database bullet per release section.")
     gha = os.environ.get("GITHUB_ACTIONS") == "true"
     for n in r.notes:
         print(f"ok    {n}")

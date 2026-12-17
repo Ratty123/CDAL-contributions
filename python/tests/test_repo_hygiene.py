@@ -72,3 +72,10 @@ def test_no_em_dashes():
             if EM_DASH.search(line):
                 found.append(f"{rel}:{n}: {line.strip()[:120]}")
     assert not found, "Replace em-dashes with colons, parentheses, or hyphens:\n" + "\n".join(found)
+
+
+def test_changelog_merges_database_entries():
+    from cdal_tools import docs_check
+
+    dups = docs_check.duplicate_database_changelog_entries()
+    assert not dups, "\n".join(dups)

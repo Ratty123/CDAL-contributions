@@ -102,6 +102,16 @@ def test_unreleased_section_and_added_lines():
     assert docs_check.added_lines(diff) == [7, 12]
 
 
+def test_duplicate_database_changelog_entries():
+    ok = "# Changelog\n\n## Unreleased\n\n- **Database (`1`-`10`)**:\n  - Group A (`1`-`5`).\n  - Group B (`6`-`10`).\n\n## 0.9.0\n\n- **Database (`0`)**: init.\n"
+    assert docs_check.duplicate_database_changelog_entries(ok) == []
+    bad = "# Changelog\n\n## Unreleased\n\n- **Database (`6`-`10`)**: second.\n- **Other**: thing.\n- **Database (`1`-`5`)**: first.\n"
+    errs = docs_check.duplicate_database_changelog_entries(bad)
+    assert len(errs) == 1 and "## Unreleased" in errs[0] and "lines 5, 7" in errs[0]
+    unbold = "# Changelog\n\n## Unreleased\n\n- Database (`1`-`5`): first.\n* Database (`6`-`10`): second.\n"
+    assert len(docs_check.duplicate_database_changelog_entries(unbold)) == 1
+
+
 def test_the_command_exists(capsys):
     try:
         main(["docs-check", "--help"])
