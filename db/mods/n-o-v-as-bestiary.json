@@ -1,0 +1,21 @@
+{
+  "name": "N.O.V.As Bestiary",
+  "author": "Naesia",
+  "nexus": "https://www.nexusmods.com/crimsondesert/mods/4868",
+  "discord": "1404381476329492521",
+  "features": [
+    {
+      "name": "Live knowledge reading",
+      "ids": [
+        "ClientKnowledgeActorComponent::ApplyLearnList",
+        "KnowledgeInfoManager::sInstance",
+        "KnowledgeInfoManager::KeyedCount",
+        "KnowledgeInfoManager::KeyedEntries",
+        "ClientKnowledgeActorComponent::Records",
+        "Actor::Components",
+        "ActorComponents::Knowledge",
+        "pa::ClientKnowledgeActorComponent::vftable"
+      ]
+    }
+  ]
+}
