@@ -379,11 +379,11 @@
                 <button
                   class="place sub-place"
                   class:active={rel.toLowerCase() === sc.rel.toLowerCase() || rel.toLowerCase().startsWith(sc.rel.toLowerCase() + "/")}
-                  title={sc.rel}
+                  title={`${sc.name} (${sc.rel})`}
                   onclick={() => openScriptShortcut(sc)}
                 >
                   <Icon name="code" size={13} />
-                  <span class="grow trim">{sc.name}</span>
+                  <span class="grow sub-name">{sc.name}</span>
                 </button>
               {/each}
             </div>
@@ -631,15 +631,15 @@
 {/if}
 
 <style>
-  .files-page { max-width: 1560px; margin: 0 auto; height: 100%; grid-template-rows: auto minmax(440px, 1fr); }
+  .files-page { max-width: 1680px; margin: 0 auto; height: 100%; grid-template-rows: auto minmax(440px, 1fr); }
   .explorer {
     display: grid;
-    grid-template-columns: 204px minmax(360px, 1fr) minmax(360px, 1.05fr);
+    grid-template-columns: 268px minmax(340px, 1fr) minmax(360px, 1.05fr);
     min-height: 0;
     overflow: hidden;
   }
   @media (max-width: 1120px) {
-    .explorer { grid-template-columns: 180px minmax(0, 1fr); grid-template-rows: minmax(320px, 1fr) minmax(280px, 1fr); }
+    .explorer { grid-template-columns: 236px minmax(0, 1fr); grid-template-rows: minmax(320px, 1fr) minmax(280px, 1fr); }
     .preview { grid-column: 1 / -1; border-left: none; border-top: 1px solid var(--line); }
   }
   @media (max-width: 720px) {
@@ -684,10 +684,11 @@
   .place.active :global(svg) { color: var(--accent); }
   .dot-miss { width: 6px; height: 6px; border-radius: 50%; border: 1px solid var(--faint); flex: none; }
   .count-tag { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; padding: 0 5px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); }
-  .sub-places { display: flex; flex-direction: column; gap: 1px; margin: 1px 0 4px 12px; padding-left: 8px; border-left: 1px solid var(--line); }
-  .sub-place { padding: 4px 6px; font-size: 12px; color: var(--muted); }
+  .sub-places { display: flex; flex-direction: column; gap: 1px; margin: 1px 0 4px 10px; padding-left: 6px; border-left: 1px solid var(--line); }
+  .sub-place { padding: 4px 6px; font-size: 12px; color: var(--muted); align-items: flex-start; line-height: 1.3; }
+  .sub-place :global(svg) { margin-top: 2px; }
   .sub-place:hover, .sub-place.active { color: var(--text); }
-  .trim { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .sub-name { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 
   .browser {
     display: flex;
