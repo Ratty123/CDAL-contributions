@@ -5760,7 +5760,6 @@
    "author": "quanticX",
    "nexus": "https://www.nexusmods.com/crimsondesert/mods/4305",
    "discord": "271599772505341953",
-   "pinned_addresses": true,
    "features": [
     {
      "name": "Parry window",
@@ -5795,8 +5794,7 @@
         "Combat::EvaluateJustWindow_Read"
        ]
       }
-     ],
-     "pinned_addresses": true
+     ]
     },
     "1.0.0.3392": {
      "status": "broken",
@@ -5813,8 +5811,7 @@
         "Combat::EvaluateJustWindow_Read"
        ]
       }
-     ],
-     "pinned_addresses": true
+     ]
     },
     "1.0.0.3424": {
      "status": "broken",
@@ -5831,8 +5828,7 @@
         "Combat::EvaluateJustWindow_Read"
        ]
       }
-     ],
-     "pinned_addresses": true
+     ]
     },
     "1.0.0.3446": {
      "status": "broken",
@@ -5849,8 +5845,7 @@
         "Combat::EvaluateJustWindow_Read"
        ]
       }
-     ],
-     "pinned_addresses": true
+     ]
     },
     "1.0.0.3460": {
      "status": "broken",
@@ -5867,8 +5862,7 @@
         "Combat::EvaluateJustWindow_Read"
        ]
       }
-     ],
-     "pinned_addresses": true
+     ]
     },
     "1.0.0.3462": {
      "status": "broken",
@@ -5885,8 +5879,7 @@
         "Combat::EvaluateJustWindow_Read"
        ]
       }
-     ],
-     "pinned_addresses": true
+     ]
     },
     "1.0.0.3479": {
      "status": "broken",
@@ -5903,8 +5896,7 @@
         "Combat::EvaluateJustWindow_Read"
        ]
       }
-     ],
-     "pinned_addresses": true
+     ]
     },
     "1.0.0.3527": {
      "status": "broken",
@@ -5921,8 +5913,7 @@
         "Combat::EvaluateJustWindow_Read"
        ]
       }
-     ],
-     "pinned_addresses": true
+     ]
     },
     "1.0.0.3576": {
      "status": "broken",
@@ -5939,48 +5930,39 @@
         "Combat::EvaluateJustWindow_Read"
        ]
       }
-     ],
-     "pinned_addresses": true
+     ]
     },
     "1.0.0.3663": {
      "status": "ok",
-     "off": [],
-     "pinned_addresses": true
+     "off": []
     },
     "1.0.0.3732": {
      "status": "ok",
-     "off": [],
-     "pinned_addresses": true
+     "off": []
     },
     "1.0.0.3840": {
      "status": "ok",
-     "off": [],
-     "pinned_addresses": true
+     "off": []
     },
     "1.0.0.3850": {
      "status": "ok",
-     "off": [],
-     "pinned_addresses": true
+     "off": []
     },
     "1.0.0.3999": {
      "status": "ok",
-     "off": [],
-     "pinned_addresses": true
+     "off": []
     },
     "1.0.0.4014": {
      "status": "ok",
-     "off": [],
-     "pinned_addresses": true
+     "off": []
     },
     "1.0.0.4084": {
      "status": "ok",
-     "off": [],
-     "pinned_addresses": true
+     "off": []
     },
     "1.0.0.4090": {
      "status": "ok",
-     "off": [],
-     "pinned_addresses": true
+     "off": []
     }
    }
   },

@@ -17,7 +17,7 @@ Mods built on CDAL whose authors listed the IDs each feature needs, and whether 
 | [Crimson FastLoad](https://www.nexusmods.com/crimsondesert/mods/3768) | Ratrider | 27 | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ | ✅ |
 | [Crimson Frame](https://www.nexusmods.com/crimsondesert/mods/4879) | Ratrider | 6 | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ⚠️ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Custom Mounts Framework](https://www.nexusmods.com/crimsondesert/mods/4880) | Ratrider | 10 | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Easy Parry and Evade](https://www.nexusmods.com/crimsondesert/mods/4305) 📌 | quanticX | 2 | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ 📌 | ✅ 📌 | ✅ 📌 | ✅ 📌 | ✅ 📌 | ✅ 📌 | ✅ 📌 | ✅ 📌 |
+| [Easy Parry and Evade](https://www.nexusmods.com/crimsondesert/mods/4305) | quanticX | 2 | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Gamepad Zoom Remake](https://www.nexusmods.com/crimsondesert/mods/4927) | Flenyx | 5 | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ | ✅ |
 | [Havok Physics - Ragdoll - Destruction and Blood Control](https://www.nexusmods.com/crimsondesert/mods/4799) | Ratrider | 6 | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [KC - Live Character Editor (Chromatic Edition)](https://www.nexusmods.com/crimsondesert/mods/3972) | Naesia | 13 | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ |
@@ -53,7 +53,7 @@ Where each mod's game addresses come from. CDAL IDs are updated by CDAL after ev
 | [Crimson FastLoad](https://www.nexusmods.com/crimsondesert/mods/3768) | 146 | – | – | – | 100% |
 | [Crimson Frame](https://www.nexusmods.com/crimsondesert/mods/4879) | 132 | – | – | – | 100% |
 | [Custom Mounts Framework](https://www.nexusmods.com/crimsondesert/mods/4880) | 65 | – | – | – | 100% |
-| [Easy Parry and Evade](https://www.nexusmods.com/crimsondesert/mods/4305) 📌 | 2 | – | – | – | ? |
+| [Easy Parry and Evade](https://www.nexusmods.com/crimsondesert/mods/4305) | 2 | – | – | – | 100% |
 | [Gamepad Zoom Remake](https://www.nexusmods.com/crimsondesert/mods/4927) | 13 | – | – | – | 100% |
 | [Havok Physics - Ragdoll - Destruction and Blood Control](https://www.nexusmods.com/crimsondesert/mods/4799) | 197 | – | – | – | 100% |
 | [KC - Live Character Editor (Chromatic Edition)](https://www.nexusmods.com/crimsondesert/mods/3972) | 109 | – | – | – | 100% |
