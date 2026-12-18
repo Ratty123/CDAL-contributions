@@ -425,6 +425,7 @@ def test_sdk_zip_keeps_the_bsx_files_the_guides_link_to():
     assert not missing, ("These links point into bsx/ at files the SDK zip leaves out. Copy them in release.yml "
                          "(and add them to SDK_BSX here), or link the GitHub copy:\n" + "\n".join(sorted(missing)))
     assert "pkg/sdk/docs/maintainers/NEXUS.md" in workflow
+    assert "publish.prune_excluded" in workflow
     assert "publish.public_changelog" in workflow
 
 

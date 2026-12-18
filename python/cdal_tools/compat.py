@@ -430,10 +430,14 @@ def _set_status(record: dict, status: str) -> bool:
 
 
 def _nexus_dates(m: dict) -> dict:
-    from .nexus import SCANNED, file_kind
-    # Use the same code-file kinds as the inventory, including files not scanned yet.
-    newest = max((public_date(e.get("uploaded")) for e in m.get("files", {}).values()
-                  if file_kind(e) in SCANNED), default="")
+    try:
+        from .nexus import SCANNED, file_kind
+    except ImportError:
+        newest = ""
+    else:
+        # Use the same code-file kinds as the inventory, including files not scanned yet.
+        newest = max((public_date(e.get("uploaded")) for e in m.get("files", {}).values()
+                      if file_kind(e) in SCANNED), default="")
     dates = {"nexus_updated": public_date(m.get("updated")), "newest_code_upload": newest,
              "nexus_checked": public_date(m.get("checked"))}
     dates = {k: v for k, v in dates.items() if v}

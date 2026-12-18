@@ -626,3 +626,47 @@ def test_base_deduplicates_redundant_exclude_lists(repos, monkeypatch):
     res = publish.sync(work, str(clean), source="main", log=quiet)
     assert len(res.copied) == 1
     assert read_trees == 0
+
+
+def test_nexus_scanner_modules_and_tests_are_excluded_from_public_repo(repos, tmp_path):
+    work, clean = repos
+    internal = {
+        "python/cdal_tools/nexus.py": "# nexus\n",
+        "python/cdal_tools/nexus_cli.py": "# nexus cli\n",
+        "python/cdal_tools/mod_review.py": "# mod review\n",
+        "python/cdal_tools/code_reviews.py": "# code reviews\n",
+        "python/tests/test_nexus.py": "# test nexus\n",
+        "python/tests/test_mod_review.py": "# test mod review\n",
+        "python/tests/test_code_reviews.py": "# test code reviews\n",
+    }
+    public = {
+        "python/cdal_tools/cli.py": "# cli\n",
+        "python/cdal_tools/compat.py": "# compat\n",
+        "python/cdal_tools/site.py": "# site\n",
+        "python/tests/test_tools.py": "# test tools\n",
+    }
+    commit(work, "Add Nexus scanner modules", {**internal, **public})
+    publish.start(work, str(clean), source="main", log=quiet)
+    files = set(git(clean, "ls-tree", "-r", "--name-only", "main").splitlines())
+    for path in internal:
+        assert path not in files
+    for path in public:
+        assert path in files
+    commit(work, "Nexus scanner change only", {"python/cdal_tools/nexus.py": "# updated\n"})
+    before = log(clean, "%H")
+    res = publish.sync(work, str(clean), source="main", log=quiet)
+    assert not res.pushed and log(clean, "%H") == before
+
+    # SDK staging helper removes all EXCLUDE paths while keeping public files.
+    stage = tmp_path / "sdk"
+    for rel, text in {**internal, **public, "docs/maintainers/NEXUS.md": "# internal\n"}.items():
+        p = stage / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text, encoding="utf-8")
+    removed = publish.prune_excluded(stage)
+    assert "python/cdal_tools/nexus.py" in removed
+    assert "docs/maintainers/NEXUS.md" in removed
+    for path in internal:
+        assert not (stage / path).exists()
+    for path in public:
+        assert (stage / path).exists()

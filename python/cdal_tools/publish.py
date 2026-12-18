@@ -29,6 +29,7 @@ import base64
 import json
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 import time
@@ -82,12 +83,59 @@ EXCLUDE: tuple[str, ...] = (
     "bsx/STAT_CHANGE.md",                        # internal STAT_CHANGE caller/wrapper research
     "bsx/STAT_CHANGE_CALLERS.tsv",               # internal STAT_CHANGE caller witness table
     "bsx/STAT_CHANGE_WRAPPERS.tsv",              # internal STAT_CHANGE wrapper witness table
+    "python/cdal_tools/nexus.py",                # Nexus Mods API client, archive download and scan
+    "python/cdal_tools/nexus_cli.py",            # `cdal nexus` subcommands (work repository only)
+    "python/cdal_tools/mod_review.py",           # mod watch settings and AI review of new mods
+    "python/cdal_tools/code_reviews.py",         # mod watch AI code reviews
+    "python/tests/test_nexus.py",                # tests for nexus.py and `cdal nexus`
+    "python/tests/test_mod_review.py",           # tests for mod_review.py
+    "python/tests/test_code_reviews.py",         # tests for code_reviews.py
 )
 
 # Every leave-out list used before EXCLUDE, newest first. The copy finds where the clean repository is by
 # comparing files, so after the list changes it must still recognise commits copied with an older list.
 # Add the old list here whenever EXCLUDE changes; never remove an entry.
 EXCLUDE_BEFORE: tuple[tuple[str, ...], ...] = (
+    (  # until Nexus mod-scanning and AI mod-review Python modules/tests were left out
+        "tools/ghidra/",
+        "command-center/",
+        "tools/backup-cdal.ps1",
+        "tools/mod-watch.ps1",
+        "tools/nexus-mods.ps1",
+        "tools/mod-lab.ps1",
+        "tools/patch-watch.ps1",
+        "tools/patch-status.ps1",
+        "tools/setup-patch-pc.ps1",
+        "tools/auto-repair-ai.ps1",
+        "tools/auto-repair-ai.py",
+        ".github/workflows/publish.yml",
+        ".github/workflows/release-mirror.yml",
+        ".github/workflows/release.yml",
+        ".github/workflows/data-release.yml",
+        ".github/workflows/steam-watch.yml",
+        ".github/workflows/site.yml",
+        ".github/workflows/public-issue-labels.yml",
+        ".github/workflows/issue-labels.yml",
+        ".github/workflows/enroll-intake.yml",
+        "tools/research/",
+        "tools/bsx-lab.ps1",
+        "tools/lab-world.ps1",
+        "tools/lab-play.ps1",
+        "tools/lab-play/",
+        "db/compat-opt-out.json",
+        "db/status-exclusions.json",
+        "docs/maintainers/NEXUS.md",
+        "bsx/STATUS.md",
+        "bsx/lua/COVERAGE.md",
+        "bsx/lua/recipes/",
+        "bsx/examples/bsx_selftest/TRACE.md",
+        "bsx/overlay/TRACE.md",
+        "bsx/lua/READS_CONTRACT.md",
+        "bsx/lua/CHANGES_CONTRACT.md",
+        "bsx/STAT_CHANGE.md",
+        "bsx/STAT_CHANGE_CALLERS.tsv",
+        "bsx/STAT_CHANGE_WRAPPERS.tsv",
+    ),
     (  # until internal BSX status/coverage/trace/contract docs were left out
         "tools/ghidra/",
         "command-center/",
@@ -367,6 +415,28 @@ class _Git:
 
     def ok(self, *args: str) -> bool:
         return subprocess.run(["git", "-C", str(self.repo), *args], capture_output=True).returncode == 0
+
+
+def prune_excluded(root: Path, exclude: tuple[str, ...] = EXCLUDE) -> list[str]:
+    """Remove any EXCLUDE paths present under a staged tree (such as pkg/sdk in release.yml)."""
+    removed: list[str] = []
+    base = Path(root).resolve()
+    for rel in exclude:
+        clean = rel.rstrip("/")
+        if not clean:
+            continue
+        target = (base / clean).resolve()
+        try:
+            target.relative_to(base)
+        except ValueError:
+            continue
+        if target.is_dir() and not target.is_symlink():
+            shutil.rmtree(target)
+            removed.append(rel)
+        elif target.exists() or target.is_symlink():
+            target.unlink()
+            removed.append(rel)
+    return removed
 
 
 def strip_maintainer_notes(text: str) -> str:

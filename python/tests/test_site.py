@@ -916,7 +916,7 @@ def test_workflow_build_reads_all_pages_and_projects_only_version(site_db, monke
 
 
 def test_nexus_refresh_uses_current_main_file_and_only_changes_dates(site_db):
-    from cdal_tools import nexus
+    nexus = pytest.importorskip("cdal_tools.nexus")
     data = site.build_data(site_db)
     before = json.loads(site.data_json(data))
     now = datetime(2026, 11, 13, 12, tzinfo=timezone.utc)
@@ -945,7 +945,7 @@ def test_nexus_refresh_uses_current_main_file_and_only_changes_dates(site_db):
 
 
 def test_nexus_refresh_does_not_mark_unavailable_or_failed_requests_as_fresh(site_db):
-    from cdal_tools import nexus
+    nexus = pytest.importorskip("cdal_tools.nexus")
     data = site.build_data(site_db)
     data["mods"][0].update(newest_main_file_upload="2026-11-01", nexus_checked="2026-11-02")
     class Missing:

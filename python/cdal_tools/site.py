@@ -945,7 +945,10 @@ UNAVAILABLE_ON_NEXUS = re.compile(r"\b403\b.*\bnot available\b", re.IGNORECASE)
 def refresh_nexus_dates(data: dict, client, previous: dict | None = None, *,
                         force: bool = False, now: datetime | None = None) -> dict:
     """Refresh only public date fields; never download a mod or change its compatibility."""
-    from . import nexus
+    try:
+        from . import nexus
+    except ImportError as exc:
+        raise RuntimeError("refresh_nexus_dates requires cdal_tools.nexus (work repository only)") from exc
     fields = ("newest_main_file_upload", "nexus_updated", "nexus_checked")
     cached = {compat.nexus_id(m.get("nexus", "")): m for m in (previous or {}).get("mods", [])
               if _nexus(m.get("nexus", ""))}
