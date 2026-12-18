@@ -5755,6 +5755,235 @@
    }
   },
   {
+   "key": "easy-parry-and-evade",
+   "name": "Easy Parry and Evade",
+   "author": "quanticX",
+   "nexus": "https://www.nexusmods.com/crimsondesert/mods/4305",
+   "pinned_addresses": true,
+   "features": [
+    {
+     "name": "Parry window",
+     "core": true,
+     "ids": [
+      "Combat::EvaluateJustWindow",
+      "Combat::EvaluateJustWindow_Read"
+     ]
+    },
+    {
+     "name": "Evade window",
+     "core": true,
+     "ids": [
+      "Combat::EvaluateJustWindow",
+      "Combat::EvaluateJustWindow_Read"
+     ]
+    }
+   ],
+   "builds": {
+    "1.0.0.2976": {
+     "status": "broken",
+     "off": [
+      {
+       "feature": "Parry window",
+       "missing": [
+        "Combat::EvaluateJustWindow_Read"
+       ]
+      },
+      {
+       "feature": "Evade window",
+       "missing": [
+        "Combat::EvaluateJustWindow_Read"
+       ]
+      }
+     ],
+     "pinned_addresses": true
+    },
+    "1.0.0.3392": {
+     "status": "broken",
+     "off": [
+      {
+       "feature": "Parry window",
+       "missing": [
+        "Combat::EvaluateJustWindow_Read"
+       ]
+      },
+      {
+       "feature": "Evade window",
+       "missing": [
+        "Combat::EvaluateJustWindow_Read"
+       ]
+      }
+     ],
+     "pinned_addresses": true
+    },
+    "1.0.0.3424": {
+     "status": "broken",
+     "off": [
+      {
+       "feature": "Parry window",
+       "missing": [
+        "Combat::EvaluateJustWindow_Read"
+       ]
+      },
+      {
+       "feature": "Evade window",
+       "missing": [
+        "Combat::EvaluateJustWindow_Read"
+       ]
+      }
+     ],
+     "pinned_addresses": true
+    },
+    "1.0.0.3446": {
+     "status": "broken",
+     "off": [
+      {
+       "feature": "Parry window",
+       "missing": [
+        "Combat::EvaluateJustWindow_Read"
+       ]
+      },
+      {
+       "feature": "Evade window",
+       "missing": [
+        "Combat::EvaluateJustWindow_Read"
+       ]
+      }
+     ],
+     "pinned_addresses": true
+    },
+    "1.0.0.3460": {
+     "status": "broken",
+     "off": [
+      {
+       "feature": "Parry window",
+       "missing": [
+        "Combat::EvaluateJustWindow_Read"
+       ]
+      },
+      {
+       "feature": "Evade window",
+       "missing": [
+        "Combat::EvaluateJustWindow_Read"
+       ]
+      }
+     ],
+     "pinned_addresses": true
+    },
+    "1.0.0.3462": {
+     "status": "broken",
+     "off": [
+      {
+       "feature": "Parry window",
+       "missing": [
+        "Combat::EvaluateJustWindow_Read"
+       ]
+      },
+      {
+       "feature": "Evade window",
+       "missing": [
+        "Combat::EvaluateJustWindow_Read"
+       ]
+      }
+     ],
+     "pinned_addresses": true
+    },
+    "1.0.0.3479": {
+     "status": "broken",
+     "off": [
+      {
+       "feature": "Parry window",
+       "missing": [
+        "Combat::EvaluateJustWindow_Read"
+       ]
+      },
+      {
+       "feature": "Evade window",
+       "missing": [
+        "Combat::EvaluateJustWindow_Read"
+       ]
+      }
+     ],
+     "pinned_addresses": true
+    },
+    "1.0.0.3527": {
+     "status": "broken",
+     "off": [
+      {
+       "feature": "Parry window",
+       "missing": [
+        "Combat::EvaluateJustWindow_Read"
+       ]
+      },
+      {
+       "feature": "Evade window",
+       "missing": [
+        "Combat::EvaluateJustWindow_Read"
+       ]
+      }
+     ],
+     "pinned_addresses": true
+    },
+    "1.0.0.3576": {
+     "status": "broken",
+     "off": [
+      {
+       "feature": "Parry window",
+       "missing": [
+        "Combat::EvaluateJustWindow_Read"
+       ]
+      },
+      {
+       "feature": "Evade window",
+       "missing": [
+        "Combat::EvaluateJustWindow_Read"
+       ]
+      }
+     ],
+     "pinned_addresses": true
+    },
+    "1.0.0.3663": {
+     "status": "ok",
+     "off": [],
+     "pinned_addresses": true
+    },
+    "1.0.0.3732": {
+     "status": "ok",
+     "off": [],
+     "pinned_addresses": true
+    },
+    "1.0.0.3840": {
+     "status": "ok",
+     "off": [],
+     "pinned_addresses": true
+    },
+    "1.0.0.3850": {
+     "status": "ok",
+     "off": [],
+     "pinned_addresses": true
+    },
+    "1.0.0.3999": {
+     "status": "ok",
+     "off": [],
+     "pinned_addresses": true
+    },
+    "1.0.0.4014": {
+     "status": "ok",
+     "off": [],
+     "pinned_addresses": true
+    },
+    "1.0.0.4084": {
+     "status": "ok",
+     "off": [],
+     "pinned_addresses": true
+    },
+    "1.0.0.4090": {
+     "status": "ok",
+     "off": [],
+     "pinned_addresses": true
+    }
+   }
+  },
+  {
    "key": "gamepad-zoom-remake",
    "name": "Gamepad Zoom Remake",
    "author": "Flenyx",

@@ -1,0 +1,24 @@
+{
+  "name": "Easy Parry and Evade",
+  "author": "quanticX",
+  "nexus": "https://www.nexusmods.com/crimsondesert/mods/4305",
+  "pinned_addresses": true,
+  "features": [
+    {
+      "name": "Parry window",
+      "core": true,
+      "ids": [
+        "Combat::EvaluateJustWindow",
+        "Combat::EvaluateJustWindow_Read"
+      ]
+    },
+    {
+      "name": "Evade window",
+      "core": true,
+      "ids": [
+        "Combat::EvaluateJustWindow",
+        "Combat::EvaluateJustWindow_Read"
+      ]
+    }
+  ]
+}
