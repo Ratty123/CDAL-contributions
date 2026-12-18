@@ -61,6 +61,60 @@ pub struct ImportOutcome {
 }
 
 #[derive(Debug, Clone, Serialize)]
+pub struct ScriptDropCandidate {
+    pub script_id: String,
+    pub name: String,
+    pub version: String,
+    pub author: Option<String>,
+    pub lua_api: u32,
+    pub changes: bool,
+    pub native: bool,
+    pub file_count: usize,
+    pub already_installed: bool,
+    pub existing_version: Option<String>,
+    pub existing_disabled: bool,
+    pub existing_linked: bool,
+    pub has_user_data: bool,
+    pub same_location: bool,
+    pub target_folder: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ScriptDropPreview {
+    pub source_path: String,
+    pub source_kind: String,
+    pub scripts: Vec<ScriptDropCandidate>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ScriptInstallItem {
+    pub script_id: String,
+    pub name: String,
+    pub version: String,
+    pub target_folder: String,
+    pub files_installed: usize,
+    pub updated: bool,
+    pub preserved_user_data: bool,
+    pub changes: bool,
+    pub native: bool,
+    pub needs_approval: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ScriptInstallOutcome {
+    pub source_path: String,
+    pub installed: Vec<ScriptInstallItem>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct RemoveScriptOutcome {
+    pub script_id: String,
+    pub name: String,
+    pub removed_active: bool,
+    pub removed_disabled: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
 pub struct VscodeOutcome {
     pub luarc_path: String,
     pub types_dir: Option<String>,
@@ -2068,7 +2122,7 @@ pub(crate) fn read_zip_entries_matching(
     keep: impl Fn(&[String]) -> bool,
 ) -> Result<Vec<(Vec<String>, Vec<u8>)>> {
     use std::io::Read;
-    const MAX_ENTRIES: usize = 256;
+    const MAX_ENTRIES: usize = 1024;
     const MAX_TOTAL_BYTES: usize = 32 * 1024 * 1024;
 
     if raw.len() < 22 {
@@ -2083,7 +2137,7 @@ pub(crate) fn read_zip_entries_matching(
     let cd_size = read_u32_le(raw, eocd_off + 12)? as usize;
     let cd_off = read_u32_le(raw, eocd_off + 16)? as usize;
     if total_entries > MAX_ENTRIES {
-        return Err(Error::new("ZIP contains too many entries (> 256)"));
+        return Err(Error::new("ZIP contains too many entries (> 1024)"));
     }
     if cd_off.checked_add(cd_size).is_none_or(|end| end > eocd_off) {
         return Err(Error::new("ZIP central directory extends past EOF"));
@@ -2217,6 +2271,12 @@ pub fn import_mod_zip(zip_path: &Path, bin64: &Path) -> Result<ImportOutcome> {
 
     let bin64 = doctor::normalize_game_path(bin64);
     let target = bin64.join("BSX").join("scripts").join(&id);
+    if is_symlink_or_junction(&target) {
+        return Err(Error::new(format!(
+            "{} is a symlink or junction; update or remove it in your mod manager instead",
+            target.display()
+        )));
+    }
     let stage_tmp = bin64.join("BSX").join("scripts").join(format!(".import-{id}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&stage_tmp);
     fs::create_dir_all(&stage_tmp)?;
@@ -2232,13 +2292,7 @@ pub fn import_mod_zip(zip_path: &Path, bin64: &Path) -> Result<ImportOutcome> {
         return Err(Error::new("script.json inside ZIP is missing required name/version fields"));
     };
 
-    if target.exists() {
-        fs::remove_dir_all(&target)?;
-    }
-    if let Some(parent) = target.parent() {
-        fs::create_dir_all(parent)?;
-    }
-    fs::rename(&stage_tmp, &target)?;
+    commit_staged_dir(&stage_tmp, &target)?;
 
     let needs_approval = changes || native;
     Ok(ImportOutcome {
@@ -2248,6 +2302,727 @@ pub fn import_mod_zip(zip_path: &Path, bin64: &Path) -> Result<ImportOutcome> {
         changes,
         native,
         needs_approval,
+    })
+}
+
+struct StagedDropScript {
+    script_id: String,
+    name: String,
+    version: String,
+    author: Option<String>,
+    lua_api: u32,
+    changes: bool,
+    native: bool,
+    source_dir: Option<PathBuf>,
+    files: Vec<(PathBuf, Vec<u8>)>,
+}
+
+fn is_symlink_or_junction(path: &Path) -> bool {
+    let Ok(meta) = fs::symlink_metadata(path) else {
+        return false;
+    };
+    if meta.file_type().is_symlink() {
+        return true;
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        // FILE_ATTRIBUTE_REPARSE_POINT (0x0400) catches NTFS junctions as well as symlinks.
+        if (meta.file_attributes() & 0x0400) != 0 {
+            return true;
+        }
+    }
+    false
+}
+
+fn is_native_binary_ext(ext: &str) -> bool {
+    matches!(
+        ext.to_ascii_lowercase().as_str(),
+        "exe" | "dll" | "asi" | "pak" | "sys" | "msi" | "scr" | "com"
+    )
+}
+
+fn is_blocked_script_file_ext(ext: &str) -> bool {
+    is_native_binary_ext(ext)
+        || matches!(ext.to_ascii_lowercase().as_str(), "bat" | "cmd" | "ps1" | "vbs")
+}
+
+fn parse_manifest_bytes(
+    bytes: &[u8],
+    fallback_id: &str,
+) -> Option<(String, String, Option<String>, u32, bool, bool)> {
+    let slice = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(bytes);
+    let text = std::str::from_utf8(slice).ok()?;
+    let v: Value = serde_json::from_str(text).ok()?;
+    let name = v.get("name")?.as_str()?.trim();
+    let version = v.get("version")?.as_str()?.trim();
+    if name.is_empty() || version.is_empty() {
+        return None;
+    }
+    let author = v
+        .get("author")
+        .and_then(|a| a.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string);
+    let lua_api = v.get("lua_api").and_then(|n| n.as_u64()).unwrap_or(2) as u32;
+    let changes = v.get("changes").and_then(|b| b.as_bool()).unwrap_or(false);
+    let native = v.get("native").and_then(|b| b.as_bool()).unwrap_or(false);
+    let resolved_name = if name.is_empty() { fallback_id } else { name };
+    Some((resolved_name.to_string(), version.to_string(), author, lua_api, changes, native))
+}
+
+fn derive_drop_script_id(dir_name: Option<&str>, fallback_stem: &str, manifest_name: &str) -> String {
+    if let Some(d) = dir_name {
+        if valid_script_id(d) {
+            return d.to_string();
+        }
+        let s = slug(d);
+        if valid_script_id(&s) {
+            return s;
+        }
+    }
+    let from_stem = slug(fallback_stem);
+    if valid_script_id(&from_stem) {
+        return from_stem;
+    }
+    let from_name = slug(manifest_name);
+    if valid_script_id(&from_name) {
+        return from_name;
+    }
+    "imported_mod".to_string()
+}
+
+fn has_preserved_user_data(target: &Path) -> bool {
+    if target.join("settings.ini").is_file() {
+        return true;
+    }
+    let data_dir = target.join("data");
+    if !data_dir.is_dir() || is_symlink_or_junction(&data_dir) {
+        return false;
+    }
+    let mut files = Vec::new();
+    if collect_files(target, &data_dir, &mut files, false).is_err() {
+        return false;
+    }
+    files.iter().any(|rel| !is_bundled_data_rel(rel))
+}
+
+fn preserve_user_files(existing_target: &Path, stage_tmp: &Path) -> Result<bool> {
+    let mut preserved = false;
+    let existing_settings = existing_target.join("settings.ini");
+    if existing_settings.is_file() && !is_symlink_or_junction(&existing_settings) {
+        fs::copy(&existing_settings, stage_tmp.join("settings.ini"))?;
+        preserved = true;
+    }
+    let data_dir = existing_target.join("data");
+    if data_dir.is_dir() && !is_symlink_or_junction(&data_dir) {
+        let mut rels = Vec::new();
+        collect_files(existing_target, &data_dir, &mut rels, false)?;
+        for rel in rels {
+            let dst = stage_tmp.join(&rel);
+            if dst.exists() {
+                continue;
+            }
+            let src = existing_target.join(&rel);
+            if let Some(parent) = dst.parent() {
+                fs::create_dir_all(parent)?;
+            }
+            fs::copy(&src, &dst)?;
+            preserved = true;
+        }
+    }
+    Ok(preserved)
+}
+
+fn commit_staged_dir(stage_tmp: &Path, target: &Path) -> Result<(bool, bool)> {
+    if is_symlink_or_junction(target) {
+        let _ = fs::remove_dir_all(stage_tmp);
+        return Err(Error::new(format!(
+            "{} is a symlink or junction; update or remove it in your mod manager instead",
+            target.display()
+        )));
+    }
+    if let Some(parent) = target.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    if target.exists() {
+        let preserved = match preserve_user_files(target, stage_tmp) {
+            Ok(p) => p,
+            Err(e) => {
+                let _ = fs::remove_dir_all(stage_tmp);
+                return Err(e);
+            }
+        };
+        let parent = target.parent().unwrap_or_else(|| Path::new("."));
+        let base_name = target
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("script");
+        let backup_tmp = parent.join(format!(".backup-{base_name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&backup_tmp);
+        if let Err(e) = fs::rename(target, &backup_tmp) {
+            let _ = fs::remove_dir_all(stage_tmp);
+            return Err(Error::new(format!(
+                "could not replace {}: {e} (close the game or any editor using files in that folder and try again)",
+                target.display()
+            )));
+        }
+        if let Err(e) = fs::rename(stage_tmp, target) {
+            let _ = fs::rename(&backup_tmp, target);
+            let _ = fs::remove_dir_all(stage_tmp);
+            return Err(Error::new(format!("could not install into {}: {e}", target.display())));
+        }
+        let _ = fs::remove_dir_all(&backup_tmp);
+        Ok((true, preserved))
+    } else {
+        if let Err(e) = fs::rename(stage_tmp, target) {
+            let _ = fs::remove_dir_all(stage_tmp);
+            return Err(Error::new(format!("could not install into {}: {e}", target.display())));
+        }
+        Ok((false, false))
+    }
+}
+
+fn collect_zip_drop_scripts(zip_path: &Path) -> Result<Vec<StagedDropScript>> {
+    const MAX_ZIP_BYTES: u64 = 32 * 1024 * 1024;
+    const MAX_SCRIPTS_PER_DROP: usize = 16;
+
+    let meta = fs::metadata(zip_path)?;
+    if meta.len() > MAX_ZIP_BYTES {
+        return Err(Error::new("ZIP archive exceeds the 32 MiB limit for BSX Lua scripts"));
+    }
+    let raw = fs::read(zip_path)?;
+    let entries = read_zip_entries(&raw)?;
+
+    for (parts, _) in &entries {
+        if let Some(last) = parts.last() {
+            if let Some(ext) = Path::new(last).extension().and_then(|e| e.to_str()) {
+                if is_native_binary_ext(ext) {
+                    return Err(Error::new(format!(
+                        "ZIP contains {} (native mod or binary). Companion only installs BSX Lua scripts; install this mod with a mod manager (such as DMM) or manually.",
+                        parts.join("/")
+                    )));
+                }
+            }
+        }
+    }
+
+    let mut manifest_prefixes: Vec<Vec<String>> = entries
+        .iter()
+        .filter(|(parts, _)| {
+            !parts.first().is_some_and(|p| p.eq_ignore_ascii_case("__MACOSX"))
+                && parts.last().is_some_and(|p| p.eq_ignore_ascii_case("script.json"))
+        })
+        .map(|(parts, _)| parts[..parts.len() - 1].to_vec())
+        .collect();
+    manifest_prefixes.sort_by(|a, b| a.len().cmp(&b.len()).then_with(|| a.cmp(b)));
+
+    let mut chosen: Vec<Vec<String>> = Vec::new();
+    for pref in manifest_prefixes {
+        let nested = chosen.iter().any(|existing| {
+            existing.len() <= pref.len() && pref[..existing.len()] == existing[..]
+        });
+        if !nested {
+            chosen.push(pref);
+        }
+    }
+    if chosen.is_empty() {
+        return Err(Error::new("No BSX Lua script (script.json) was found in that ZIP archive."));
+    }
+    if chosen.len() > MAX_SCRIPTS_PER_DROP {
+        return Err(Error::new(format!(
+            "Archive contains too many BSX Lua scripts ({} > {MAX_SCRIPTS_PER_DROP}).",
+            chosen.len()
+        )));
+    }
+
+    let zip_stem = zip_path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("imported_mod");
+    let mut out = Vec::with_capacity(chosen.len());
+    for pref in chosen {
+        let prefix_len = pref.len();
+        let mut files: Vec<(PathBuf, Vec<u8>)> = Vec::new();
+        let mut manifest_bytes: Option<Vec<u8>> = None;
+        for (parts, data) in &entries {
+            if parts.len() <= prefix_len || parts[..prefix_len] != pref[..] {
+                continue;
+            }
+            let rel_parts = &parts[prefix_len..];
+            if rel_parts.iter().any(|seg| {
+                seg.eq_ignore_ascii_case("__MACOSX")
+                    || seg.eq_ignore_ascii_case(".DS_Store")
+                    || seg.eq_ignore_ascii_case("Thumbs.db")
+            }) {
+                continue;
+            }
+            let mut rel = PathBuf::new();
+            for seg in rel_parts {
+                rel.push(seg);
+            }
+            if let Some(ext) = rel.extension().and_then(|e| e.to_str()) {
+                if is_blocked_script_file_ext(ext) {
+                    return Err(Error::new(format!(
+                        "Refusing executable or script file {} inside BSX Lua archive.",
+                        rel.display()
+                    )));
+                }
+                if ext.eq_ignore_ascii_case("tmp") {
+                    continue;
+                }
+            }
+            if rel_parts.len() == 1 && rel_parts[0].eq_ignore_ascii_case("script.json") {
+                manifest_bytes = Some(data.clone());
+            }
+            files.push((rel, data.clone()));
+        }
+        let mbytes = manifest_bytes
+            .ok_or_else(|| Error::new("script.json could not be read from ZIP archive"))?;
+        let dir_hint = pref.last().map(String::as_str);
+        let fallback_id = dir_hint.unwrap_or(zip_stem);
+        let Some((name, version, author, lua_api, changes, native)) =
+            parse_manifest_bytes(&mbytes, fallback_id)
+        else {
+            return Err(Error::new(
+                "script.json inside ZIP is missing required name or version fields.",
+            ));
+        };
+        let script_id = derive_drop_script_id(dir_hint, zip_stem, &name);
+        out.push(StagedDropScript {
+            script_id,
+            name,
+            version,
+            author,
+            lua_api,
+            changes,
+            native,
+            source_dir: None,
+            files,
+        });
+    }
+    Ok(out)
+}
+
+fn scan_folder_for_manifests(
+    dir: &Path,
+    depth: usize,
+    manifests: &mut Vec<PathBuf>,
+    visited_files: &mut usize,
+) -> Result<()> {
+    const MAX_DEPTH: usize = 5;
+    const MAX_SCAN_FILES: usize = 2048;
+
+    let mut entries: Vec<fs::DirEntry> = fs::read_dir(dir)?.collect::<std::result::Result<_, _>>()?;
+    entries.sort_by_key(|e| e.file_name());
+    for entry in entries {
+        let name = entry.file_name().to_string_lossy().to_string();
+        let path = entry.path();
+        if is_symlink_or_junction(&path) {
+            continue;
+        }
+        let meta = fs::symlink_metadata(&path)?;
+        if meta.is_dir() {
+            if depth >= MAX_DEPTH
+                || SKIP_DIRS.iter().any(|d| d.eq_ignore_ascii_case(&name))
+                || name.eq_ignore_ascii_case("__MACOSX")
+            {
+                continue;
+            }
+            scan_folder_for_manifests(&path, depth + 1, manifests, visited_files)?;
+        } else if meta.is_file() {
+            *visited_files += 1;
+            if *visited_files > MAX_SCAN_FILES {
+                return Err(Error::new(
+                    "Dropped folder has too many files. Drop a specific BSX Lua script folder or .zip archive instead.",
+                ));
+            }
+            if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
+                if is_native_binary_ext(ext) {
+                    return Err(Error::new(format!(
+                        "Folder contains {} (native mod or binary). Companion only installs BSX Lua scripts; install this mod with a mod manager (such as DMM) or manually.",
+                        name
+                    )));
+                }
+            }
+            if name.eq_ignore_ascii_case("script.json") {
+                manifests.push(dir.to_path_buf());
+            }
+        }
+    }
+    Ok(())
+}
+
+fn collect_folder_drop_scripts(root: &Path) -> Result<Vec<StagedDropScript>> {
+    const MAX_TOTAL_BYTES: usize = 32 * 1024 * 1024;
+    const MAX_FILES_PER_SCRIPT: usize = 1024;
+    const MAX_SCRIPTS_PER_DROP: usize = 16;
+
+    let mut manifest_dirs = Vec::new();
+    let mut visited = 0usize;
+    scan_folder_for_manifests(root, 0, &mut manifest_dirs, &mut visited)?;
+    manifest_dirs.sort_by(|a, b| {
+        a.components()
+            .count()
+            .cmp(&b.components().count())
+            .then_with(|| a.cmp(b))
+    });
+
+    let mut chosen: Vec<PathBuf> = Vec::new();
+    for dir in manifest_dirs {
+        if !chosen.iter().any(|existing| dir.starts_with(existing)) {
+            chosen.push(dir);
+        }
+    }
+    if chosen.is_empty() {
+        return Err(Error::new("No BSX Lua script (script.json) was found in that folder."));
+    }
+    if chosen.len() > MAX_SCRIPTS_PER_DROP {
+        return Err(Error::new(format!(
+            "Folder contains too many BSX Lua scripts ({} > {MAX_SCRIPTS_PER_DROP}).",
+            chosen.len()
+        )));
+    }
+
+    let mut total_bytes = 0usize;
+    let mut out = Vec::with_capacity(chosen.len());
+    for dir in chosen {
+        let mut rels = Vec::new();
+        collect_files(&dir, &dir, &mut rels, false)?;
+        if rels.len() > MAX_FILES_PER_SCRIPT {
+            return Err(Error::new(format!(
+                "Script folder {} contains too many files (> {MAX_FILES_PER_SCRIPT}).",
+                dir.display()
+            )));
+        }
+        let mut files: Vec<(PathBuf, Vec<u8>)> = Vec::new();
+        for rel in rels {
+            let lower = rel.to_ascii_lowercase();
+            if lower.ends_with(".tmp")
+                || lower.ends_with(".zip")
+                || lower.ends_with(".ds_store")
+                || lower.ends_with("thumbs.db")
+            {
+                continue;
+            }
+            let rel_path = PathBuf::from(&rel);
+            if let Some(ext) = rel_path.extension().and_then(|e| e.to_str()) {
+                if is_blocked_script_file_ext(ext) {
+                    return Err(Error::new(format!(
+                        "Refusing executable or script file {} inside BSX Lua folder.",
+                        rel
+                    )));
+                }
+            }
+            let src = dir.join(&rel_path);
+            let bytes = fs::read(&src)?;
+            total_bytes = total_bytes.saturating_add(bytes.len());
+            if total_bytes > MAX_TOTAL_BYTES {
+                return Err(Error::new("Dropped BSX Lua script files exceed the 32 MiB limit."));
+            }
+            files.push((rel_path, bytes));
+        }
+        let mbytes = fs::read(dir.join("script.json"))?;
+        let dir_name = dir.file_name().and_then(|s| s.to_str());
+        let fallback = dir_name.unwrap_or("imported_mod");
+        let Some((name, version, author, lua_api, changes, native)) =
+            parse_manifest_bytes(&mbytes, fallback)
+        else {
+            return Err(Error::new(format!(
+                "{}/script.json is missing required name or version fields.",
+                fallback
+            )));
+        };
+        let script_id = derive_drop_script_id(dir_name, fallback, &name);
+        out.push(StagedDropScript {
+            script_id,
+            name,
+            version,
+            author,
+            lua_api,
+            changes,
+            native,
+            source_dir: Some(dir),
+            files,
+        });
+    }
+    Ok(out)
+}
+
+fn collect_bsx_lua_source(source_path: &Path) -> Result<(&'static str, Vec<StagedDropScript>)> {
+    if !source_path.exists() {
+        return Err(Error::new(format!("{} does not exist", source_path.display())));
+    }
+    let (kind, scripts) = if source_path.is_dir() {
+        ("folder", collect_folder_drop_scripts(source_path)?)
+    } else if source_path.is_file() {
+        let name = source_path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("");
+        if name.eq_ignore_ascii_case("script.json") {
+            let parent = source_path
+                .parent()
+                .ok_or_else(|| Error::new("script.json has no parent folder"))?;
+            ("folder", collect_folder_drop_scripts(parent)?)
+        } else {
+            let ext = source_path
+                .extension()
+                .and_then(|e| e.to_str())
+                .unwrap_or("")
+                .to_ascii_lowercase();
+            match ext.as_str() {
+                "zip" => ("zip", collect_zip_drop_scripts(source_path)?),
+                "7z" | "rar" => {
+                    return Err(Error::new(
+                        "Extract .7z or .rar archives first, then drop the BSX Lua script folder here.",
+                    ));
+                }
+                "pak" => {
+                    return Err(Error::new(
+                        "Companion only installs BSX Lua scripts. Install .pak mods with a mod manager (such as DMM) or in your game's paks folder.",
+                    ));
+                }
+                "asi" | "dll" | "exe" => {
+                    return Err(Error::new(
+                        "Companion only installs BSX Lua scripts. Place .asi mods in bin64 or install them with a mod manager (such as DMM).",
+                    ));
+                }
+                _ => {
+                    return Err(Error::new(
+                        "Drop a BSX Lua script .zip archive or a folder containing script.json.",
+                    ));
+                }
+            }
+        }
+    } else {
+        return Err(Error::new("Drop a BSX Lua script .zip archive or folder."));
+    };
+
+    let mut seen: BTreeSet<String> = BTreeSet::new();
+    for s in &scripts {
+        if !seen.insert(s.script_id.to_ascii_lowercase()) {
+            return Err(Error::new(format!(
+                "Archive or folder contains duplicate BSX Lua script id {:?}.",
+                s.script_id
+            )));
+        }
+    }
+    Ok((kind, scripts))
+}
+
+fn same_directory(a: &Path, b: &Path) -> bool {
+    fs::canonicalize(a)
+        .and_then(|ca| fs::canonicalize(b).map(|cb| ca == cb))
+        .unwrap_or(false)
+}
+
+pub fn inspect_bsx_lua_source(source_path: &Path, bin64: &Path) -> Result<ScriptDropPreview> {
+    let (kind, staged) = collect_bsx_lua_source(source_path)?;
+    let bin64 = doctor::normalize_game_path(bin64);
+    let scripts_dir = bin64.join("BSX").join("scripts");
+    let disabled_dir = bin64.join("BSX").join("scripts_disabled");
+
+    let mut candidates = Vec::with_capacity(staged.len());
+    for s in staged {
+        let target = scripts_dir.join(&s.script_id);
+        let disabled = disabled_dir.join(&s.script_id);
+        let existing_linked = is_symlink_or_junction(&target);
+        let already_installed = target.exists() || existing_linked;
+        let existing_disabled = disabled.exists();
+        let same_location = s
+            .source_dir
+            .as_deref()
+            .is_some_and(|src| target.exists() && same_directory(src, &target));
+        let existing_version = if target.is_dir() && !existing_linked {
+            manifest_summary(&target, &s.script_id).map(|(_, ver, _, _, _)| ver)
+        } else if disabled.is_dir() && !is_symlink_or_junction(&disabled) {
+            manifest_summary(&disabled, &s.script_id).map(|(_, ver, _, _, _)| ver)
+        } else {
+            None
+        };
+        let has_user_data =
+            target.is_dir() && !existing_linked && has_preserved_user_data(&target);
+        candidates.push(ScriptDropCandidate {
+            script_id: s.script_id,
+            name: s.name,
+            version: s.version,
+            author: s.author,
+            lua_api: s.lua_api,
+            changes: s.changes,
+            native: s.native,
+            file_count: s.files.len(),
+            already_installed,
+            existing_version,
+            existing_disabled,
+            existing_linked,
+            has_user_data,
+            same_location,
+            target_folder: target.display().to_string(),
+        });
+    }
+
+    Ok(ScriptDropPreview {
+        source_path: source_path.display().to_string(),
+        source_kind: kind.to_string(),
+        scripts: candidates,
+    })
+}
+
+pub fn install_bsx_lua_source(source_path: &Path, bin64: &Path) -> Result<ScriptInstallOutcome> {
+    let (_, staged) = collect_bsx_lua_source(source_path)?;
+    let bin64 = doctor::normalize_game_path(bin64);
+    let scripts_dir = bin64.join("BSX").join("scripts");
+
+    let mut installed = Vec::new();
+    let mut skipped_linked = Vec::new();
+    let mut skipped_same = Vec::new();
+
+    for (idx, s) in staged.into_iter().enumerate() {
+        let target = scripts_dir.join(&s.script_id);
+        if is_symlink_or_junction(&target) {
+            skipped_linked.push(s.script_id);
+            continue;
+        }
+        if s.source_dir
+            .as_deref()
+            .is_some_and(|src| target.exists() && same_directory(src, &target))
+        {
+            skipped_same.push(s.script_id);
+            continue;
+        }
+
+        let stage_tmp = scripts_dir.join(format!(
+            ".import-{}-{}-{}",
+            s.script_id,
+            std::process::id(),
+            idx
+        ));
+        let _ = fs::remove_dir_all(&stage_tmp);
+        fs::create_dir_all(&stage_tmp)?;
+        for (rel, data) in &s.files {
+            let out = stage_tmp.join(rel);
+            if let Some(parent) = out.parent() {
+                fs::create_dir_all(parent)?;
+            }
+            fs::write(&out, data)?;
+        }
+        let Some((_, _, _, changes, native)) = manifest_summary(&stage_tmp, &s.script_id) else {
+            let _ = fs::remove_dir_all(&stage_tmp);
+            return Err(Error::new(format!(
+                "{}/script.json is missing required name or version fields.",
+                s.script_id
+            )));
+        };
+
+        let (updated, preserved_user_data) = commit_staged_dir(&stage_tmp, &target)?;
+        let needs_approval = list_installed_scripts(&bin64)
+            .ok()
+            .and_then(|list| list.into_iter().find(|it| it.id == s.script_id && it.enabled))
+            .map(|it| it.needs_approval)
+            .unwrap_or(changes || native);
+
+        installed.push(ScriptInstallItem {
+            script_id: s.script_id,
+            name: s.name,
+            version: s.version,
+            target_folder: target.display().to_string(),
+            files_installed: s.files.len(),
+            updated,
+            preserved_user_data,
+            changes,
+            native,
+            needs_approval,
+        });
+    }
+
+    if installed.is_empty() {
+        if !skipped_linked.is_empty() {
+            return Err(Error::new(format!(
+                "Cannot overwrite linked folder {} (possibly managed by a mod manager). Update or remove it there instead.",
+                skipped_linked.join(", ")
+            )));
+        }
+        if !skipped_same.is_empty() {
+            return Err(Error::new(format!(
+                "{} is already installed in place.",
+                skipped_same.join(", ")
+            )));
+        }
+        return Err(Error::new("No BSX Lua scripts were installed."));
+    }
+
+    Ok(ScriptInstallOutcome {
+        source_path: source_path.display().to_string(),
+        installed,
+    })
+}
+
+pub fn remove_installed_script(bin64: &Path, id: &str) -> Result<RemoveScriptOutcome> {
+    if !valid_script_id(id) {
+        return Err(Error::new(format!("invalid script id {id:?}")));
+    }
+    let bin64 = doctor::normalize_game_path(bin64);
+    let active_dir = bin64.join("BSX").join("scripts").join(id);
+    let disabled_dir = bin64.join("BSX").join("scripts_disabled").join(id);
+
+    if is_symlink_or_junction(&active_dir) || is_symlink_or_junction(&disabled_dir) {
+        return Err(Error::new(format!(
+            "BSX\\scripts\\{id} is a symlink or junction (often managed by a mod manager). Remove it there instead."
+        )));
+    }
+    let has_active = active_dir.is_dir();
+    let has_disabled = disabled_dir.is_dir();
+    if !has_active && !has_disabled {
+        return Err(Error::new(format!("installed script {id:?} was not found")));
+    }
+
+    let name = if has_active {
+        manifest_summary(&active_dir, id).map(|(n, _, _, _, _)| n)
+    } else {
+        manifest_summary(&disabled_dir, id).map(|(n, _, _, _, _)| n)
+    }
+    .unwrap_or_else(|| id.to_string());
+
+    if has_active {
+        fs::remove_dir_all(&active_dir).map_err(|e| {
+            Error::new(format!(
+                "could not remove {}: {e} (close the game or any editor using files in that folder and try again)",
+                active_dir.display()
+            ))
+        })?;
+    }
+    if has_disabled {
+        fs::remove_dir_all(&disabled_dir).map_err(|e| {
+            Error::new(format!(
+                "could not remove {}: {e}",
+                disabled_dir.display()
+            ))
+        })?;
+    }
+
+    // Clear stale approval entries in BSX.Lua.dll.ini if present.
+    let ini_path = bin64.join("BSX").join("plugins").join("BSX.Lua.dll.ini");
+    if ini_path.is_file() {
+        if let Ok(orig) = read_text_utf8_or_utf16(&ini_path) {
+            let mut ini = remove_ini_key(&orig, "Changes", id);
+            ini = remove_ini_key(&ini, "Changes.SHA256", id);
+            ini = remove_ini_key(&ini, "Native", id);
+            ini = remove_ini_key(&ini, "Native.SHA256", id);
+            if ini != orig {
+                let tmp = ini_path.with_extension("ini.tmp");
+                fs::write(&tmp, ini.as_bytes())?;
+                fs::rename(&tmp, &ini_path)?;
+            }
+        }
+    }
+
+    Ok(RemoveScriptOutcome {
+        script_id: id.to_string(),
+        name,
+        removed_active: has_active,
+        removed_disabled: has_disabled,
     })
 }
 
@@ -3160,6 +3935,141 @@ Mock-world run only: simulated snapshot/server state. Verify in game too.\n";
         assert!(has_entry("data/catalogs/manifest.tsv"));
         assert!(has_entry("locales/ENG.json"));
         assert!(!has_entry("data/secret.json"));
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn drop_inspect_and_install_preserves_user_data_and_blocks_non_lua() {
+        let root = temp_dir("drop-install");
+        let bin64 = root.join("game/bin64");
+        fs::create_dir_all(&bin64).unwrap();
+        fs::write(bin64.join("CrimsonDesert.exe"), b"").unwrap();
+
+        // 1. Unsupported extensions rejected with clear messages
+        let pak = root.join("outfit.pak");
+        let asi = root.join("cool.asi");
+        let rar = root.join("pack.rar");
+        fs::write(&pak, b"pak").unwrap();
+        fs::write(&asi, b"asi").unwrap();
+        fs::write(&rar, b"rar").unwrap();
+        assert!(inspect_bsx_lua_source(&pak, &bin64).unwrap_err().to_string().contains(".pak"));
+        assert!(inspect_bsx_lua_source(&asi, &bin64).unwrap_err().to_string().contains(".asi"));
+        assert!(inspect_bsx_lua_source(&rar, &bin64).unwrap_err().to_string().contains(".rar"));
+
+        // 2. Hybrid ZIP containing a .dll / .asi outside the script folder is rejected
+        let hybrid_zip = root.join("hybrid.zip");
+        write_zip_bundle(
+            &hybrid_zip,
+            &[
+                ("MyMod.asi".into(), b"MZ".to_vec()),
+                (
+                    "BSX/scripts/helper/script.json".into(),
+                    br#"{"name":"Helper","version":"1.0.0","lua_api":9}"#.to_vec(),
+                ),
+                ("BSX/scripts/helper/main.lua".into(), b"bsx.log('hi')\n".to_vec()),
+            ],
+        )
+        .unwrap();
+        assert!(inspect_bsx_lua_source(&hybrid_zip, &bin64).unwrap_err().to_string().contains("MyMod.asi"));
+
+        // 3. Multi-script nested ZIP inspects and installs cleanly
+        let pack_zip = root.join("multi_pack.zip");
+        write_zip_bundle(
+            &pack_zip,
+            &[
+                (
+                    "ReleaseWrapper/BSX/scripts/mod_alpha/script.json".into(),
+                    br#"{"name":"Mod Alpha","version":"1.0.0","author":"Alice","lua_api":9,"changes":true}"#.to_vec(),
+                ),
+                ("ReleaseWrapper/BSX/scripts/mod_alpha/main.lua".into(), b"bsx.log('a1')\n".to_vec()),
+                ("ReleaseWrapper/BSX/scripts/mod_alpha/stale.lua".into(), b"return 1\n".to_vec()),
+                (
+                    "ReleaseWrapper/BSX/scripts/mod_alpha/data/catalogs/items.tsv".into(),
+                    b"id\tname\n1\told\n".to_vec(),
+                ),
+                (
+                    "ReleaseWrapper/BSX/scripts/mod_beta/script.json".into(),
+                    br#"{"name":"Mod Beta","version":"2.0.0","lua_api":9}"#.to_vec(),
+                ),
+                ("ReleaseWrapper/BSX/scripts/mod_beta/main.lua".into(), b"bsx.log('b1')\n".to_vec()),
+            ],
+        )
+        .unwrap();
+
+        let prev = inspect_bsx_lua_source(&pack_zip, &bin64).unwrap();
+        assert_eq!(prev.source_kind, "zip");
+        assert_eq!(prev.scripts.len(), 2);
+        assert_eq!(prev.scripts[0].script_id, "mod_alpha");
+        assert!(!prev.scripts[0].already_installed);
+        assert!(prev.scripts[0].changes);
+        assert_eq!(prev.scripts[0].author.as_deref(), Some("Alice"));
+        assert_eq!(prev.scripts[1].script_id, "mod_beta");
+        assert!(!prev.scripts[1].changes);
+
+        let out = install_bsx_lua_source(&pack_zip, &bin64).unwrap();
+        assert_eq!(out.installed.len(), 2);
+        assert!(out.installed[0].needs_approval);
+        assert!(!out.installed[1].needs_approval);
+        assert!(bin64.join("BSX/scripts/mod_alpha/stale.lua").is_file());
+
+        // Approve mod_alpha, then reinstall the exact same unchanged ZIP: needs_approval stays false
+        set_script_approval(&bin64, "mod_alpha", true).unwrap();
+        let same_reinstall = install_bsx_lua_source(&pack_zip, &bin64).unwrap();
+        assert!(same_reinstall.installed[0].updated);
+        assert!(!same_reinstall.installed[0].needs_approval);
+
+        // Add user settings.ini and user data/bookmarks.json, then update from an extracted folder
+        let installed_alpha = bin64.join("BSX/scripts/mod_alpha");
+        fs::write(installed_alpha.join("settings.ini"), b"volume=50\n").unwrap();
+        fs::write(installed_alpha.join("data/bookmarks.json"), b"[\"home\"]").unwrap();
+
+        // Dropping the already-installed target folder flags same_location
+        let self_prev = inspect_bsx_lua_source(&installed_alpha, &bin64).unwrap();
+        assert_eq!(self_prev.scripts.len(), 1);
+        assert!(self_prev.scripts[0].same_location);
+        assert!(install_bsx_lua_source(&installed_alpha, &bin64).is_err());
+
+        // Prepare an updated folder (v1.1.0), dropping its script.json directly
+        let update_dir = root.join("extracted/mod_alpha");
+        fs::create_dir_all(update_dir.join("data/catalogs")).unwrap();
+        fs::write(
+            update_dir.join("script.json"),
+            br#"{"name":"Mod Alpha","version":"1.1.0","lua_api":9,"changes":true}"#,
+        )
+        .unwrap();
+        fs::write(update_dir.join("main.lua"), b"bsx.log('a2')\n").unwrap();
+        fs::write(update_dir.join("data/catalogs/items.tsv"), b"id\tname\n1\tnew\n").unwrap();
+
+        let upd_prev = inspect_bsx_lua_source(&update_dir.join("script.json"), &bin64).unwrap();
+        assert_eq!(upd_prev.source_kind, "folder");
+        assert_eq!(upd_prev.scripts.len(), 1);
+        assert!(upd_prev.scripts[0].already_installed);
+        assert_eq!(upd_prev.scripts[0].existing_version.as_deref(), Some("1.0.0"));
+        assert!(upd_prev.scripts[0].has_user_data);
+
+        let upd_out = install_bsx_lua_source(&update_dir.join("script.json"), &bin64).unwrap();
+        assert_eq!(upd_out.installed.len(), 1);
+        assert!(upd_out.installed[0].updated);
+        assert!(upd_out.installed[0].preserved_user_data);
+        assert!(upd_out.installed[0].needs_approval);
+        assert_eq!(fs::read_to_string(installed_alpha.join("settings.ini")).unwrap(), "volume=50\n");
+        assert_eq!(fs::read_to_string(installed_alpha.join("data/bookmarks.json")).unwrap(), "[\"home\"]");
+        assert_eq!(
+            fs::read_to_string(installed_alpha.join("data/catalogs/items.tsv")).unwrap(),
+            "id\tname\n1\tnew\n"
+        );
+        assert!(!installed_alpha.join("stale.lua").exists());
+
+        // Removing a script deletes its folder and clears BSX.Lua.dll.ini approval keys
+        set_script_approval(&bin64, "mod_alpha", true).unwrap();
+        let rem = remove_installed_script(&bin64, "mod_alpha").unwrap();
+        assert_eq!(rem.script_id, "mod_alpha");
+        assert_eq!(rem.name, "Mod Alpha");
+        assert!(rem.removed_active);
+        assert!(!installed_alpha.exists());
+        let ini_after = fs::read_to_string(bin64.join("BSX/plugins/BSX.Lua.dll.ini")).unwrap();
+        assert!(!ini_after.contains("mod_alpha="));
 
         let _ = fs::remove_dir_all(&root);
     }

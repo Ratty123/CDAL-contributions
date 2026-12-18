@@ -44,13 +44,13 @@ On a maintainer PC with the Command Center, the task **CDAL app update** rebuild
 
 CDAL Companion opens here by default. **Mod author tools** in the top bar and **Player view** in the Author sidebar switch between them, and Companion remembers your choice.
 
-- **Home** finds the game via Steam and shows the next action (**Install CDAL**, **Update**, **Add the ASI loader**, or **Check for updates**) plus `Loader`, `CDAL`, `BSX` and `Lua` tiles. Auto-updates are opt-in. If no ASI loader is installed, Companion adds Ultimate ASI Loader (SHA-256 checked) without replacing existing loaders.
-- **Status** shows live ID progress (`status.json`), installed versions with CDAL and UAL release links, **Your mods on CDAL** (with a **Review** dialog for Changes-tier Lua scripts; Native stays in `Approve BSX scripts.cmd`), and **All enrolled mods**. **Working** means CDAL has the addresses, not an in-game test.
-- **Files** browses `bin64` (mod files by default), lists `.asi` mods and BSX Lua scripts, previews highlighted `.lua`, `.json`, `.ini` and `.log` files, reveals files in Explorer, and opens scripts in **Lua Scripter**.
+- **Home** finds the game via Steam, shows the next action (**Install CDAL**, **Update**, **Add the ASI loader**, or **Check for updates**), `Loader`/`CDAL`/`BSX`/`Lua` tiles, and pending Lua approvals (**Allow**, **Allow all**, **Review**). Auto-updates are opt-in; missing loaders add SHA-256-checked Ultimate ASI Loader without replacing existing ones.
+- **Status** shows live ID progress (`status.json`), installed versions with CDAL/UAL links, **Your mods on CDAL** (**Install BSX script…**, **Review** / **Allow all** for Changes-tier Lua; Native stays in `Approve BSX scripts.cmd`), and **All enrolled mods**. **Working** means CDAL has the addresses, not an in-game test.
+- **Files** browses `bin64` (mod files by default), lists `.asi` mods and BSX Lua scripts, installs or removes BSX Lua scripts, previews highlighted `.lua`/`.json`/`.ini`/`.log` files, reveals files in Explorer, and opens scripts in **Lua Scripter**.
 - **Help** shows quick fixes (**Repair CDAL**, **See status**, **Review**, **Report a bug**), folder shortcuts, and last-run diagnostics.
 - **Settings** has switches for auto-updates and default-off BSX Overlay, **Repair CDAL**, **Uninstall** (BSX only or CDAL and BSX; other mods and the loader stay), language, appearance, **App log** (**Copy** and **Clear**), and **Report a bug**.
 
-Close the game before you install, update or uninstall.
+Drop a BSX Lua `.zip` or script folder anywhere in Player view to preview, install (keeping `settings.ini` and `data/`), and optionally allow Changes-tier scripts; `.pak`/`.asi`/`.dll` files are refused. Close the game before you install, update or uninstall.
 
 ## Basic and advanced mode
 

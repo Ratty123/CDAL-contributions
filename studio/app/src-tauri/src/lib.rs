@@ -1028,6 +1028,71 @@ async fn scripter_import_zip(
 }
 
 #[tauri::command]
+async fn scripter_inspect_drop(
+    st: State<'_, AppState>,
+    source_path: String,
+    game: Option<String>,
+) -> CmdResult<scripter::ScriptDropPreview> {
+    work(&st, "scripter_inspect_drop", move || {
+        let bin = match game.filter(|g| !g.trim().is_empty()) {
+            Some(g) => PathBuf::from(g),
+            None => doctor::find_games().into_iter().next().ok_or("no game folder set")?,
+        };
+        scripter::inspect_bsx_lua_source(Path::new(&source_path), &bin).map_err(s)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn scripter_install_drop(
+    st: State<'_, AppState>,
+    source_path: String,
+    game: Option<String>,
+) -> CmdResult<scripter::ScriptInstallOutcome> {
+    let r = work(&st, "scripter_install_drop", move || {
+        let bin = match game.filter(|g| !g.trim().is_empty()) {
+            Some(g) => PathBuf::from(g),
+            None => doctor::find_games().into_iter().next().ok_or("no game folder set")?,
+        };
+        scripter::install_bsx_lua_source(Path::new(&source_path), &bin).map_err(s)
+    })
+    .await?;
+    for item in &r.installed {
+        st.log(
+            "INFO",
+            &format!(
+                "{} BSX Lua script {} v{} ({} files{}) -> {}",
+                if item.updated { "updated" } else { "installed" },
+                item.script_id,
+                item.version,
+                item.files_installed,
+                if item.preserved_user_data { ", kept user data" } else { "" },
+                item.target_folder,
+            ),
+        );
+    }
+    Ok(r)
+}
+
+#[tauri::command]
+async fn scripter_remove_script(
+    st: State<'_, AppState>,
+    game: Option<String>,
+    script_id: String,
+) -> CmdResult<scripter::RemoveScriptOutcome> {
+    let r = work(&st, "scripter_remove_script", move || {
+        let bin = match game.filter(|g| !g.trim().is_empty()) {
+            Some(g) => PathBuf::from(g),
+            None => doctor::find_games().into_iter().next().ok_or("no game folder set")?,
+        };
+        scripter::remove_installed_script(&bin, &script_id).map_err(s)
+    })
+    .await?;
+    st.log("INFO", &format!("removed BSX Lua script {} ({})", r.script_id, r.name));
+    Ok(r)
+}
+
+#[tauri::command]
 async fn scripter_open_vscode(
     st: State<'_, AppState>,
     source: String,
@@ -2652,6 +2717,9 @@ pub fn run() {
             scripter_set_enabled,
             scripter_set_approval,
             scripter_import_zip,
+            scripter_inspect_drop,
+            scripter_install_drop,
+            scripter_remove_script,
             scripter_open_vscode,
             scripter_install_kit,
             scripter_agent_prompt,

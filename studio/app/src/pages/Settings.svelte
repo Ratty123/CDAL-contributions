@@ -5,7 +5,7 @@
   import { highlightLog } from "../lib/highlight";
   import { api, pickFolder } from "../lib/api";
   import { store } from "../lib/store.svelte";
-  import { LANGUAGES, LANGUAGE_NAMES, language, setLanguage, t, tn } from "../lib/i18n.svelte";
+  import { LANGUAGES, LANGUAGE_NAMES, setLanguage, systemLanguage, t, tn } from "../lib/i18n.svelte";
 
   let log = $state<{ path: string; lines: string[]; errors: number } | null>(null);
   let logEl = $state<HTMLPreElement | null>(null);
@@ -15,6 +15,10 @@
 
   const playerLocal = $derived(store.player?.local ?? null);
   const playerBlocked = $derived(!!store.playerBusy || !!playerLocal?.game_running);
+  const detectedGame = $derived(playerLocal?.bin64 ?? store.doctor?.game?.bin64 ?? null);
+  const selectedLanguage = $derived(
+    store.settings.language && LANGUAGES.includes(store.settings.language) ? store.settings.language : "",
+  );
 
   onMount(() => {
     if (store.playerView && !store.player) void store.refreshPlayer();
@@ -66,7 +70,7 @@
     if (!f) return;
     store.settings[key] = f;
     await store.saveSettings();
-    await store.runDoctor();
+    if (!store.playerView) await store.runDoctor();
     if (key === "game") await store.refreshPlayer();
   }
   async function loadCatalog() {
@@ -98,7 +102,7 @@
     // Set-up checks and Check come from the core, in the language it had when they ran: run both again
     // (Check runs when its page is next shown).
     store.checkFor = null;
-    await store.runDoctor();
+    if (!store.playerView) await store.runDoctor();
     if (store.playerView) await store.refreshPlayer();
   }
 </script>
@@ -106,9 +110,9 @@
 {#snippet foldersCard()}
   <div class="card section">
     <h2>{t("Folders")}</h2>
-    <div class="kv"><span class="muted">{t("Game (bin64)")}</span><span class="mono grow">{store.settings.game ?? (store.doctor?.game ? t("found through Steam: {folder}", { folder: store.doctor.game.bin64 }) : t("found through Steam"))}</span>
+    <div class="kv"><span class="muted">{t("Game (bin64)")}</span><span class="mono grow">{store.settings.game ?? (detectedGame ? t("found through Steam: {folder}", { folder: detectedGame }) : t("found through Steam"))}</span>
       <button class="small" onclick={() => setPath("game", t("Choose the game's bin64 folder"))}>{t("Change…")}</button>
-      {#if store.settings.game}<button class="small ghost" onclick={async () => { store.settings.game = null; await store.saveSettings(); await store.runDoctor(); await store.refreshPlayer(); }}>{t("Use Steam")}</button>{/if}</div>
+      {#if store.settings.game}<button class="small ghost" onclick={async () => { store.settings.game = null; await store.saveSettings(); if (!store.playerView) await store.runDoctor(); await store.refreshPlayer(); }}>{t("Use Steam")}</button>{/if}</div>
     {#if !store.playerView}
     <div class="kv"><span class="muted">{t("CDAL SDK")}</span><span class="mono grow">{store.settings.sdk ?? t("not chosen")}</span>
       <button class="small" onclick={() => setPath("sdk", t("Choose the unzipped CDAL SDK folder"))}>{t("Change…")}</button></div>
@@ -120,8 +124,8 @@
 {#snippet languageCard()}
   <div class="card section">
     <h2>{t("Language")}</h2>
-    <select value={store.settings.language ?? ""} onchange={(e) => chooseLanguage((e.currentTarget as HTMLSelectElement).value)} style="max-width:320px">
-      <option value="">{t("Like Windows ({language})", { language: LANGUAGE_NAMES[language()] ?? language() })}</option>
+    <select value={selectedLanguage} onchange={(e) => chooseLanguage((e.currentTarget as HTMLSelectElement).value)} style="max-width:320px">
+      <option value="">{t("Like Windows ({language})", { language: LANGUAGE_NAMES[systemLanguage()] ?? systemLanguage() })}</option>
       {#each LANGUAGES as code}<option value={code}>{LANGUAGE_NAMES[code] ?? code}</option>{/each}
     </select>
     <p class="muted">

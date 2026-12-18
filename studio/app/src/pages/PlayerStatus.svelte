@@ -236,6 +236,9 @@
                 {allMods ? t("Hide all enrolled mods") : t("Show all {n} enrolled mods", { n: listed.length })}
               </button>
             {/if}
+            <button class="small" disabled={!!busy} onclick={() => void store.pickScriptZip()}>
+              <Icon name="plus" size={14} />{t("Install BSX script…")}
+            </button>
           </div>
           {#if mine.length}
             <div class="list">

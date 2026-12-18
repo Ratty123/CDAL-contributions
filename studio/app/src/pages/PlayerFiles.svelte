@@ -25,9 +25,12 @@
   let previewPre = $state<HTMLDivElement | null>(null);
   let wrapLines = $state(false);
   let pendingAutoPreview = $state<string | null>(null);
+  let removeTarget = $state<{ scriptId: string; name: string } | null>(null);
+  let removing = $state(false);
 
   const game = $derived(store.player?.local?.bin64 ?? store.game ?? null);
   const rel = $derived(store.filesRel);
+  const inScriptsRoot = $derived(rel.toLowerCase() === "bsx/scripts");
 
   const isAsiView = $derived(rel === "@asi");
 
@@ -77,6 +80,39 @@
   const currentScriptTarget = $derived(scriptTarget(rel));
   const previewScriptTarget = $derived(preview ? scriptTarget(preview.rel) : null);
 
+  function scriptDisplayName(scriptId: string): string {
+    return listing?.scripts.find((s) => s.id.toLowerCase() === scriptId.toLowerCase())?.name ?? scriptId;
+  }
+
+  function askRemoveScript(scriptId: string, name?: string) {
+    if (removing) return;
+    removeTarget = { scriptId, name: name ?? scriptDisplayName(scriptId) };
+  }
+
+  async function confirmRemoveScript() {
+    if (!game || !removeTarget || removing) return;
+    const target = removeTarget;
+    removing = true;
+    try {
+      const res = await api.scripterRemoveScript(game, target.scriptId);
+      removeTarget = null;
+      if (currentScriptTarget?.scriptId.toLowerCase() === target.scriptId.toLowerCase()) {
+        navigate("BSX/scripts");
+      }
+      store.filesRevision += 1;
+      await store.refreshPlayer();
+      store.toast(t("Removed {name}.", { name: res.name }));
+    } catch (e) {
+      store.toast(e instanceof Error ? e.message : String(e), "error");
+    } finally {
+      removing = false;
+    }
+  }
+
+  function onKey(e: KeyboardEvent) {
+    if (removeTarget && !removing && e.key === "Escape") removeTarget = null;
+  }
+
   async function openInLuaScripter(target: { scriptId: string; fileRel?: string }) {
     if (!game) return;
     try {
@@ -101,7 +137,7 @@
     if (k === "cdal") return t("CDAL stores game address data (.cdal), hooks.log, packs, and helper scripts here.");
     if (k === "cdal/runs") return t("CDAL archives recent sessions and crash or hang notes here.");
     if (k === "bsx") return t("BSX stores BSX.ini, bsx.log, its approval tool, plugins, and Lua scripts here.");
-    if (k === "bsx/scripts") return t("Each subfolder here is a BSX Lua mod with script.json and main.lua.");
+    if (k === "bsx/scripts") return t("Each subfolder here is a BSX Lua mod with script.json and main.lua. Drop a BSX Lua .zip or script folder anywhere in Companion to install it.");
     if (k === "bsx/plugins") return t("BSX C/C++ plugins such as BSX.Lua.dll and BSX.Overlay.dll live here.");
     return t("Select any log, config, JSON, or Lua file to preview it here, or open the folder in Windows Explorer.");
   }
@@ -269,6 +305,8 @@
   $effect(() => {
     const g = game;
     const r = rel;
+    const _rev = store.filesRevision;
+    void _rev;
     if (g) void loadDir(g, r);
     else {
       listing = null;
@@ -277,6 +315,8 @@
     }
   });
 </script>
+
+<svelte:window onkeydown={onKey} />
 
 <div class="page files-page">
   <div class="page-head row wrap">
@@ -290,7 +330,13 @@
           <button class="primary small" onclick={() => currentScriptTarget && openInLuaScripter(currentScriptTarget)}>
             <Icon name="code" size={14} />{t("Open in Lua Scripter")}
           </button>
+          <button class="small danger-btn" disabled={removing || !!store.playerBusy} onclick={() => currentScriptTarget && askRemoveScript(currentScriptTarget.scriptId)}>
+            <Icon name="trash" size={14} />{t("Remove script")}
+          </button>
         {/if}
+        <button class="small" disabled={!!store.playerBusy} onclick={() => void store.pickScriptZip()}>
+          <Icon name="plus" size={14} />{t("Install BSX script…")}
+        </button>
         <button class="small" disabled={loading} onclick={() => game && loadDir(game, rel)}>
           {#if loading}<span class="spin"></span>{:else}<Icon name="refresh" size={14} />{/if}{t("Refresh")}
         </button>
@@ -394,22 +440,34 @@
               </div>
             {:else}
               {#each visibleEntries as e (e.rel)}
-                <button
-                  class="entry"
-                  class:selected={!e.is_dir && selectedRel === e.rel}
-                  onclick={() => openEntry(e)}
-                >
-                  <span class="ico" class:dir={e.is_dir}><Icon name={entryIcon(e)} size={15} /></span>
-                  <span class="ename grow">
-                    {e.name}
-                    {#if isAsiView && e.rel.includes("/")}
-                      <span class="muted small mono"> ({e.rel.slice(0, e.rel.lastIndexOf("/"))})</span>
-                    {/if}
-                  </span>
-                  {#if e.role}<span class="kind">{e.role}</span>{/if}
-                  <span class="esize muted">{e.is_dir ? "" : formatSize(e.size)}</span>
-                  <span class="edate muted">{formatDate(e.modified_ms)}</span>
-                </button>
+                <div class="entry-row" class:selected={!e.is_dir && selectedRel === e.rel}>
+                  <button
+                    class="entry grow"
+                    onclick={() => openEntry(e)}
+                  >
+                    <span class="ico" class:dir={e.is_dir}><Icon name={entryIcon(e)} size={15} /></span>
+                    <span class="ename grow">
+                      {e.name}
+                      {#if isAsiView && e.rel.includes("/")}
+                        <span class="muted small mono"> ({e.rel.slice(0, e.rel.lastIndexOf("/"))})</span>
+                      {/if}
+                    </span>
+                    {#if e.role}<span class="kind">{e.role}</span>{/if}
+                    <span class="esize muted">{e.is_dir ? "" : formatSize(e.size)}</span>
+                    <span class="edate muted">{formatDate(e.modified_ms)}</span>
+                  </button>
+                  {#if inScriptsRoot && e.is_dir}
+                    <button
+                      class="ghost small row-trash"
+                      title={t("Remove script")}
+                      aria-label={t("Remove script")}
+                      disabled={removing || !!store.playerBusy}
+                      onclick={() => askRemoveScript(e.name)}
+                    >
+                      <Icon name="trash" size={14} />
+                    </button>
+                  {/if}
+                </div>
               {/each}
             {/if}
           </div>
@@ -523,9 +581,14 @@
             <strong>{crumbs[crumbs.length - 1]?.label ?? "bin64"}</strong>
             <p>{folderBlurb(rel)}</p>
             {#if currentScriptTarget}
-              <button class="primary small" onclick={() => currentScriptTarget && openInLuaScripter(currentScriptTarget)}>
-                <Icon name="code" size={14} />{t("Open in Lua Scripter")}
-              </button>
+              <div class="row wrap">
+                <button class="primary small" onclick={() => currentScriptTarget && openInLuaScripter(currentScriptTarget)}>
+                  <Icon name="code" size={14} />{t("Open in Lua Scripter")}
+                </button>
+                <button class="small danger-btn" disabled={removing || !!store.playerBusy} onclick={() => currentScriptTarget && askRemoveScript(currentScriptTarget.scriptId)}>
+                  <Icon name="trash" size={14} />{t("Remove script")}
+                </button>
+              </div>
             {/if}
           </div>
         {/if}
@@ -533,6 +596,39 @@
     </div>
   {/if}
 </div>
+
+{#if removeTarget}
+  <!-- svelte-ignore a11y_click_events_have_key_events -->
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div class="modal-backdrop" onclick={(e) => { if (e.target === e.currentTarget && !removing) removeTarget = null; }}>
+    <div class="modal card" role="dialog" aria-modal="true" aria-labelledby="remove-script-title">
+      <div class="modal-head">
+        <div class="grow">
+          <h2 id="remove-script-title">{t("Remove BSX Lua script?")}</h2>
+          <p class="muted">
+            {t("Deletes this script folder and clears its approval in BSX.Lua.dll.ini. This cannot be undone.")}
+          </p>
+        </div>
+        <button class="ghost small" aria-label={t("Close")} onclick={() => (removeTarget = null)} disabled={removing}>
+          <Icon name="x" size={16} />
+        </button>
+      </div>
+      <div class="remove-box">
+        <strong>{removeTarget.name}</strong>
+        <span class="mono muted small">BSX\scripts\{removeTarget.scriptId}</span>
+      </div>
+      {#if store.player?.local?.game_running}
+        <p class="warn-note small">{t("Crimson Desert is running. Close the game first if files in this folder are in use.")}</p>
+      {/if}
+      <div class="modal-foot">
+        <button onclick={() => (removeTarget = null)} disabled={removing}>{t("Cancel")}</button>
+        <button class="danger-solid" onclick={confirmRemoveScript} disabled={removing}>
+          {#if removing}<span class="spin"></span>{:else}<Icon name="trash" size={14} />{/if}{t("Remove script")}
+        </button>
+      </div>
+    </div>
+  </div>
+{/if}
 
 <style>
   .files-page { max-width: 1560px; margin: 0 auto; height: 100%; grid-template-rows: auto minmax(440px, 1fr); }
@@ -670,8 +766,6 @@
     min-width: 0;
   }
   .entry:hover { background: var(--surface); }
-  .entry.selected { background: var(--sel); }
-  .entry.selected::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 2px; background: var(--accent); }
   .ico { display: inline-flex; color: var(--muted); flex: none; }
   .ico.dir { color: var(--warn); }
   .ename { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -773,4 +867,45 @@
   .comp-head { font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
   .pad { padding: 14px; }
   .small { font-size: 12px; }
+  .entry-row { position: relative; display: flex; align-items: center; border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent); }
+  .entry-row:hover { background: var(--surface); }
+  .entry-row.selected { background: var(--sel); }
+  .entry-row.selected::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 2px; background: var(--accent); }
+  .entry-row .entry { border-bottom: none; background: transparent; }
+  .entry-row .entry:hover { background: transparent; }
+  .row-trash { flex: none; margin-right: 6px; padding: 4px 6px; color: var(--muted); opacity: .7; }
+  .row-trash:hover { color: var(--fail); opacity: 1; }
+  .danger-btn:hover { border-color: var(--fail); color: var(--fail); }
+  .danger-solid { background: var(--fail); border-color: var(--fail); color: #fff; }
+  .danger-solid:hover { filter: brightness(1.08); }
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    background: rgba(0, 0, 0, .62);
+    display: grid;
+    place-items: center;
+    padding: 20px;
+  }
+  .modal {
+    width: 100%;
+    max-width: 480px;
+    padding: 20px 22px;
+    display: grid;
+    gap: 14px;
+    background: var(--side);
+    border-color: var(--line2);
+  }
+  .modal-head { display: flex; align-items: flex-start; gap: 12px; }
+  .modal-head h2 { font-size: 17px; margin-bottom: 4px; }
+  .remove-box {
+    display: grid;
+    gap: 2px;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--bg);
+  }
+  .warn-note { color: var(--warn); }
+  .modal-foot { display: flex; justify-content: flex-end; gap: 8px; padding-top: 2px; }
 </style>

@@ -1,6 +1,6 @@
 // App-wide state, shared by every page (Svelte 5 runes).
-import { setLanguage, t } from "./i18n.svelte";
-import { api, logEvent, type CatalogInfo, type CheckReport, type Doctor, type Finding, type Inspection, type Plan, type PlayerAction, type PlayerOutcome, type PlayerStatus, type PlayerStep, type ScanResult, type Settings } from "./api";
+import { LANGUAGES, setLanguage, t, tn } from "./i18n.svelte";
+import { api, logEvent, pickFile, type CatalogInfo, type CheckReport, type Doctor, type Finding, type Inspection, type Plan, type PlayerAction, type PlayerOutcome, type PlayerStatus, type PlayerStep, type ScanResult, type ScriptDropPreview, type Settings } from "./api";
 
 export type Page = "player" | "player-status" | "player-files" | "home" | "setup" | "start" | "scripter" | "inspector" | "map" | "check" | "ship" | "ids" | "log" | "lastrun" | "settings";
 
@@ -75,11 +75,20 @@ class Store {
   playerKept = $state<string[]>([]);
   /** Whether the player-facing Lua script approval dialog is open. */
   reviewModal = $state(false);
+  /** True while Companion is approving one or more Changes-tier Lua scripts. */
+  approvingScripts = $state(false);
+  /** Pending BSX Lua script drop(s) awaiting confirmation in ScriptInstallModal. */
+  scriptDrop = $state<ScriptDropPreview[] | null>(null);
   /** Whether the guided GitHub bug report dialog is open. */
   bugReportModal = $state(false);
   /** Relative folder inside bin64 currently open in the Files explorer. */
   filesRel = $state("");
+  /** Incremented after script installs so the Files explorer refreshes immediately. */
+  filesRevision = $state(0);
   private playerAt = 0;
+  private playerRefreshTask: Promise<void> | null = null;
+  private playerRefreshQueued = false;
+  private playerRefreshQueuedFresh = false;
   /** Which way to port that Map's "Next: port it" opens on (Home's choice picks it). */
   portHow = $state<"ai" | "studio" | "ask">("ai");
   settings = $state<Settings>({ author: "", recent: [] });
@@ -153,6 +162,49 @@ class Store {
     this.page = "player-files";
   }
 
+  /** Inspects one or more dropped .zip files or folders for BSX Lua scripts and opens the install confirmation modal. */
+  async openScriptDrop(paths: string[]) {
+    if (!paths.length) return;
+    if (this.playerBusy) {
+      this.toast(t("Companion is still installing or removing CDAL. Wait until that is done."), "error");
+      return;
+    }
+    const game = this.player?.local?.bin64 ?? this.game;
+    if (!game) {
+      this.toast(t("Choose your game folder on Home first."), "error");
+      return;
+    }
+    const previews: ScriptDropPreview[] = [];
+    const seenIds = new Set<string>();
+    const errors: string[] = [];
+    for (const p of paths) {
+      try {
+        const res = await api.scripterInspectDrop(p, game);
+        const dup = res.scripts.find((sc) => seenIds.has(sc.script_id.toLowerCase()));
+        if (dup) {
+          errors.push(t("Skipped duplicate script {id} in the same drop.", { id: dup.script_id }));
+          continue;
+        }
+        for (const sc of res.scripts) seenIds.add(sc.script_id.toLowerCase());
+        if (res.scripts.length) previews.push(res);
+      } catch (e) {
+        errors.push(e instanceof Error ? e.message : String(e));
+      }
+    }
+    if (previews.length) {
+      this.scriptDrop = previews;
+      if (errors.length) this.toast(errors[0], "error");
+    } else if (errors.length) {
+      this.toast(errors[0], "error");
+    }
+  }
+
+  /** Opens a file picker to install a BSX Lua script .zip archive via the same confirmation dialog. */
+  async pickScriptZip() {
+    const zip = await pickFile(t("Choose a BSX Lua script (.zip)"), ["zip"]);
+    if (zip) await this.openScriptDrop([zip]);
+  }
+
   /** Opens a BSX Lua script folder (and optional file inside it) directly in Mod author tools -> Lua Scripter. */
   async openInScripter(folder: string, file?: string) {
     this.pendingScriptOpen = { folder, file };
@@ -196,25 +248,91 @@ class Store {
     await this.refreshPlayer();
   }
 
-  /** Reads the player's status again. `fresh` also asks the Hub and GitHub again instead of using an answer from the last minutes. */
-  async refreshPlayer(fresh = false) {
-    if (this.playerChecking || this.playerBusy) return;
-    this.playerChecking = true;
-    this.playerAt = Date.now();
+  /** Approves every pending Changes-tier Lua script (never Native-tier). */
+  async approveAllChangesScripts(): Promise<number> {
+    const bin64 = this.player?.local?.bin64;
+    if (!bin64 || this.approvingScripts) return 0;
+    const pending = (this.player?.local?.mods ?? []).filter(
+      (m) => m.needs_approval && !m.needs_bsx && !m.needs_native_approval && !!m.script_id,
+    );
+    if (!pending.length) return 0;
+    this.approvingScripts = true;
+    let allowed = 0;
+    let restart = false;
+    let lastName = "";
+    const errors: string[] = [];
     try {
-      this.player = await api.playerStatus(this.settings.game ?? null, fresh);
-    } catch (e) {
-      this.toast(String(e), "error");
+      for (const m of pending) {
+        if (!m.script_id) continue;
+        try {
+          const res = await api.scripterApproveWithCaps(bin64, m.script_id);
+          allowed += 1;
+          lastName = m.name;
+          if (res.restart_required) restart = true;
+        } catch (e) {
+          errors.push(e instanceof Error ? e.message : String(e));
+        }
+      }
+      if (allowed > 0) {
+        this.filesRevision += 1;
+        await this.refreshPlayer();
+        if (allowed === 1) {
+          this.toast(
+            restart
+              ? t("{name} is allowed. Restart the game if it is running so the new settings apply.", { name: lastName })
+              : t("{name} is allowed.", { name: lastName }),
+          );
+        } else {
+          this.toast(
+            restart
+              ? tn("Allowed {n} Lua mods. Restart the game if it is running so the new settings apply.", allowed)
+              : tn("Allowed {n} Lua mods.", allowed),
+          );
+        }
+      }
+      if (errors.length) this.toast(errors[0], "error");
+      return allowed;
     } finally {
-      this.playerChecking = false;
+      this.approvingScripts = false;
     }
+  }
+
+  /** Reads the player's status again. `fresh` also asks the Hub and GitHub again instead of using an answer from the last minutes. */
+  async refreshPlayer(fresh = false): Promise<void> {
+    if (this.playerBusy) return;
+    if (this.playerRefreshTask) {
+      this.playerRefreshQueued = true;
+      if (fresh) this.playerRefreshQueuedFresh = true;
+      await this.playerRefreshTask;
+      return;
+    }
+    this.playerRefreshTask = (async () => {
+      let nextFresh = fresh;
+      do {
+        this.playerRefreshQueued = false;
+        this.playerRefreshQueuedFresh = false;
+        this.playerChecking = true;
+        this.playerAt = Date.now();
+        try {
+          this.player = await api.playerStatus(this.settings.game ?? null, nextFresh);
+        } catch (e) {
+          this.toast(String(e), "error");
+        } finally {
+          this.playerChecking = false;
+        }
+        nextFresh = this.playerRefreshQueuedFresh;
+      } while (this.playerRefreshQueued && !this.playerBusy);
+    })().finally(() => {
+      this.playerRefreshTask = null;
+    });
+    await this.playerRefreshTask;
   }
 
   async useGame(folder: string) {
     this.settings.game = folder;
     await this.saveSettings();
     await this.refreshPlayer();
-    void this.runDoctor();
+    if (!this.playerView) void this.runDoctor();
   }
 
   /** Installs, updates, repairs or removes. Null when it gave no result, after saying why. */
@@ -230,7 +348,7 @@ class Store {
     } finally {
       this.playerBusy = null;
       await this.refreshPlayer();
-      void this.runDoctor();
+      if (!this.playerView) void this.runDoctor();
     }
   }
 
@@ -248,7 +366,7 @@ class Store {
     } finally {
       this.playerBusy = null;
       await this.refreshPlayer();
-      void this.runDoctor();
+      if (!this.playerView) void this.runDoctor();
     }
   }
 
@@ -270,7 +388,7 @@ class Store {
   }
 
   get game(): string | null {
-    return this.doctor?.game?.bin64 ?? this.settings.game ?? null;
+    return this.player?.local?.bin64 ?? this.doctor?.game?.bin64 ?? this.settings.game ?? null;
   }
 
   get uiScale(): number {
@@ -303,6 +421,10 @@ class Store {
       this.toast(t("Couldn't read Studio's settings, so it starts fresh: {error}", { error: String(e) }), "error");
     }
     if (this.playerView) this.page = "player";
+    if (this.settings.language && !LANGUAGES.includes(this.settings.language)) {
+      this.settings.language = null;
+      void this.saveSettings();
+    }
     setLanguage(this.settings.language);
     this.applyTheme();
     this.applyDisplay();
@@ -316,7 +438,11 @@ class Store {
     // Pick up where the author left off: the last mod opens again (quietly skipped if it's gone).
     const last = this.settings.recent[0];
     if (last) await this.openProject(last, undefined, true);
-    await this.runDoctor();
+    if (this.playerView) {
+      await this.refreshPlayer();
+    } else {
+      await this.runDoctor();
+    }
     void this.updateIds(true);
     // Basic mode always opens on Home, which shows set-up problems at the top. Advanced mode keeps the
     // old order: Set up on a first start or when something is missing, otherwise Start.

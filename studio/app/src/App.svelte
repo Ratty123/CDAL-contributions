@@ -5,6 +5,7 @@
   import { api, inTauri, versionCmp } from "./lib/api";
   import { t, tn } from "./lib/i18n.svelte";
   import ScriptReviewModal from "./lib/ScriptReviewModal.svelte";
+  import ScriptInstallModal from "./lib/ScriptInstallModal.svelte";
   import BugReportModal from "./lib/BugReportModal.svelte";
   import Player from "./pages/Player.svelte";
   import PlayerStatus from "./pages/PlayerStatus.svelte";
@@ -91,12 +92,15 @@
     }).catch(() => {});
     import("@tauri-apps/api/webview").then(async ({ getCurrentWebview }) => {
       unlisten = await getCurrentWebview().onDragDropEvent(async (e) => {
-        if (store.playerView) return; // the player's side opens no mods
         const p = e.payload;
         if (p.type === "enter" || p.type === "over") dragging = true;
         else if (p.type === "leave") dragging = false;
         else if (p.type === "drop") {
           dragging = false;
+          if (store.playerView) {
+            await store.openScriptDrop(p.paths);
+            return;
+          }
           const first = p.paths[0];
           if (!first) return;
           const kind = await api.pathKind(first).catch(() => "none");
@@ -148,7 +152,11 @@
 <svelte:window onkeydown={keys} onfocus={() => inTauri && store.catalog && store.refreshOnReturn()} />
 
 {#if dragging}
-  <div class="drop"><div class="dropbox"><Icon name="folder" size={28} /><strong>{t("Drop the mod's source folder, or a built .asi")}</strong><span class="muted">{t("A folder opens on {tab}; an .asi shows what it uses. Nothing in either changes.", { tab: store.advanced ? t("Map") : t("Port") })}</span></div></div>
+  {#if store.playerView}
+    <div class="drop"><div class="dropbox"><Icon name="plus" size={28} /><strong>{t("Drop a BSX Lua script (.zip or folder)")}</strong><span class="muted">{t("Checks script.json first and asks before installing into bin64\\BSX\\scripts.")}</span></div></div>
+  {:else}
+    <div class="drop"><div class="dropbox"><Icon name="folder" size={28} /><strong>{t("Drop the mod's source folder, or a built .asi")}</strong><span class="muted">{t("A folder opens on {tab}; an .asi shows what it uses. Nothing in either changes.", { tab: store.advanced ? t("Map") : t("Port") })}</span></div></div>
+  {/if}
 {/if}
 
 {#if store.playerView}
@@ -206,6 +214,7 @@
   </footer>
 </div>
 <ScriptReviewModal />
+<ScriptInstallModal />
 {:else}
 <div class="shell">
   <nav>

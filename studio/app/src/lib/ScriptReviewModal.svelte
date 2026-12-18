@@ -8,6 +8,7 @@
   import { t } from "./i18n.svelte";
 
   let approving = $state<string | null>(null);
+  const busy = $derived(!!approving || store.approvingScripts);
 
   const bin64 = $derived(store.player?.local?.bin64 ?? null);
   const pending = $derived((store.player?.local?.mods ?? []).filter((m) => m.needs_approval && !m.needs_bsx));
@@ -21,7 +22,7 @@
   }
 
   async function allowChanges(m: PlayerMod) {
-    if (!bin64 || !m.script_id || approving) return;
+    if (!bin64 || !m.script_id || busy) return;
     approving = m.script_id;
     try {
       const res = await api.scripterApproveWithCaps(bin64, m.script_id);
@@ -30,12 +31,18 @@
       } else {
         store.toast(t("{name} is allowed.", { name: m.name }));
       }
+      store.filesRevision += 1;
       await store.refreshPlayer();
     } catch (e) {
       store.toast(e instanceof Error ? e.message : String(e), "error");
     } finally {
       approving = null;
     }
+  }
+
+  async function allowAllChanges() {
+    if (busy) return;
+    await store.approveAllChangesScripts();
   }
 
   async function openBsxFolder() {
@@ -49,7 +56,7 @@
   }
 
   function close() {
-    if (!approving) store.reviewModal = false;
+    if (!busy) store.reviewModal = false;
   }
 
   function onKey(e: KeyboardEvent) {
@@ -69,7 +76,7 @@
           <h2 id="review-title">{t("Let these Lua mods change your game?")}</h2>
           <p class="muted">{t("They stay off until you allow them. Allow only scripts from authors you trust; BSX asks again if their files change.")}</p>
         </div>
-        <button class="ghost small" aria-label={t("Close")} onclick={close} disabled={!!approving}><Icon name="x" size={16} /></button>
+        <button class="ghost small" aria-label={t("Close")} onclick={close} disabled={busy}><Icon name="x" size={16} /></button>
       </div>
 
       {#if !pending.length}
@@ -80,7 +87,14 @@
       {:else}
         {#if changesMods.length}
           <div class="group">
-            <div class="group-head">{t("Changes tier (can modify game values or commands)")}</div>
+            <div class="group-bar">
+              <div class="group-head grow">{t("Changes tier (can modify game values or commands)")}</div>
+              {#if changesMods.length > 1}
+                <button class="primary small" disabled={busy} onclick={allowAllChanges}>
+                  {#if store.approvingScripts}<span class="spin"></span>{/if}{t("Allow all ({n})", { n: changesMods.length })}
+                </button>
+              {/if}
+            </div>
             <div class="list">
               {#each changesMods as m (m.script_id ?? m.name)}
                 <div class="item">
@@ -96,7 +110,7 @@
                       {/if}
                     </div>
                   </div>
-                  <button class="primary" disabled={!!approving} onclick={() => allowChanges(m)}>
+                  <button class="primary" disabled={busy} onclick={() => allowChanges(m)}>
                     {#if approving === m.script_id}<span class="spin"></span>{/if}{t("Allow")}
                   </button>
                 </div>
@@ -133,7 +147,7 @@
       {/if}
 
       <div class="foot">
-        <button class="primary" onclick={close} disabled={!!approving}>{t("Done")}</button>
+        <button class="primary" onclick={close} disabled={busy}>{t("Done")}</button>
       </div>
     </div>
   </div>
@@ -164,6 +178,7 @@
   .head h2 { font-size: 17px; margin-bottom: 4px; }
   .group { display: grid; gap: 8px; }
   .group.native { border-left: 2px solid var(--warn); padding-left: 12px; }
+  .group-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   .group-head { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
   .group-head.warn { color: var(--warn); }
   .list { display: grid; }

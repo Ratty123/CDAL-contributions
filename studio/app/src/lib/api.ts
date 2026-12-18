@@ -248,6 +248,50 @@ export interface ImportOutcome {
   script_id: string; target_folder: string; files_extracted: number;
   changes: boolean; native: boolean; needs_approval: boolean;
 }
+export interface ScriptDropCandidate {
+  script_id: string;
+  name: string;
+  version: string;
+  author?: string | null;
+  lua_api: number;
+  changes: boolean;
+  native: boolean;
+  file_count: number;
+  already_installed: boolean;
+  existing_version?: string | null;
+  existing_disabled: boolean;
+  existing_linked: boolean;
+  has_user_data: boolean;
+  same_location: boolean;
+  target_folder: string;
+}
+export interface ScriptDropPreview {
+  source_path: string;
+  source_kind: "zip" | "folder" | string;
+  scripts: ScriptDropCandidate[];
+}
+export interface ScriptInstallItem {
+  script_id: string;
+  name: string;
+  version: string;
+  target_folder: string;
+  files_installed: number;
+  updated: boolean;
+  preserved_user_data: boolean;
+  changes: boolean;
+  native: boolean;
+  needs_approval: boolean;
+}
+export interface ScriptInstallOutcome {
+  source_path: string;
+  installed: ScriptInstallItem[];
+}
+export interface RemoveScriptOutcome {
+  script_id: string;
+  name: string;
+  removed_active: boolean;
+  removed_disabled: boolean;
+}
 export interface VscodeOutcome {
   luarc_path: string; types_dir?: string | null; launched: boolean;
 }
@@ -534,6 +578,12 @@ export const api = {
     call<InstalledScript>("scripter_set_approval", { game, scriptId, approved }),
   scripterImportZip: (zipPath: string, game: string | null) =>
     call<ImportOutcome>("scripter_import_zip", { zipPath, game }),
+  scripterInspectDrop: (sourcePath: string, game: string | null) =>
+    call<ScriptDropPreview>("scripter_inspect_drop", { sourcePath, game }),
+  scripterInstallDrop: (sourcePath: string, game: string | null) =>
+    call<ScriptInstallOutcome>("scripter_install_drop", { sourcePath, game }),
+  scripterRemoveScript: (game: string | null, scriptId: string) =>
+    call<RemoveScriptOutcome>("scripter_remove_script", { game, scriptId }),
   scripterOpenVscode: (source: string, sdk: string | null) =>
     call<VscodeOutcome>("scripter_open_vscode", { source, sdk }),
   devBridgeStatus: () => call<DevBridgeStatus>("dev_bridge_status"),

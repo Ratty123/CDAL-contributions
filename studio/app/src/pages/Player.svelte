@@ -45,7 +45,14 @@
     else if (store.player.next === "ready") store.toast(t("You have the newest version."));
   }
 
-  const pendingApprovals = $derived((local?.mods ?? []).filter((m) => m.needs_approval && !m.needs_bsx).length);
+  const pendingMods = $derived((local?.mods ?? []).filter((m) => m.needs_approval && !m.needs_bsx));
+  const pendingChanges = $derived(pendingMods.filter((m) => !m.needs_native_approval && !!m.script_id));
+  const pendingApprovals = $derived(pendingMods.length);
+  const pendingNames = $derived.by(() => {
+    const names = pendingMods.map((m) => m.name);
+    if (names.length <= 3) return names.join(", ");
+    return `${names.slice(0, 3).join(", ")} +${names.length - 3}`;
+  });
   const modsNeedingAttention = $derived((local?.mods ?? []).filter((m) => m.needs_bsx || m.needs_approval || m.features_off > 0).length);
   const crashed = $derived(s?.next === "ready" && !!local?.last_run?.notes);
   const needsClosedGame = $derived(!!local?.game_running && (s?.next === "install" || s?.next === "install-loader" || s?.next === "update"));
@@ -119,9 +126,11 @@
         return {
           tone: modsNeedingAttention ? "warn" : "ok",
           title: modsNeedingAttention ? t("CDAL is ready") : t("You're all set"),
-          text: modsNeedingAttention
-            ? tn("{n} of your mods need a look. Check Status for details.", modsNeedingAttention)
-            : t("Everything is installed and matches your game version."),
+          text: pendingApprovals > 0 && pendingApprovals === modsNeedingAttention
+            ? tn("{n} Lua mods need your approval below before they run.", pendingApprovals)
+            : modsNeedingAttention
+              ? tn("{n} of your mods need a look. Check Status for details.", modsNeedingAttention)
+              : t("Everything is installed and matches your game version."),
           primary: { label: t("Check for updates"), icon: "refresh", run: checkNow },
         };
       default:
@@ -288,9 +297,20 @@
         <div class="banner card warn">
           <div class="grow">
             <strong>{tn("{n} Lua mods need your approval", pendingApprovals)}</strong>
-            <div class="muted small">{t("They stay off until you review and allow them.")}</div>
+            <div class="muted small">{pendingNames} · {t("They stay off until you review and allow them.")}</div>
           </div>
-          <button class="small" onclick={() => (store.reviewModal = true)}>{t("Review")}</button>
+          <div class="banner-actions">
+            {#if pendingChanges.length === 1}
+              <button class="primary small" disabled={store.approvingScripts} onclick={() => void store.approveAllChangesScripts()}>
+                {#if store.approvingScripts}<span class="spin"></span>{/if}{t("Allow")}
+              </button>
+            {:else if pendingChanges.length > 1}
+              <button class="primary small" disabled={store.approvingScripts} onclick={() => void store.approveAllChangesScripts()}>
+                {#if store.approvingScripts}<span class="spin"></span>{/if}{t("Allow all ({n})", { n: pendingChanges.length })}
+              </button>
+            {/if}
+            <button class="small" disabled={store.approvingScripts} onclick={() => (store.reviewModal = true)}>{t("Review")}</button>
+          </div>
         </div>
       {:else if hub?.updating && hub.total > 0}
         <div class="banner card">
@@ -376,11 +396,13 @@
     padding: 12px 16px;
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
     gap: 14px;
     text-align: left;
     background: var(--side);
   }
   .banner.warn { border-color: var(--warn); }
+  .banner-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
   .game-line { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
   .path { overflow-wrap: anywhere; }
