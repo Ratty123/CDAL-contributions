@@ -26,6 +26,15 @@
 
 namespace bsx::lua {
 namespace {
+constexpr std::size_t kMaxTweaksJsonBytes = 4u * 1024u * 1024u;
+constexpr std::size_t kMaxJsonDomNodes = 65536u;
+constexpr std::size_t kMaxJsonContainerEntries = 16384u;
+constexpr std::size_t kMaxTextOverridesPerScript = 16384u;
+constexpr std::size_t kMaxTextOverridesTotal = 32768u;
+constexpr std::size_t kMaxTextOverrideBytes = 8192u;
+constexpr uint8_t kMaxLocalizationCategory = 60u;
+
+bool tweaks_json_requires_server_commands(std::string_view json_text);
 void reconcile_gameplay_keys_logged(Runtime& r, const std::set<std::string>& keys, const char* reason);
 void reconcile_all_active_gameplay_tweaks(Runtime& r, const char* reason);
 bool is_transient_save_load_tweak(std::string_view key) noexcept;
@@ -550,6 +559,7 @@ void Script::stop(bool unload) {
     cleanup_buff_tweaks(*this);
     cleanup_craft_tool_tweaks(*this);
     cleanup_recipe_tweaks(*this);
+    cleanup_text_overrides(*this);
     cleanup_sublevel_cap_tweaks(*this);
     cleanup_char_scale_tweaks(*this);
     cleanup_minigame_ban_days_tweaks(*this);
@@ -577,6 +587,7 @@ void Script::stop(bool unload) {
     native_allowed = false;
     directory.reset(); data.reset(); packs.clear(); config.clear(); config_dirty.clear();
     has_tweaks_json_snapshot = false; tweaks_json_snapshot.clear();
+    tweaks_json_attempted = false; text_tweaks_attempted = false;
     locale_files.clear(); locale_snapshot = false; localized_name.clear();
     last_required_ids.clear();
     {
@@ -1644,6 +1655,7 @@ void Runtime::load(Script& s) {
         s.pending_changes_sha256.clear();
         s.native_allowed = false;
         s.tweaks_json_attempted = false;
+        s.text_tweaks_attempted = false;
         s.has_tweaks_json_snapshot = false;
         s.tweaks_json_snapshot.clear();
         s.last_required_ids.clear();
@@ -1835,7 +1847,7 @@ void Runtime::load(Script& s) {
                                 : s.directory->read("main.lua", string_limit, true);
             if (s.source.empty()) {
                 const auto& tj = snapshot ? s.tweaks_json_snapshot
-                                          : s.directory->read("tweaks.json", string_limit, true);
+                                          : s.directory->read("tweaks.json", kMaxTweaksJsonBytes, true);
                 if (tj.empty()) throw std::runtime_error("data_only script requires main.lua or tweaks.json");
                 s.source = "-- data_only\n";
             }
@@ -1906,7 +1918,7 @@ void Runtime::load(Script& s) {
                     has_pat("game.world.set_pacify_enemies") ||
                     has_pat("game.world.spawn_prop") || has_pat("game.world.despawn_prop") ||
                     has_pat("game.world.clear_spawned_props") ||
-                    !file_bytes("tweaks.json", true).empty()) {
+                    tweaks_json_requires_server_commands(snapshot ? s.tweaks_json_snapshot : file_bytes("tweaks.json", true))) {
                     req_mask |= BSX_LUA_CAP_SERVER_COMMANDS;
                 }
             }
@@ -1978,6 +1990,9 @@ void Runtime::load(Script& s) {
         if (s.call(LUA_NOREF)) { s.set_state("on"); register_save(s); }
         s.source.clear();
         if (s.state == "on") {
+            if (!s.paused.load(std::memory_order_relaxed) && !s.text_tweaks_attempted) {
+                apply_autoload_text_tweaks(s);
+            }
             report_script_feature(s, true, "");
             std::string extra;
             if (limits.dev_mode) {
@@ -2416,6 +2431,11 @@ void Runtime::frame(const Event& event) {
     {
         std::string ignored;
         (void)sync_input_capture(*this, ignored);
+    }
+    for (auto& s : scripts) {
+        if (s && s->state == "on" && !s->paused.load(std::memory_order_relaxed) && !s->text_tweaks_attempted) {
+            apply_autoload_text_tweaks(*s);
+        }
     }
     if (tweaks_need_reapply.exchange(false, std::memory_order_acq_rel)) {
         for (auto& s : scripts) {
@@ -4669,6 +4689,40 @@ void skip_json_ws(std::string_view& sv) noexcept {
     while (!sv.empty() && (sv[0] == ' ' || sv[0] == '\t' || sv[0] == '\n' || sv[0] == '\r')) sv.remove_prefix(1);
 }
 
+void append_json_utf8(std::string& out, uint32_t cp) {
+    if (cp <= 0x7Fu) {
+        out.push_back(static_cast<char>(cp));
+    } else if (cp <= 0x7FFu) {
+        out.push_back(static_cast<char>(0xC0u | (cp >> 6)));
+        out.push_back(static_cast<char>(0x80u | (cp & 0x3Fu)));
+    } else if (cp <= 0xFFFFu) {
+        out.push_back(static_cast<char>(0xE0u | (cp >> 12)));
+        out.push_back(static_cast<char>(0x80u | ((cp >> 6) & 0x3Fu)));
+        out.push_back(static_cast<char>(0x80u | (cp & 0x3Fu)));
+    } else {
+        out.push_back(static_cast<char>(0xF0u | (cp >> 18)));
+        out.push_back(static_cast<char>(0x80u | ((cp >> 12) & 0x3Fu)));
+        out.push_back(static_cast<char>(0x80u | ((cp >> 6) & 0x3Fu)));
+        out.push_back(static_cast<char>(0x80u | (cp & 0x3Fu)));
+    }
+}
+
+bool parse_json_hex4(std::string_view& sv, uint32_t& out) noexcept {
+    if (sv.size() < 4) return false;
+    uint32_t v = 0;
+    for (int i = 0; i < 4; ++i) {
+        const char c = sv[static_cast<std::size_t>(i)];
+        v <<= 4;
+        if (c >= '0' && c <= '9') v |= static_cast<uint32_t>(c - '0');
+        else if (c >= 'a' && c <= 'f') v |= static_cast<uint32_t>(c - 'a' + 10);
+        else if (c >= 'A' && c <= 'F') v |= static_cast<uint32_t>(c - 'A' + 10);
+        else return false;
+    }
+    sv.remove_prefix(4);
+    out = v;
+    return true;
+}
+
 bool parse_json_string_val(std::string_view& sv, std::string& out) {
     skip_json_ws(sv);
     if (sv.empty() || sv[0] != '"') return false;
@@ -4687,21 +4741,39 @@ bool parse_json_string_val(std::string_view& sv, std::string& out) {
                 case '"': out += '"'; break;
                 case '\\': out += '\\'; break;
                 case '/': out += '/'; break;
+                case 'b': out += '\b'; break;
+                case 'f': out += '\f'; break;
                 case 'n': out += '\n'; break;
                 case 'r': out += '\r'; break;
                 case 't': out += '\t'; break;
+                case 'u': {
+                    uint32_t cp = 0;
+                    if (!parse_json_hex4(sv, cp)) return false;
+                    if (cp >= 0xD800u && cp <= 0xDBFFu) {
+                        if (sv.size() < 2 || sv[0] != '\\' || sv[1] != 'u') return false;
+                        sv.remove_prefix(2);
+                        uint32_t lo = 0;
+                        if (!parse_json_hex4(sv, lo) || lo < 0xDC00u || lo > 0xDFFFu) return false;
+                        cp = 0x10000u + (((cp - 0xD800u) << 10) | (lo - 0xDC00u));
+                    } else if (cp >= 0xDC00u && cp <= 0xDFFFu) {
+                        return false;
+                    }
+                    append_json_utf8(out, cp);
+                    break;
+                }
                 default: return false;
             }
         } else {
             out += ch;
         }
-        if (out.size() > 4096) return false;
+        if (out.size() > kMaxTextOverrideBytes) return false;
     }
     return false;
 }
 
-bool parse_json_dom(std::string_view& sv, JsonDom& out, int depth = 0) {
-    if (depth > 8) return false;
+bool parse_json_dom_budget(std::string_view& sv, JsonDom& out, std::size_t& node_budget, int depth) {
+    if (depth > 8 || node_budget == 0) return false;
+    --node_budget;
     skip_json_ws(sv);
     if (sv.empty()) return false;
     if (sv[0] == '{') {
@@ -4711,14 +4783,14 @@ bool parse_json_dom(std::string_view& sv, JsonDom& out, int depth = 0) {
         skip_json_ws(sv);
         if (!sv.empty() && sv[0] == '}') { sv.remove_prefix(1); return true; }
         while (true) {
-            if (out.obj.size() >= 512) return false;
+            if (out.obj.size() >= kMaxJsonContainerEntries) return false;
             std::string key;
             if (!parse_json_string_val(sv, key)) return false;
             skip_json_ws(sv);
             if (sv.empty() || sv[0] != ':') return false;
             sv.remove_prefix(1);
             JsonDom val;
-            if (!parse_json_dom(sv, val, depth + 1)) return false;
+            if (!parse_json_dom_budget(sv, val, node_budget, depth + 1)) return false;
             out.obj.emplace_back(std::move(key), std::move(val));
             skip_json_ws(sv);
             if (sv.empty()) return false;
@@ -4734,9 +4806,9 @@ bool parse_json_dom(std::string_view& sv, JsonDom& out, int depth = 0) {
         skip_json_ws(sv);
         if (!sv.empty() && sv[0] == ']') { sv.remove_prefix(1); return true; }
         while (true) {
-            if (out.arr.size() >= 512) return false;
+            if (out.arr.size() >= kMaxJsonContainerEntries) return false;
             JsonDom val;
-            if (!parse_json_dom(sv, val, depth + 1)) return false;
+            if (!parse_json_dom_budget(sv, val, node_budget, depth + 1)) return false;
             out.arr.push_back(std::move(val));
             skip_json_ws(sv);
             if (sv.empty()) return false;
@@ -4791,6 +4863,11 @@ bool parse_json_dom(std::string_view& sv, JsonDom& out, int depth = 0) {
     out.kind = JsonDom::Num;
     out.n = val;
     return true;
+}
+
+bool parse_json_dom(std::string_view& sv, JsonDom& out) {
+    std::size_t budget = kMaxJsonDomNodes;
+    return parse_json_dom_budget(sv, out, budget, 0);
 }
 } // namespace
 
@@ -5885,8 +5962,11 @@ static bool reconcile_recipe_row(Runtime& r, uint16_t row, std::string& error) {
     RecipeTweakFields desired = orig_it->second.orig;
     desired.set_material_count_scale = false;
     desired.material_count_scale = 1.0f;
+    desired.fixed_material_counts.clear();
+    desired.group_material_counts.clear();
     bool any_recorded = false;
-    bool need_orig_counts = !orig_it->second.orig.material_counts.empty();
+    const bool need_orig_counts = !orig_it->second.orig.material_counts.empty();
+    const bool need_orig_group_counts = !orig_it->second.orig.group_material_orig_counts.empty();
     for (const auto& ov : r.recipe_tweaks) {
         if (ov.row != row) continue;
         any_recorded = true;
@@ -5898,6 +5978,12 @@ static bool reconcile_recipe_row(Runtime& r, uint16_t row, std::string& error) {
             desired.set_material_count_scale = true;
             desired.material_count_scale = ov.fields.material_count_scale;
         }
+        for (const auto& [slot, count] : ov.fields.fixed_material_counts) {
+            desired.fixed_material_counts[slot] = count;
+        }
+        for (const auto& [slot, count] : ov.fields.group_material_counts) {
+            desired.group_material_counts[slot] = count;
+        }
     }
     desired.set_craft_tool_row = orig_it->second.orig.set_craft_tool_row;
     desired.set_required_knowledge_row = orig_it->second.orig.set_required_knowledge_row;
@@ -5906,6 +5992,10 @@ static bool reconcile_recipe_row(Runtime& r, uint16_t row, std::string& error) {
     if (need_orig_counts && !desired.set_material_count_scale) {
         desired.set_material_count_scale = true;
         desired.material_count_scale = 1.0f;
+    }
+    if (need_orig_group_counts) {
+        desired.group_material_orig_counts = orig_it->second.orig.group_material_orig_counts;
+        desired.restore_group_counts = true;
     }
     const bool ok = r.requirements.write_recipe_tweak(r.requirements.user, row, desired, orig_counts, error);
     if (!any_recorded && ok) r.recipe_tweak_originals.erase(orig_it);
@@ -5918,8 +6008,8 @@ bool apply_recipe_tweak(Script& s, uint16_t row, const RecipeTweakFields& in, st
         error = "MultiChangeInfo recipe tweak adapter unavailable";
         return false;
     }
-    if (r.recipe_tweaks.size() >= 512) {
-        error = "active recipe tweak limit (512)";
+    if (r.recipe_tweaks.size() >= 1024) {
+        error = "active recipe tweak limit (1024)";
         return false;
     }
     if (r.recipe_tweak_originals.find(row) == r.recipe_tweak_originals.end()) {
@@ -5929,13 +6019,18 @@ bool apply_recipe_tweak(Script& s, uint16_t row, const RecipeTweakFields& in, st
     }
     const auto& orig_rec = r.recipe_tweak_originals.at(row).orig;
     const auto* orig_counts = orig_rec.material_counts.empty() ? nullptr : &orig_rec.material_counts;
-    if (!r.requirements.write_recipe_tweak(r.requirements.user, row, in, orig_counts, error)) return false;
+    RecipeTweakFields write_in = in;
+    write_in.group_material_orig_counts = orig_rec.group_material_orig_counts;
+    write_in.restore_group_counts = false;
+    if (!r.requirements.write_recipe_tweak(r.requirements.user, row, write_in, orig_counts, error)) return false;
     for (auto& ov : r.recipe_tweaks) {
         if (ov.script == &s && ov.generation == s.generation && ov.row == row) {
             if (in.set_craft_tool_row) { ov.fields.set_craft_tool_row = true; ov.fields.craft_tool_row = in.craft_tool_row; }
             if (in.set_required_knowledge_row) { ov.fields.set_required_knowledge_row = true; ov.fields.required_knowledge_row = in.required_knowledge_row; }
             if (in.set_apply_enchant_level) { ov.fields.set_apply_enchant_level = true; ov.fields.apply_enchant_level = in.apply_enchant_level; }
             if (in.set_material_count_scale) { ov.fields.set_material_count_scale = true; ov.fields.material_count_scale = in.material_count_scale; }
+            for (const auto& [slot, count] : in.fixed_material_counts) ov.fields.fixed_material_counts[slot] = count;
+            for (const auto& [slot, count] : in.group_material_counts) ov.fields.group_material_counts[slot] = count;
             return true;
         }
     }
@@ -6121,18 +6216,228 @@ void cleanup_minigame_ban_days_tweaks(Script& s) {
     }
 }
 
+static bool normalize_text_override_lang(std::string_view raw, bool allow_empty_wildcard, std::string& out) {
+    while (!raw.empty() && (raw.front() == ' ' || raw.front() == '\t')) raw.remove_prefix(1);
+    while (!raw.empty() && (raw.back() == ' ' || raw.back() == '\t')) raw.remove_suffix(1);
+    if (raw.empty()) {
+        if (!allow_empty_wildcard) return false;
+        out = "*";
+        return true;
+    }
+    if (raw == "*") {
+        out = "*";
+        return true;
+    }
+    std::string up;
+    up.reserve(raw.size());
+    for (char c : raw) {
+        if (c == '_') up.push_back('-');
+        else up.push_back(static_cast<char>(std::toupper(static_cast<unsigned char>(c))));
+    }
+    if (up == "EN") up = "ENG";
+    else if (up == "DE") up = "GER";
+    else if (up == "FR") up = "FRE";
+    else if (up == "ES-ES") up = "SPA-ES";
+    else if (up == "ES-MX") up = "SPA-MX";
+    else if (up == "IT") up = "ITA";
+    else if (up == "PL") up = "POL";
+    else if (up == "PT-BR") up = "POR-BR";
+    else if (up == "RU") up = "RUS";
+    else if (up == "TR") up = "TUR";
+    else if (up == "JA") up = "JPN";
+    else if (up == "KO") up = "KOR";
+    else if (up == "ZH-CN") up = "ZHO-CN";
+    else if (up == "ZH-TW") up = "ZHO-TW";
+    else if (up == "AR") up = "ARA";
+
+    static constexpr std::string_view kCanon[] = {
+        "ENG", "GER", "FRE", "SPA-ES", "SPA-MX", "ITA", "POL", "POR-BR",
+        "RUS", "TUR", "JPN", "KOR", "ZHO-CN", "ZHO-TW", "ARA",
+    };
+    for (std::string_view c : kCanon) {
+        if (up == c) {
+            out = std::move(up);
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool parse_u64_key_strict(std::string_view sv, uint64_t& out) noexcept {
+    if (sv.empty() || sv.size() > 20) return false;
+    uint64_t v = 0;
+    for (char c : sv) {
+        if (c < '0' || c > '9') return false;
+        const uint64_t d = static_cast<uint64_t>(c - '0');
+        if (v > (UINT64_MAX - d) / 10u) return false;
+        v = v * 10u + d;
+    }
+    if (v == 0) return false;
+    out = v;
+    return true;
+}
+
+static bool parse_u8_category_strict(std::string_view sv, uint8_t& out) noexcept {
+    if (sv.empty() || sv.size() > 3) return false;
+    uint32_t v = 0;
+    for (char c : sv) {
+        if (c < '0' || c > '9') return false;
+        v = v * 10u + static_cast<uint32_t>(c - '0');
+    }
+    if (v > kMaxLocalizationCategory) return false;
+    out = static_cast<uint8_t>(v);
+    return true;
+}
+
+bool reconcile_text_overrides(Runtime& r, std::string& error) {
+    error.clear();
+    const std::string active_lang = r.current_locale.code.empty() ? std::string("ENG") : r.current_locale.code;
+    std::map<std::pair<uint8_t, uint64_t>, std::string> merged;
+    for (const auto& rec : r.text_overrides) {
+        if (!is_active_script_override(rec.script)) continue;
+        if (rec.lang == "*") {
+            merged[{rec.category, rec.key}] = rec.text;
+        }
+    }
+    for (const auto& rec : r.text_overrides) {
+        if (!is_active_script_override(rec.script)) continue;
+        if (rec.lang == active_lang) {
+            merged[{rec.category, rec.key}] = rec.text;
+        }
+    }
+    if (!r.requirements.publish_text_overrides) {
+        if (merged.empty()) return true;
+        error = "localized text override runtime unavailable";
+        return false;
+    }
+    std::vector<TextOverrideEntry> entries;
+    entries.reserve(merged.size());
+    for (auto& [ck, txt] : merged) {
+        entries.push_back(TextOverrideEntry{ck.first, ck.second, std::move(txt)});
+    }
+    return r.requirements.publish_text_overrides(r.requirements.user, entries, error);
+}
+
+bool apply_text_override(Script& s, std::string_view lang, uint8_t category, uint64_t key,
+                         std::string_view text, std::string& error) {
+    error.clear();
+    if (category > kMaxLocalizationCategory) {
+        error = "localization category out of range (expected 0..60)";
+        return false;
+    }
+    if (key == 0) {
+        error = "localization string key must be non-zero";
+        return false;
+    }
+    if (text.size() > kMaxTextOverrideBytes) {
+        error = "localized text override exceeds 8192 bytes";
+        return false;
+    }
+    std::string norm_lang;
+    if (!normalize_text_override_lang(lang, true, norm_lang)) {
+        error = "unsupported language code (expected canonical code like ENG/KOR or '*')";
+        return false;
+    }
+    auto& ovs = s.owner.text_overrides;
+    for (auto& rec : ovs) {
+        if (rec.script == &s && rec.generation == s.generation &&
+            rec.lang == norm_lang && rec.category == category && rec.key == key) {
+            const std::string prev_text = rec.text;
+            const bool prev_from = rec.from_tweaks_json;
+            rec.text.assign(text.data(), text.size());
+            rec.from_tweaks_json = false;
+            if (!reconcile_text_overrides(s.owner, error)) {
+                rec.text = prev_text;
+                rec.from_tweaks_json = prev_from;
+                return false;
+            }
+            return true;
+        }
+    }
+    std::size_t mine = 0;
+    for (const auto& rec : ovs) {
+        if (rec.script == &s) ++mine;
+    }
+    if (mine >= kMaxTextOverridesPerScript) {
+        error = "per-script localized text override limit (16384) exceeded";
+        return false;
+    }
+    if (ovs.size() >= kMaxTextOverridesTotal) {
+        error = "active localized text override limit (32768) exceeded";
+        return false;
+    }
+    ovs.push_back(Runtime::TextOverrideRecord{
+        &s, s.generation.load(std::memory_order_acquire), std::move(norm_lang),
+        category, key, std::string(text), false
+    });
+    if (!reconcile_text_overrides(s.owner, error)) {
+        ovs.pop_back();
+        return false;
+    }
+    return true;
+}
+
+bool revert_text_override(Script& s, std::string_view lang, uint8_t category, uint64_t key,
+                          std::string& error) {
+    error.clear();
+    std::string norm_lang;
+    if (!normalize_text_override_lang(lang, true, norm_lang)) {
+        error = "unsupported language code (expected canonical code like ENG/KOR or '*')";
+        return false;
+    }
+    auto& ovs = s.owner.text_overrides;
+    const auto prev = ovs.size();
+    ovs.erase(std::remove_if(ovs.begin(), ovs.end(), [&](const auto& rec) {
+        return rec.script == &s && rec.lang == norm_lang &&
+               rec.category == category && rec.key == key;
+    }), ovs.end());
+    if (ovs.size() == prev) return false;
+    return reconcile_text_overrides(s.owner, error);
+}
+
+void clear_text_overrides(Script& s) {
+    cleanup_text_overrides(s);
+}
+
+void cleanup_text_overrides(Script& s) {
+    auto& ovs = s.owner.text_overrides;
+    const auto prev = ovs.size();
+    ovs.erase(std::remove_if(ovs.begin(), ovs.end(),
+        [&](const auto& rec) { return rec.script == &s; }), ovs.end());
+    if (ovs.size() != prev) {
+        std::string ignored;
+        (void)reconcile_text_overrides(s.owner, ignored);
+    }
+}
+
+static bool tweaks_dom_has_non_string_sections(const JsonDom& root) noexcept {
+    if (root.kind != JsonDom::Obj) return false;
+    for (const auto& [tk, tv] : root.obj) {
+        (void)tv;
+        if (tk != "schema_version" && tk != "description" && tk != "strings") return true;
+    }
+    return false;
+}
+
 // Validate all fatal structural errors before any setter or preview cleanup.
 // Individual unsupported values still warn and leave the other fields usable.
 static bool parse_tweaks_json(std::string_view sv, JsonDom& root, std::string& error) {
     error.clear();
+    if (sv.size() >= 3 &&
+        static_cast<unsigned char>(sv[0]) == 0xEFu &&
+        static_cast<unsigned char>(sv[1]) == 0xBBu &&
+        static_cast<unsigned char>(sv[2]) == 0xBFu) {
+        sv.remove_prefix(3);
+    }
     if (!parse_json_dom(sv, root) || (skip_json_ws(sv), !sv.empty()) || root.kind != JsonDom::Obj) {
         error = "malformed tweaks.json: expected JSON object";
         return false;
     }
     if (const auto* ver = root.get("schema_version")) {
         if (ver->kind != JsonDom::Num ||
-            (ver->n != 1.0 && ver->n != 2.0 && ver->n != 3.0 && ver->n != 4.0 && ver->n != 5.0 && ver->n != 6.0)) {
-            error = "unsupported schema_version in tweaks.json (expected 1, 2, 3, 4, 5, or 6)";
+            (ver->n != 1.0 && ver->n != 2.0 && ver->n != 3.0 && ver->n != 4.0 &&
+             ver->n != 5.0 && ver->n != 6.0 && ver->n != 7.0)) {
+            error = "unsupported schema_version in tweaks.json (expected 1..7)";
             return false;
         }
     }
@@ -6141,6 +6446,48 @@ static bool parse_tweaks_json(std::string_view sv, JsonDom& root, std::string& e
         if (tk == "hooks") {
             if (tv.kind != JsonDom::Arr) { error = "tweaks.json 'hooks' must be an array"; return false; }
             if (tv.arr.size() > 32) { error = "tweaks.json 'hooks' allows at most 32 entries"; return false; }
+            continue;
+        }
+        if (tk == "strings") {
+            if (tv.kind != JsonDom::Obj) { error = "tweaks.json 'strings' must be an object"; return false; }
+            std::size_t total_strings = 0;
+            for (const auto& [lang_key, cat_map] : tv.obj) {
+                std::string norm_lang;
+                if (!normalize_text_override_lang(lang_key, false, norm_lang)) {
+                    error = "tweaks.json strings language '" + lang_key + "' is unsupported";
+                    return false;
+                }
+                if (cat_map.kind != JsonDom::Obj) {
+                    error = "tweaks.json strings['" + lang_key + "'] must be an object";
+                    return false;
+                }
+                for (const auto& [cat_key, entry_map] : cat_map.obj) {
+                    uint8_t cat_u8 = 0;
+                    if (!parse_u8_category_strict(cat_key, cat_u8)) {
+                        error = "tweaks.json strings category '" + cat_key + "' must be an integer 0..60";
+                        return false;
+                    }
+                    if (entry_map.kind != JsonDom::Obj) {
+                        error = "tweaks.json strings['" + lang_key + "']['" + cat_key + "'] must be an object";
+                        return false;
+                    }
+                    for (const auto& [id_key, text_val] : entry_map.obj) {
+                        uint64_t id_u64 = 0;
+                        if (!parse_u64_key_strict(id_key, id_u64)) {
+                            error = "tweaks.json strings key '" + id_key + "' must be a positive uint64 string";
+                            return false;
+                        }
+                        if (text_val.kind != JsonDom::Str) {
+                            error = "tweaks.json strings entry '" + id_key + "' must be a string";
+                            return false;
+                        }
+                        if (++total_strings > kMaxTextOverridesPerScript) {
+                            error = "tweaks.json 'strings' exceeds 16384 entries";
+                            return false;
+                        }
+                    }
+                }
+            }
             continue;
         }
         const bool rows = tk == "items" || tk == "stores" || tk == "buffs" ||
@@ -6154,8 +6501,9 @@ static bool parse_tweaks_json(std::string_view sv, JsonDom& root, std::string& e
             error = "tweaks.json '" + tk + "' must be an object";
             return false;
         }
-        if (rows && tv.obj.size() > 256) {
-            error = "tweaks.json '" + tk + "' exceeds 256 entries";
+        const std::size_t row_cap = (tk == "recipes") ? 512u : 256u;
+        if (rows && tv.obj.size() > row_cap) {
+            error = "tweaks.json '" + tk + "' exceeds " + std::to_string(row_cap) + " entries";
             return false;
         }
         for (const auto& [name, value] : tv.obj) {
@@ -6172,7 +6520,18 @@ static bool parse_tweaks_json(std::string_view sv, JsonDom& root, std::string& e
     return true;
 }
 
-static void apply_validated_tweaks(Script& s, const JsonDom& root, std::size_t& applied_out) {
+namespace {
+bool tweaks_json_requires_server_commands(std::string_view json_text) {
+    if (json_text.empty()) return false;
+    JsonDom root;
+    std::string err;
+    if (!parse_tweaks_json(json_text, root, err)) return true;
+    return tweaks_dom_has_non_string_sections(root);
+}
+} // namespace
+
+static void apply_validated_tweaks(Script& s, const JsonDom& root, std::size_t& applied_out,
+                                   bool apply_non_strings = true, bool apply_strings = true) {
     auto parse_u16_row = [](std::string_view rsv, uint16_t& out_row) -> bool {
         if (rsv.empty()) return false;
         uint64_t v = 0;
@@ -6184,6 +6543,63 @@ static void apply_validated_tweaks(Script& s, const JsonDom& root, std::size_t& 
         out_row = static_cast<uint16_t>(v);
         return true;
     };
+
+    if (apply_strings) {
+        auto& ovs = s.owner.text_overrides;
+        const auto before_erase = ovs.size();
+        ovs.erase(std::remove_if(ovs.begin(), ovs.end(), [&](const auto& rec) {
+            return rec.script == &s && rec.from_tweaks_json;
+        }), ovs.end());
+        const bool removed_prior = ovs.size() != before_erase;
+
+        if (const auto* strings_obj = root.get("strings")) {
+            const std::size_t rollback_size = ovs.size();
+            const uint64_t gen = s.generation.load(std::memory_order_acquire);
+            std::size_t added = 0;
+            bool limit_hit = false;
+            for (const auto& [lang_key, cat_map] : strings_obj->obj) {
+                std::string norm_lang;
+                if (!normalize_text_override_lang(lang_key, false, norm_lang)) continue;
+                for (const auto& [cat_key, entry_map] : cat_map.obj) {
+                    uint8_t cat_u8 = 0;
+                    if (!parse_u8_category_strict(cat_key, cat_u8)) continue;
+                    for (const auto& [id_key, text_val] : entry_map.obj) {
+                        uint64_t id_u64 = 0;
+                        if (!parse_u64_key_strict(id_key, id_u64) || text_val.kind != JsonDom::Str) continue;
+                        if (ovs.size() >= kMaxTextOverridesTotal) {
+                            limit_hit = true;
+                            break;
+                        }
+                        ovs.push_back(Runtime::TextOverrideRecord{
+                            &s, gen, norm_lang, cat_u8, id_u64, text_val.s, true
+                        });
+                        ++added;
+                    }
+                    if (limit_hit) break;
+                }
+                if (limit_hit) break;
+            }
+            if (limit_hit) {
+                s.owner.log(BSX_LOG_WARN, "[" + s.folder + "] tweaks.json strings hit global active limit (32768)");
+            }
+            if (added > 0 || removed_prior) {
+                std::string err;
+                if (reconcile_text_overrides(s.owner, err)) {
+                    applied_out += added;
+                } else {
+                    ovs.resize(rollback_size);
+                    std::string ignored;
+                    if (removed_prior) (void)reconcile_text_overrides(s.owner, ignored);
+                    s.owner.log(BSX_LOG_WARN, "[" + s.folder + "] tweaks.json strings: " + err);
+                }
+            }
+        } else if (removed_prior) {
+            std::string ignored;
+            (void)reconcile_text_overrides(s.owner, ignored);
+        }
+    }
+
+    if (!apply_non_strings) return;
 
     if (const auto* items = root.get("items")) {
         for (const auto& [row_str, row_val] : items->obj) {
@@ -6361,9 +6777,53 @@ static void apply_validated_tweaks(Script& s, const JsonDom& root, std::size_t& 
     }
 
     if (const auto* recipes = root.get("recipes")) {
+        auto parse_u32_key = [](std::string_view ksv, uint32_t& out_key) -> bool {
+            if (ksv.empty()) return false;
+            uint64_t v = 0;
+            for (char c : ksv) {
+                if (c < '0' || c > '9') return false;
+                v = v * 10 + static_cast<uint64_t>(c - '0');
+                if (v > UINT32_MAX) return false;
+            }
+            out_key = static_cast<uint32_t>(v);
+            return true;
+        };
+        auto parse_slot_counts = [](const JsonDom& obj, std::map<uint32_t, int64_t>& dst) -> bool {
+            if (obj.kind != JsonDom::Obj) return false;
+            for (const auto& [sk, sv] : obj.obj) {
+                if (sk.empty() || sk.size() > 2) return false;
+                uint32_t slot = 0;
+                for (char c : sk) {
+                    if (c < '0' || c > '9') return false;
+                    slot = slot * 10u + static_cast<uint32_t>(c - '0');
+                }
+                if (slot >= 32u) return false;
+                if (sv.kind != JsonDom::Num || !std::isfinite(sv.n) || sv.n != std::floor(sv.n) ||
+                    sv.n < 0.0 || sv.n > 1000000000.0) {
+                    return false;
+                }
+                dst[slot] = static_cast<int64_t>(sv.n);
+            }
+            return true;
+        };
         for (const auto& [row_str, row_val] : recipes->obj) {
             uint16_t row_u16 = 0;
-            if (!parse_u16_row(row_str, row_u16)) {
+            if (row_str.size() > 4 && row_str.compare(0, 4, "key:") == 0) {
+                uint32_t recipe_key = 0;
+                if (!parse_u32_key(std::string_view(row_str).substr(4), recipe_key)) {
+                    s.owner.log(BSX_LOG_WARN, "[" + s.folder + "] tweaks.json invalid recipe key '" + row_str + "'");
+                    continue;
+                }
+                if (!s.owner.requirements.find_recipe_row_by_key) {
+                    s.owner.log(BSX_LOG_WARN, "[" + s.folder + "] tweaks.json recipe '" + row_str + "': recipe key lookup unavailable");
+                    continue;
+                }
+                std::string kerr;
+                if (!s.owner.requirements.find_recipe_row_by_key(s.owner.requirements.user, recipe_key, row_u16, kerr)) {
+                    s.owner.log(BSX_LOG_WARN, "[" + s.folder + "] tweaks.json recipe '" + row_str + "': " + kerr);
+                    continue;
+                }
+            } else if (!parse_u16_row(row_str, row_u16)) {
                 s.owner.log(BSX_LOG_WARN, "[" + s.folder + "] tweaks.json invalid recipe row key '" + row_str + "'");
                 continue;
             }
@@ -6386,6 +6846,12 @@ static void apply_validated_tweaks(Script& s, const JsonDom& root, std::size_t& 
                 } else if (fk == "material_count_scale") {
                     if (fv.kind != JsonDom::Num || !std::isfinite(fv.n) || fv.n < 0.0 || fv.n > 10.0) { bad_field = true; break; }
                     f.set_material_count_scale = any = true; f.material_count_scale = static_cast<float>(fv.n);
+                } else if (fk == "fixed_material_counts") {
+                    if (!parse_slot_counts(fv, f.fixed_material_counts)) { bad_field = true; break; }
+                    if (!f.fixed_material_counts.empty()) any = true;
+                } else if (fk == "group_material_counts") {
+                    if (!parse_slot_counts(fv, f.group_material_counts)) { bad_field = true; break; }
+                    if (!f.group_material_counts.empty()) any = true;
                 } else {
                     bad_field = true; break;
                 }
@@ -6781,8 +7247,53 @@ bool apply_tweaks_json(Script& s, std::string_view json_text, std::size_t& appli
     applied_out = 0;
     JsonDom root;
     if (!parse_tweaks_json(json_text, root, error)) return false;
-    apply_validated_tweaks(s, root, applied_out);
+    apply_validated_tweaks(s, root, applied_out, true, true);
     return true;
+}
+
+static bool read_script_tweaks_json(Script& s, std::string& out) {
+    out.clear();
+    if (s.has_tweaks_json_snapshot) {
+        if (s.tweaks_json_snapshot.size() > kMaxTweaksJsonBytes) {
+            s.owner.log(BSX_LOG_WARN, "[" + s.folder + "] tweaks.json exceeds 4 MiB limit (ignored cleanly)");
+            return false;
+        }
+        out = s.tweaks_json_snapshot;
+        return true;
+    }
+    try {
+        out = s.directory->read("tweaks.json", kMaxTweaksJsonBytes, true);
+        return true;
+    } catch (const std::exception& e) {
+        s.owner.log(BSX_LOG_WARN, "[" + s.folder + "] failed reading tweaks.json: " + e.what());
+        return false;
+    }
+}
+
+void apply_autoload_text_tweaks(Script& s) {
+    s.text_tweaks_attempted = true;
+    if (!s.directory || !s.changes_allowed || s.manifest.lua_api < 4 || s.console) return;
+    if (s.has_tweaks_json_snapshot && s.tweaks_json_snapshot.empty()) return;
+    std::string json_text;
+    if (!read_script_tweaks_json(s, json_text) || json_text.empty()) return;
+    JsonDom root;
+    std::string err;
+    if (!parse_tweaks_json(json_text, root, err)) {
+        s.tweaks_json_attempted = true;
+        s.owner.log(BSX_LOG_WARN, "[" + s.folder + "] " + err + " (ignored cleanly)");
+        return;
+    }
+    if (root.get("strings")) {
+        std::size_t applied = 0;
+        apply_validated_tweaks(s, root, applied, false, true);
+        if (applied > 0) {
+            s.owner.log(BSX_LOG_INFO, "[" + s.folder + "] applied " + std::to_string(applied) +
+                                      " tweaks.json localized text override(s)");
+        }
+    }
+    if (!tweaks_dom_has_non_string_sections(root)) {
+        s.tweaks_json_attempted = true;
+    }
 }
 
 void apply_autoload_tweaks(Script& s) {
@@ -6790,24 +7301,19 @@ void apply_autoload_tweaks(Script& s) {
     if (!s.directory || !s.changes_allowed || !s.owner.limits.server_commands ||
         s.manifest.lua_api < 4 || s.console)
         return;
+    if (s.has_tweaks_json_snapshot && s.tweaks_json_snapshot.empty()) return;
     std::string json_text;
-    if (s.has_tweaks_json_snapshot) {
-        json_text = s.tweaks_json_snapshot;
-    } else {
-        try {
-            json_text = s.directory->read("tweaks.json", 65536, true);
-        } catch (const std::exception& e) {
-            s.owner.log(BSX_LOG_WARN, "[" + s.folder + "] failed reading tweaks.json: " + e.what());
-            return;
-        }
-    }
-    if (json_text.empty()) return;
-    std::size_t applied = 0;
+    if (!read_script_tweaks_json(s, json_text) || json_text.empty()) return;
+    JsonDom root;
     std::string err;
-    if (!apply_tweaks_json(s, json_text, applied, err)) {
+    if (!parse_tweaks_json(json_text, root, err)) {
         s.owner.log(BSX_LOG_WARN, "[" + s.folder + "] " + err + " (ignored cleanly)");
         return;
     }
+    const bool apply_str = !s.text_tweaks_attempted;
+    s.text_tweaks_attempted = true;
+    std::size_t applied = 0;
+    apply_validated_tweaks(s, root, applied, true, apply_str);
     if (applied > 0)
         s.owner.log(BSX_LOG_INFO, "[" + s.folder + "] applied " + std::to_string(applied) + " tweaks.json override(s)");
 }
@@ -7136,6 +7642,10 @@ void Runtime::set_script_paused(Script& s, bool pause) {
         for (const auto& ov : recipe_tweaks) if (ov.script == &s) rows.insert(ov.row);
         for (const auto row : rows) (void)reconcile_recipe_row(*this, row, ignored);
     }
+    if (std::any_of(text_overrides.begin(), text_overrides.end(),
+                    [&](const auto& rec) { return rec.script == &s; })) {
+        (void)reconcile_text_overrides(*this, ignored);
+    }
     {
         std::set<uint16_t> ords;
         for (const auto& ov : sublevel_cap_tweaks) if (ov.script == &s) ords.insert(ov.ordinal);
@@ -7220,6 +7730,9 @@ void Runtime::set_script_paused(Script& s, bool pause) {
         }
     }
 
+    if (!pause && s.state == "on" && !s.text_tweaks_attempted) {
+        apply_autoload_text_tweaks(s);
+    }
     if (!pause && world_ready.load(std::memory_order_acquire) && s.state == "on") {
         if (!s.tweaks_json_attempted) {
             apply_autoload_tweaks(s);
@@ -7257,6 +7770,7 @@ void revert_tweaks_preview(Runtime& r) {
     cleanup_buff_tweaks(*prev);
     cleanup_craft_tool_tweaks(*prev);
     cleanup_recipe_tweaks(*prev);
+    cleanup_text_overrides(*prev);
     cleanup_sublevel_cap_tweaks(*prev);
     cleanup_char_scale_tweaks(*prev);
     cleanup_minigame_ban_days_tweaks(*prev);
@@ -7265,12 +7779,12 @@ void revert_tweaks_preview(Runtime& r) {
 
 bool apply_tweaks_preview(Runtime& r, std::string_view json_text, std::size_t& applied_out, std::string& error) {
     applied_out = 0;
-    if (!r.limits.server_commands) {
+    JsonDom root;
+    if (!parse_tweaks_json(json_text, root, error)) return false;
+    if (tweaks_dom_has_non_string_sections(root) && !r.limits.server_commands) {
         error = "Live Preview requires Gameplay Changes ([Lua] ServerCommands=1). Enable it via 1-click consent in Overlay or Settings.";
         return false;
     }
-    JsonDom root;
-    if (!parse_tweaks_json(json_text, root, error)) return false;
     revert_tweaks_preview(r);
     Manifest mf;
     mf.name = "Studio Live Preview";
@@ -7284,7 +7798,7 @@ bool apply_tweaks_preview(Runtime& r, std::string_view json_text, std::size_t& a
     prev->changes_allowed = true;
     prev->generation = 1;
     r.preview_script = std::move(prev);
-    apply_validated_tweaks(*r.preview_script, root, applied_out);
+    apply_validated_tweaks(*r.preview_script, root, applied_out, true, true);
     return true;
 }
 

@@ -71,7 +71,7 @@ enable_language(ASM_MASM)
 add_library(bsx_lua_policy_detours STATIC policy_detours.cpp policy_detours.asm damage_pass.asm)
 target_link_libraries(bsx_lua_policy_detours PUBLIC bsx_lua_host)
 set_target_properties(bsx_lua_policy_detours PROPERTIES MSVC_RUNTIME_LIBRARY MultiThreadedDLL)
-add_library(bsx_lua MODULE plugin.cpp cdal_adapter.cpp vfx_runtime.cpp camera_input_runtime.cpp hud_runtime.cpp blood_physics_runtime.cpp havok_powers_runtime.cpp combat_anim_runtime.cpp photo_pose_runtime.cpp)
+add_library(bsx_lua MODULE plugin.cpp cdal_adapter.cpp vfx_runtime.cpp camera_input_runtime.cpp hud_runtime.cpp blood_physics_runtime.cpp havok_powers_runtime.cpp combat_anim_runtime.cpp photo_pose_runtime.cpp text_override_runtime.cpp)
 target_link_libraries(bsx_lua PRIVATE bsx_lua_policy_detours)
 target_link_libraries(bsx_lua PRIVATE bsx_lua_host cdal_runtime)
 target_compile_options(bsx_lua PRIVATE ${CDAL_WARNINGS} /bigobj)
@@ -180,7 +180,7 @@ if(CDAL_BUILD_TESTS)
                  use_item use_item_after quick_potion
                  stat_requests heal_hotkey policies policy_chain weather_dial
                  inventory_snapshots inventory_snapshot_races outfits inventory_dump
-                 native_permissions native_memory native_patches native_faults native_limits native_finalizers rules_engine native_rules rule_examples rule_examples_more rule_examples_gap api8 api9 api10 bus_service console dev_bridge keys cosave i18n diagnostics)
+                 native_permissions native_memory native_patches native_faults native_limits native_finalizers rules_engine native_rules rule_examples rule_examples_more rule_examples_gap api8 api9 api10 recipe_text_overrides bus_service console dev_bridge keys cosave i18n diagnostics)
         add_test(NAME bsx_lua_${case} COMMAND bsx_lua_tests ${case}
             "${CMAKE_CURRENT_BINARY_DIR}/test-data/${case}")
         set_tests_properties(bsx_lua_${case} PROPERTIES TIMEOUT 20)

@@ -7267,6 +7267,54 @@ int tweaks_craft_tool_list(lua_State* L) {
     return 1;
 }
 
+bool read_opt_slot_counts_field(lua_State* L, int tbl_idx, const char* name,
+                                std::map<uint32_t, int64_t>& dst, const char*& bad) {
+    bad = nullptr;
+    lua_getfield(L, tbl_idx, name);
+    if (lua_isnil(L, -1)) { lua_pop(L, 1); return true; }
+    if (lua_type(L, -1) != LUA_TTABLE) { lua_pop(L, 1); bad = "must be a table"; return false; }
+    lua_pushnil(L);
+    while (lua_next(L, -2) != 0) {
+        uint32_t slot = 0;
+        const int kt = lua_type(L, -2);
+        if (kt == LUA_TNUMBER) {
+            const double kd = lua_tonumber(L, -2);
+            if (!std::isfinite(kd) || kd != std::floor(kd) || kd < 0.0 || kd > 31.0) {
+                lua_pop(L, 3); bad = "slot key must be integer 0..31"; return false;
+            }
+            slot = static_cast<uint32_t>(kd);
+        } else if (kt == LUA_TSTRING) {
+            std::size_t klen = 0;
+            const char* kp = lua_tolstring(L, -2, &klen);
+            if (!kp || klen == 0 || klen > 2) {
+                lua_pop(L, 3); bad = "slot key must be integer 0..31"; return false;
+            }
+            uint32_t v = 0;
+            for (std::size_t i = 0; i < klen; ++i) {
+                if (kp[i] < '0' || kp[i] > '9') {
+                    lua_pop(L, 3); bad = "slot key must be integer 0..31"; return false;
+                }
+                v = v * 10u + static_cast<uint32_t>(kp[i] - '0');
+            }
+            if (v > 31u) { lua_pop(L, 3); bad = "slot key must be integer 0..31"; return false; }
+            slot = v;
+        } else {
+            lua_pop(L, 3); bad = "slot key must be integer 0..31"; return false;
+        }
+        if (lua_type(L, -1) != LUA_TNUMBER) {
+            lua_pop(L, 3); bad = "slot count must be integer 0..1000000000"; return false;
+        }
+        const double vd = lua_tonumber(L, -1);
+        if (!std::isfinite(vd) || vd != std::floor(vd) || vd < 0.0 || vd > 1000000000.0) {
+            lua_pop(L, 3); bad = "slot count must be integer 0..1000000000"; return false;
+        }
+        dst[slot] = static_cast<int64_t>(vd);
+        lua_pop(L, 1);
+    }
+    lua_pop(L, 1);
+    return true;
+}
+
 int tweaks_set_recipe(lua_State* L) {
     auto& s = script(L);
     if (const auto why = server_command_gate(s, "server commands are disabled; enable [Lua] ServerCommands=1 in BSX.Lua.dll.ini"))
@@ -7296,9 +7344,14 @@ int tweaks_set_recipe(lua_State* L) {
         f.material_count_scale = static_cast<float>(ms);
     }
     lua_pop(L, 1);
+    if (!read_opt_slot_counts_field(L, 2, "fixed_material_counts", f.fixed_material_counts, bad))
+        return failure(L, "fixed_material_counts entries must map slot 0..31 to integer 0..1000000000");
+    if (!read_opt_slot_counts_field(L, 2, "group_material_counts", f.group_material_counts, bad))
+        return failure(L, "group_material_counts entries must map slot 0..31 to integer 0..1000000000");
     if (!f.set_craft_tool_row && !f.set_required_knowledge_row &&
-        !f.set_apply_enchant_level && !f.set_material_count_scale) {
-        return failure(L, "specify craft_tool_row, required_knowledge_row, apply_enchant_level, and/or material_count_scale");
+        !f.set_apply_enchant_level && !f.set_material_count_scale &&
+        f.fixed_material_counts.empty() && f.group_material_counts.empty()) {
+        return failure(L, "specify craft_tool_row, required_knowledge_row, apply_enchant_level, material_count_scale, fixed_material_counts, and/or group_material_counts");
     }
     std::string err;
     if (!apply_recipe_tweak(s, static_cast<uint16_t>(raw_row), f, err))
@@ -7339,6 +7392,8 @@ int tweaks_recipe_list(lua_State* L) {
             if (ov.fields.set_required_knowledge_row) cur.required_knowledge_row = ov.fields.required_knowledge_row;
             if (ov.fields.set_apply_enchant_level) cur.apply_enchant_level = ov.fields.apply_enchant_level;
             if (ov.fields.set_material_count_scale) cur.material_count_scale = ov.fields.material_count_scale;
+            for (const auto& [slot, cnt] : ov.fields.fixed_material_counts) cur.fixed_material_counts[slot] = cnt;
+            for (const auto& [slot, cnt] : ov.fields.group_material_counts) cur.group_material_counts[slot] = cnt;
             lua_pushlstring(L, ov.script->folder.data(), ov.script->folder.size());
             lua_rawseti(L, -2, oidx++);
         }
@@ -7347,6 +7402,24 @@ int tweaks_recipe_list(lua_State* L) {
         number_field(L, "required_knowledge_row", static_cast<double>(cur.required_knowledge_row));
         lua_pushboolean(L, cur.apply_enchant_level ? 1 : 0); lua_setfield(L, -2, "apply_enchant_level");
         number_field(L, "material_count_scale", static_cast<double>(cur.material_count_scale));
+        if (!cur.fixed_material_counts.empty()) {
+            lua_createtable(L, 0, static_cast<int>(cur.fixed_material_counts.size()));
+            for (const auto& [slot, cnt] : cur.fixed_material_counts) {
+                lua_pushinteger(L, static_cast<lua_Integer>(slot));
+                lua_pushnumber(L, static_cast<double>(cnt));
+                lua_settable(L, -3);
+            }
+            lua_setfield(L, -2, "fixed_material_counts");
+        }
+        if (!cur.group_material_counts.empty()) {
+            lua_createtable(L, 0, static_cast<int>(cur.group_material_counts.size()));
+            for (const auto& [slot, cnt] : cur.group_material_counts) {
+                lua_pushinteger(L, static_cast<lua_Integer>(slot));
+                lua_pushnumber(L, static_cast<double>(cnt));
+                lua_settable(L, -3);
+            }
+            lua_setfield(L, -2, "group_material_counts");
+        }
         lua_rawseti(L, -2, idx++);
     }
     return 1;
@@ -7387,6 +7460,7 @@ void push_table_row_hit(lua_State* L, const TableRowHit& h) {
     if (h.has_item_consume_type) number_field(L, "item_consume_type", static_cast<double>(h.item_consume_type));
     if (h.has_apply_enchant_level) { lua_pushboolean(L, h.apply_enchant_level ? 1 : 0); lua_setfield(L, -2, "apply_enchant_level"); }
     if (h.has_fixed_material_count) number_field(L, "fixed_material_count", static_cast<double>(h.fixed_material_count));
+    if (h.has_group_material_count) number_field(L, "group_material_count", static_cast<double>(h.group_material_count));
     if (h.has_category_row) number_field(L, "category_row", static_cast<double>(h.category_row));
     if (h.has_item_type) number_field(L, "item_type", static_cast<double>(h.item_type));
     if (h.has_max_stack) number_field(L, "max_stack", static_cast<double>(h.max_stack));
@@ -7441,6 +7515,197 @@ int data_table_find(lua_State* L) {
     if (next_cursor > 0) lua_pushnumber(L, static_cast<double>(next_cursor));
     else lua_pushnil(L);
     return 2;
+}
+
+int recipes_find_by_key(lua_State* L) {
+    auto& s = script(L);
+    if (!s.owner.requirements.find_recipe_row_by_key)
+        return failure(L, "recipe key lookup adapter unavailable");
+    if (lua_type(L, 1) != LUA_TNUMBER) return failure(L, "key must be an integer 0..4294967295");
+    const double raw_key = lua_tonumber(L, 1);
+    if (!std::isfinite(raw_key) || raw_key < 0.0 || raw_key > 4294967295.0 || raw_key != std::floor(raw_key))
+        return failure(L, "key must be an integer 0..4294967295");
+    uint16_t row = 0;
+    std::string err;
+    bool ok = false;
+    {
+        Watchdog::HostPause pause(s.owner.watchdog);
+        ok = s.owner.requirements.find_recipe_row_by_key(
+            s.owner.requirements.user, static_cast<uint32_t>(raw_key), row, err);
+    }
+    if (!ok) return failure(L, err.empty() ? "recipe key not found" : err.c_str());
+    lua_pushinteger(L, static_cast<lua_Integer>(row));
+    return 1;
+}
+
+bool read_lua_text_key(lua_State* L, int idx, uint64_t& out) noexcept {
+    const int t = lua_type(L, idx);
+    if (t == LUA_TSTRING) {
+        std::size_t len = 0;
+        const char* p = lua_tolstring(L, idx, &len);
+        if (!p || len == 0 || len > 20) return false;
+        uint64_t v = 0;
+        for (std::size_t i = 0; i < len; ++i) {
+            if (p[i] < '0' || p[i] > '9') return false;
+            const uint64_t d = static_cast<uint64_t>(p[i] - '0');
+            if (v > (UINT64_MAX - d) / 10u) return false;
+            v = v * 10u + d;
+        }
+        if (v == 0) return false;
+        out = v;
+        return true;
+    }
+    if (t == LUA_TNUMBER) {
+        const double d = lua_tonumber(L, idx);
+        if (!std::isfinite(d) || d != std::floor(d) || d < 1.0 || d > 9007199254740991.0) return false;
+        out = static_cast<uint64_t>(d);
+        return true;
+    }
+    return false;
+}
+
+int text_status(lua_State* L) {
+    auto& s = script(L);
+    TextOverrideStatus st{};
+    if (s.owner.requirements.text_override_status) {
+        Watchdog::HostPause pause(s.owner.watchdog);
+        s.owner.requirements.text_override_status(s.owner.requirements.user, st);
+    } else {
+        st.available = false;
+        st.reason = "localized text override runtime unavailable";
+    }
+    const std::string active_lang = s.owner.current_locale.code.empty()
+        ? std::string("ENG") : s.owner.current_locale.code;
+    lua_createtable(L, 0, 7);
+    lua_pushboolean(L, st.available ? 1 : 0); lua_setfield(L, -2, "available");
+    lua_pushboolean(L, st.hook_installed ? 1 : 0); lua_setfield(L, -2, "hook_installed");
+    number_field(L, "active_count", static_cast<double>(st.active_count));
+    number_field(L, "hits", static_cast<double>(st.hits));
+    number_field(L, "registered_count", static_cast<double>(s.owner.text_overrides.size()));
+    lua_pushlstring(L, active_lang.data(), active_lang.size()); lua_setfield(L, -2, "language");
+    if (!st.reason.empty()) {
+        lua_pushlstring(L, st.reason.data(), st.reason.size()); lua_setfield(L, -2, "reason");
+    }
+    return 1;
+}
+
+int text_list(lua_State* L) {
+    auto& s = script(L);
+    std::size_t limit = 100;
+    if (!lua_isnoneornil(L, 1)) {
+        if (lua_type(L, 1) != LUA_TNUMBER) return failure(L, "limit must be an integer 1..500");
+        const double lv = lua_tonumber(L, 1);
+        if (!std::isfinite(lv) || lv < 1.0 || lv > 500.0 || lv != std::floor(lv))
+            return failure(L, "limit must be an integer 1..500");
+        limit = static_cast<std::size_t>(lv);
+    }
+    std::size_t cursor = 0;
+    if (!lua_isnoneornil(L, 2)) {
+        if (lua_type(L, 2) != LUA_TNUMBER) return failure(L, "cursor must be a non-negative integer");
+        const double cv = lua_tonumber(L, 2);
+        if (!std::isfinite(cv) || cv < 0.0 || cv > 1000000.0 || cv != std::floor(cv))
+            return failure(L, "cursor must be a non-negative integer");
+        cursor = static_cast<std::size_t>(cv);
+    }
+    const auto& ovs = s.owner.text_overrides;
+    const std::string active_lang = s.owner.current_locale.code.empty()
+        ? std::string("ENG") : s.owner.current_locale.code;
+    lua_newtable(L);
+    std::size_t pushed = 0;
+    std::size_t idx = cursor;
+    for (; idx < ovs.size() && pushed < limit; ++idx) {
+        const auto& rec = ovs[idx];
+        lua_createtable(L, 0, 6);
+        lua_pushlstring(L, rec.lang.data(), rec.lang.size()); lua_setfield(L, -2, "lang");
+        number_field(L, "category", static_cast<double>(rec.category));
+        char kbuf[32]{};
+        std::snprintf(kbuf, sizeof kbuf, "%llu", static_cast<unsigned long long>(rec.key));
+        lua_pushstring(L, kbuf); lua_setfield(L, -2, "key");
+        lua_pushlstring(L, rec.text.data(), rec.text.size()); lua_setfield(L, -2, "text");
+        if (rec.script) {
+            lua_pushlstring(L, rec.script->folder.data(), rec.script->folder.size());
+            lua_setfield(L, -2, "owner");
+        }
+        const bool is_live = rec.script && rec.script->state == "on" &&
+                             !rec.script->paused.load(std::memory_order_relaxed) &&
+                             (rec.lang == "*" || rec.lang == active_lang);
+        lua_pushboolean(L, is_live ? 1 : 0); lua_setfield(L, -2, "active");
+        lua_rawseti(L, -2, static_cast<int>(++pushed));
+    }
+    if (idx < ovs.size()) lua_pushnumber(L, static_cast<double>(idx));
+    else lua_pushnil(L);
+    return 2;
+}
+
+int text_set(lua_State* L) {
+    auto& s = script(L);
+    if (!s.changes_allowed || s.console) return failure(L, "text overrides require changes approval");
+    if (lua_type(L, 1) != LUA_TNUMBER) return failure(L, "category must be an integer 0..60");
+    const double raw_cat = lua_tonumber(L, 1);
+    if (!std::isfinite(raw_cat) || raw_cat < 0.0 || raw_cat > 60.0 || raw_cat != std::floor(raw_cat))
+        return failure(L, "category must be an integer 0..60");
+    uint64_t key = 0;
+    if (!read_lua_text_key(L, 2, key))
+        return failure(L, "key must be a positive decimal uint64 string or integer");
+    if (lua_type(L, 3) != LUA_TSTRING) return failure(L, "text must be a string");
+    std::size_t tlen = 0;
+    const char* tp = lua_tolstring(L, 3, &tlen);
+    if (tlen > 8192) return failure(L, "text exceeds 8192 bytes");
+    std::string_view lang = "*";
+    if (!lua_isnoneornil(L, 4)) {
+        if (lua_type(L, 4) != LUA_TSTRING) return failure(L, "lang must be a string");
+        std::size_t llen = 0;
+        const char* lp = lua_tolstring(L, 4, &llen);
+        lang = std::string_view(lp, llen);
+    }
+    std::string err;
+    bool ok = false;
+    {
+        Watchdog::HostPause pause(s.owner.watchdog);
+        ok = apply_text_override(s, lang, static_cast<uint8_t>(raw_cat), key, std::string_view(tp, tlen), err);
+    }
+    if (!ok) return failure(L, err.empty() ? "failed setting localized text override" : err.c_str());
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+int text_revert(lua_State* L) {
+    auto& s = script(L);
+    if (!s.changes_allowed || s.console) return failure(L, "text overrides require changes approval");
+    if (lua_type(L, 1) != LUA_TNUMBER) return failure(L, "category must be an integer 0..60");
+    const double raw_cat = lua_tonumber(L, 1);
+    if (!std::isfinite(raw_cat) || raw_cat < 0.0 || raw_cat > 60.0 || raw_cat != std::floor(raw_cat))
+        return failure(L, "category must be an integer 0..60");
+    uint64_t key = 0;
+    if (!read_lua_text_key(L, 2, key))
+        return failure(L, "key must be a positive decimal uint64 string or integer");
+    std::string_view lang = "*";
+    if (!lua_isnoneornil(L, 3)) {
+        if (lua_type(L, 3) != LUA_TSTRING) return failure(L, "lang must be a string");
+        std::size_t llen = 0;
+        const char* lp = lua_tolstring(L, 3, &llen);
+        lang = std::string_view(lp, llen);
+    }
+    std::string err;
+    bool ok = false;
+    {
+        Watchdog::HostPause pause(s.owner.watchdog);
+        ok = revert_text_override(s, lang, static_cast<uint8_t>(raw_cat), key, err);
+    }
+    if (!ok && !err.empty()) return failure(L, err.c_str());
+    lua_pushboolean(L, ok ? 1 : 0);
+    return 1;
+}
+
+int text_clear(lua_State* L) {
+    auto& s = script(L);
+    if (!s.changes_allowed || s.console) return failure(L, "text overrides require changes approval");
+    {
+        Watchdog::HostPause pause(s.owner.watchdog);
+        clear_text_overrides(s);
+    }
+    lua_pushboolean(L, 1);
+    return 1;
 }
 
 template<DataTableKind K>
@@ -11079,6 +11344,9 @@ void setup_modules(lua_State* L, int globals) {
                     lua_newtable(L);
                     lua_pushcfunction(L, data_table_find<DataTableKind::Recipes>); lua_setfield(L, -2, "find");
                     lua_pushcfunction(L, data_table_info<DataTableKind::Recipes>); lua_setfield(L, -2, "info");
+                    if (script(L).manifest.lua_api >= 9) {
+                        lua_pushcfunction(L, recipes_find_by_key); lua_setfield(L, -2, "find_by_key");
+                    }
                     lua_setfield(L, -2, "recipes");
                 }
             }
@@ -11669,6 +11937,17 @@ void setup_modules(lua_State* L, int globals) {
                         lua_pushcfunction(L, render_set_resolution_scale); lua_setfield(L, -2, "set_resolution_scale");
                     }
                     lua_setfield(L, -2, "render");
+                }
+                if (script(L).manifest.lua_api >= 9) {
+                    lua_newtable(L);
+                    lua_pushcfunction(L, text_status); lua_setfield(L, -2, "status");
+                    lua_pushcfunction(L, text_list); lua_setfield(L, -2, "list");
+                    if (script(L).changes_allowed && !script(L).console) {
+                        lua_pushcfunction(L, text_set); lua_setfield(L, -2, "set");
+                        lua_pushcfunction(L, text_revert); lua_setfield(L, -2, "revert");
+                        lua_pushcfunction(L, text_clear); lua_setfield(L, -2, "clear");
+                    }
+                    lua_setfield(L, -2, "text");
                 }
             }
             if (script(L).changes_allowed && !script(L).console) {

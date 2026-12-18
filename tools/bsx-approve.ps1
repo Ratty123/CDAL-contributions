@@ -117,7 +117,28 @@ function Get-ScriptCapabilities($manifest, $files) {
         $uses = @($manifest.uses)
     }
     $dataOnly = $manifest.PSObject.Properties["data_only"] -and $manifest.data_only -eq $true
-    $hasTweaks = @($files.Keys | Where-Object { $_ -ieq "tweaks.json" }).Count -gt 0
+    $tweaksKey = $files.Keys | Where-Object { $_ -ieq "tweaks.json" } | Select-Object -First 1
+    $hasTweaks = $null -ne $tweaksKey
+    $tweaksNeedsServer = $false
+    if ($hasTweaks) {
+        $tweaksNeedsServer = $true
+        try {
+            $tText = $utf8.GetString([byte[]]$files[$tweaksKey])
+            if ($tText.Length -gt 0 -and $tText[0] -eq [char]0xFEFF) { $tText = $tText.Substring(1) }
+            $tObj = $tText | ConvertFrom-Json
+            if ($null -ne $tObj -and $tObj -is [pscustomobject]) {
+                $tweaksNeedsServer = $false
+                foreach ($prop in $tObj.PSObject.Properties) {
+                    if ($prop.Name -notin @("schema_version", "description", "strings")) {
+                        $tweaksNeedsServer = $true
+                        break
+                    }
+                }
+            }
+        } catch {
+            $tweaksNeedsServer = $true
+        }
+    }
     $luaChunks = New-Object System.Collections.Generic.List[string]
     foreach ($name in $files.Keys) {
         if ($name.ToLowerInvariant().EndsWith(".lua")) {
@@ -126,7 +147,7 @@ function Get-ScriptCapabilities($manifest, $files) {
     }
     $luaText = $luaChunks -join "`n"
 
-    $needCmd = $dataOnly -or $hasTweaks -or ($uses -contains "server_commands") -or ($uses -contains "server_stats") -or ($uses -contains "combat")
+    $needCmd = ($dataOnly -and -not $hasTweaks) -or $tweaksNeedsServer -or ($uses -contains "server_commands") -or ($uses -contains "server_stats") -or ($uses -contains "combat")
     if (-not $needCmd -and $luaText) {
         foreach ($m in $serverCmdMarkers) {
             if ($luaText.Contains($m)) { $needCmd = $true; break }

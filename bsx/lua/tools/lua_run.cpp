@@ -373,8 +373,10 @@ struct MockWorld {
         {1u, {true, false, true, 1980u}},
     };
     std::map<uint16_t, bsx::lua::RecipeTweakFields> recipe_tweaks{
-        {1u, {true, 1u, true, 0u, true, true, true, 1.0f, {4, 2}}},
+        {1u, {true, 1u, true, 0u, true, true, true, 1.0f, {4, 2}, {}, {}, {5, 3, 2, 1}, false}},
     };
+    std::vector<bsx::lua::TextOverrideEntry> text_overrides;
+    bool text_hook_installed = false;
     int32_t catch_quantity_scale = 1;
     int32_t fish_catch_mult = 1;
     int32_t bug_catch_mult = 1;
@@ -1122,7 +1124,8 @@ struct MockWorld {
                     h.has_required_knowledge_row = true; h.required_knowledge_row = rf.required_knowledge_row;
                     h.has_item_consume_type = true; h.item_consume_type = 0;
                     h.has_apply_enchant_level = true; h.apply_enchant_level = rf.apply_enchant_level;
-                    h.has_fixed_material_count = true; h.fixed_material_count = 4;
+                    h.has_fixed_material_count = true; h.fixed_material_count = static_cast<uint32_t>(rf.material_counts.size());
+                    h.has_group_material_count = true; h.group_material_count = static_cast<uint32_t>(rf.group_material_orig_counts.size());
                     rows.push_back(h);
                 }
             } else if (kind == bsx::lua::DataTableKind::Items) {
@@ -1222,7 +1225,8 @@ struct MockWorld {
                     out.has_required_knowledge_row = true; out.required_knowledge_row = it->second.required_knowledge_row;
                     out.has_item_consume_type = true; out.item_consume_type = 0;
                     out.has_apply_enchant_level = true; out.apply_enchant_level = it->second.apply_enchant_level;
-                    out.has_fixed_material_count = true; out.fixed_material_count = 4;
+                    out.has_fixed_material_count = true; out.fixed_material_count = static_cast<uint32_t>(it->second.material_counts.size());
+                    out.has_group_material_count = true; out.group_material_count = static_cast<uint32_t>(it->second.group_material_orig_counts.size());
                     return true;
                 }
             }
@@ -1571,13 +1575,65 @@ struct MockWorld {
             return true;
         };
         r.write_recipe_tweak = [](void* p, uint16_t row, const bsx::lua::RecipeTweakFields& in,
-                                    const std::vector<int64_t>* orig_counts, std::string&) -> bool {
+                                    const std::vector<int64_t>* orig_counts, std::string& err) -> bool {
             auto& cur = static_cast<MockWorld*>(p)->recipe_tweaks[row];
             if (in.set_craft_tool_row) { cur.set_craft_tool_row = true; cur.craft_tool_row = in.craft_tool_row; }
             if (in.set_required_knowledge_row) { cur.set_required_knowledge_row = true; cur.required_knowledge_row = in.required_knowledge_row; }
             if (in.set_apply_enchant_level) { cur.set_apply_enchant_level = true; cur.apply_enchant_level = in.apply_enchant_level; }
             if (in.set_material_count_scale) { cur.set_material_count_scale = true; cur.material_count_scale = in.material_count_scale; }
             if (orig_counts && !orig_counts->empty()) cur.material_counts = *orig_counts;
+            for (const auto& [slot, cnt] : in.fixed_material_counts) {
+                if (slot >= cur.material_counts.size()) {
+                    err = "recipe material slot index out of range";
+                    return false;
+                }
+                cur.material_counts[slot] = cnt;
+            }
+            if (in.restore_group_counts && !in.group_material_orig_counts.empty()) {
+                cur.group_material_orig_counts = in.group_material_orig_counts;
+            }
+            for (const auto& [slot, cnt] : in.group_material_counts) {
+                if (slot >= cur.group_material_orig_counts.size()) {
+                    err = "recipe material slot index out of range";
+                    return false;
+                }
+                cur.group_material_orig_counts[slot] = cnt;
+            }
+            return true;
+        };
+        r.find_recipe_row_by_key = [](void* p, uint32_t key, uint16_t& out_row, std::string& err) -> bool {
+            auto& m = *static_cast<MockWorld*>(p);
+            if (key == 9001u) {
+                out_row = 1u;
+                return true;
+            }
+            if (key >= 1u && key <= 500u) {
+                const uint16_t row = static_cast<uint16_t>(key);
+                if (m.recipe_tweaks.find(row) == m.recipe_tweaks.end()) {
+                    m.recipe_tweaks[row] = {
+                        true, 1u, true, 0u, true, false, false, 1.0f,
+                        {10, 10, 10, 10, 10, 10, 10, 10}, {}, {},
+                        {10, 10, 10, 10, 10, 10, 10, 10}, false
+                    };
+                }
+                out_row = row;
+                return true;
+            }
+            err = "mock recipe key not found";
+            return false;
+        };
+        r.publish_text_overrides = [](void* p, const std::vector<bsx::lua::TextOverrideEntry>& entries, std::string&) -> bool {
+            auto& m = *static_cast<MockWorld*>(p);
+            m.text_overrides = entries;
+            if (!entries.empty()) m.text_hook_installed = true;
+            return true;
+        };
+        r.text_override_status = [](void* p, bsx::lua::TextOverrideStatus& out) -> bool {
+            const auto& m = *static_cast<MockWorld*>(p);
+            out = {};
+            out.available = true;
+            out.hook_installed = m.text_hook_installed;
+            out.active_count = static_cast<uint32_t>(m.text_overrides.size());
             return true;
         };
         r.enable_wave21_event = [](void* p, bsx::lua::Wave21EventKind kind, std::string&) -> bool {

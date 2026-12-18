@@ -386,12 +386,12 @@ def diagnose(bin64: Path) -> Report:
                 obj = manifest(read_file(folder / "script.json", 65536))
                 tweaks_path = folder / "tweaks.json"
                 if obj.get("data_only"):
-                    tweaks_bytes = read_file(tweaks_path, 65536)
+                    tweaks_bytes = read_file(tweaks_path, 4 * 1024 * 1024)
                     if (folder / "main.lua").exists():
                         read_file(folder / "main.lua", 65536)
                 else:
                     read_file(folder / "main.lua", 65536)
-                    tweaks_bytes = read_file(tweaks_path, 65536) if tweaks_path.exists() else None
+                    tweaks_bytes = read_file(tweaks_path, 4 * 1024 * 1024) if tweaks_path.exists() else None
                 if tweaks_bytes is not None:
                     try:
                         tw = json.loads(tweaks_bytes.decode("utf-8-sig"))
@@ -543,20 +543,34 @@ _SNAPSHOT_MARKERS = (
 )
 
 
+def _tweaks_requires_server_commands(files: dict[str, bytes]) -> bool:
+    raw = next((data for name, data in files.items() if name.lower() == "tweaks.json"), None)
+    if raw is None:
+        return False
+    try:
+        tw = json.loads(raw.decode("utf-8-sig"))
+    except (UnicodeDecodeError, ValueError):
+        return True
+    if not isinstance(tw, dict):
+        return True
+    return any(k not in ("schema_version", "description", "strings") for k in tw.keys())
+
+
 def detect_script_capabilities(obj: dict, files: dict[str, bytes]) -> set[str]:
     """Return required INI capability keys ('Lua.ServerCommands', 'Lua.SnapshotProvider',
     'Overlay.Enabled', 'BSX.CoSave', 'BSX.Gamepad') inferred from script manifest and files."""
     caps: set[str] = set()
     uses = set(obj.get("uses", []) or [])
     has_tweaks = any(name.lower() == "tweaks.json" for name in files)
+    tweaks_needs_server = _tweaks_requires_server_commands(files) if has_tweaks else False
     lua_text = "\n".join(
         data.decode("utf-8", errors="replace")
         for name, data in files.items()
         if name.lower().endswith(".lua")
     )
     if (
-        obj.get("data_only")
-        or has_tweaks
+        (obj.get("data_only") and not has_tweaks)
+        or tweaks_needs_server
         or bool(uses & {"server_commands", "server_stats", "combat"})
         or any(m in lua_text for m in _SERVER_COMMAND_MARKERS)
     ):

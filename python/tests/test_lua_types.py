@@ -67,7 +67,7 @@ def assert_registration_coverage(actual, expected, meta):
 # different table already contains a field with the same name.
 MODULE_FIELDS = {
     "address": ["function cdal.address("],
-    "status": ["function cdal.status(", "function game.quests.status(", "function game.blood.status(", "function game.photo.status("],
+    "status": ["function cdal.status(", "function game.quests.status(", "function game.blood.status(", "function game.photo.status(", "function game.text.status("],
     "pack": ["function cdal.pack("],
     "patch": ["function cdal.patch("],
     "rule": ["function cdal.rule("],
@@ -194,7 +194,7 @@ MODULE_FIELDS = {
     "damage_result": ["function game.combat.damage_result("],
     "has_item": ["function game.equipment.has_item("],
     "count": ["function game.inventory.count("],
-    "list": ["function game.inventory.list(", "function game.stats.list("],
+    "list": ["function game.inventory.list(", "function game.stats.list(", "function game.text.list("],
     "find": [
         "function game.items.find(",
         "function game.categories.find(",
@@ -227,6 +227,7 @@ MODULE_FIELDS = {
     "stores": ["---@field stores BsxStores", "game.stores = {}"],
     "craft_tools": ["---@field craft_tools BsxCraftTools", "game.craft_tools = {}"],
     "recipes": ["---@field recipes BsxRecipes", "game.recipes = {}"],
+    "find_by_key": ["function game.recipes.find_by_key("],
     "factions": ["---@field factions BsxFactions", "game.factions = {}"],
     "fishing": ["---@field fishing BsxFishing", "game.fishing = {}"],
     "pets": ["---@field pets BsxPets", "game.pets = {}"],
@@ -267,7 +268,7 @@ MODULE_FIELDS = {
     "float": ["function config.float("],
     "bool": ["function config.bool("],
     "string": ["function config.string("],
-    "set": ["function config.set("],
+    "set": ["function config.set(", "function game.text.set("],
     "save": ["function config.save("],
     "config": ["config = {}", "---@field config BsxConfig"],
     "api_version": ["---@field api_version integer"],
@@ -378,7 +379,7 @@ MODULE_FIELDS = {
     "has": ["function game.buffs.has("],
     "apply": ["function game.buffs.apply("],
     "remove": ["function game.inventory.remove(", "function game.buffs.remove("],
-    "clear": ["function game.buffs.clear("],
+    "clear": ["function game.buffs.clear(", "function game.text.clear("],
     "damage_dealt_scale": ["function game.combat.damage_dealt_scale("],
     "set_damage_dealt_scale": ["function game.combat.set_damage_dealt_scale("],
     "damage_taken_scale": ["function game.combat.damage_taken_scale("],
@@ -593,6 +594,8 @@ MODULE_FIELDS = {
     "antigrav_pulse": ["function game.physics.antigrav_pulse("],
     "apply_bone_impulse": ["function game.physics.apply_bone_impulse("],
     "photo": ["---@field photo BsxPhoto", "game.photo = {}"],
+    "text": ["---@field text BsxText", "game.text = {}"],
+    "revert": ["function game.text.revert("],
     "availability": ["function game.photo.availability("],
     "bones": ["function game.photo.bones("],
     "play_pose": ["function game.photo.play_pose("],
@@ -731,7 +734,7 @@ def test_registered_tables_and_functions_are_typed():
         assert_registration_coverage(registrations(text), expected, meta)
     assert_registration_coverage(sandbox_names, SANDBOX_FIELDS, meta)
     for text, expected, repeated in [
-        (modules, MODULE_FIELDS, {"mem": 2, "config": 2, "list": 4, "add": 3, "equip": 2, "unequip": 2, "find": 9, "info": 9, "status": 4, "active": 3, "remove": 2, "available": 2, "catalog": 2, "reset": 4, "__call": 3, "__metatable": 3}),
+        (modules, MODULE_FIELDS, {"mem": 2, "config": 2, "list": 5, "add": 3, "equip": 2, "unequip": 2, "find": 9, "info": 9, "status": 5, "set": 2, "clear": 2, "active": 3, "remove": 2, "available": 2, "catalog": 2, "reset": 4, "__call": 3, "__metatable": 3}),
         (sandbox, SANDBOX_FIELDS, {"require": 2}), (save, SAVE_FIELDS, {}),  # native or folder require
         (bus, BUS_FIELDS, {}),
         (ui, UI_FIELDS, {}),

@@ -18,6 +18,7 @@
 #include "action_reader.hpp"
 #include "cutscene_handle.hpp"
 #include "photo_pose_runtime.hpp"
+#include "text_override_runtime.hpp"
 #include <cdal/cdal.h>
 #include <cdal/ids.hpp>
 #ifdef CDAL_HAS_HOOKS
@@ -13670,6 +13671,8 @@ struct GenericTableLayoutPod {
     std::uintptr_t off_recipe_apply_enchant = 0;
     std::uintptr_t off_recipe_fixed_mats = 0;
     std::uintptr_t off_fixed_mat_count = 0;
+    std::uintptr_t off_recipe_group_mats = 0;
+    std::uintptr_t off_group_mat_count = 8;
     std::uintptr_t off_item_category_row = 0;
     std::uintptr_t off_item_type = 0;
     std::uintptr_t off_item_max_stack = 0;
@@ -13726,6 +13729,8 @@ struct GenericSlotPod {
     bool apply_enchant_level = false;
     bool has_fixed_material_count = false;
     uint32_t fixed_material_count = 0;
+    bool has_group_material_count = false;
+    uint32_t group_material_count = 0;
     bool has_category_row = false;
     uint16_t category_row = 0;
     bool has_item_type = false;
@@ -13970,6 +13975,13 @@ int seh_read_generic_slot(const GenericTableLayoutPod* lay, std::uintptr_t rows,
                 out->fixed_material_count = cnt;
             }
         }
+        if (lay->off_recipe_group_mats) {
+            uint32_t cnt = 0;
+            if (seh_copy(&cnt, reinterpret_cast<const void*>(row_ptr + lay->off_recipe_group_mats + 8), sizeof cnt)) {
+                out->has_group_material_count = true;
+                out->group_material_count = cnt;
+            }
+        }
         if (lay->off_item_category_row) {
             uint16_t v = 0;
             if (seh_copy(&v, reinterpret_cast<const void*>(row_ptr + lay->off_item_category_row), sizeof v) && v != 0xFFFFu) {
@@ -14124,6 +14136,11 @@ bool load_generic_table_layout(DataTableKind kind, GenericTableLayoutPod& lay, s
         (void)req_val(cdal::ids::MultiChangeInfo::ApplyEnchantLevel, lay.off_recipe_apply_enchant);
         (void)req_val(cdal::ids::MultiChangeInfo::FixedMaterials, lay.off_recipe_fixed_mats);
         (void)req_val(cdal::ids::FixedMaterialData::Count, lay.off_fixed_mat_count);
+        if (lay.off_recipe_fixed_mats) {
+            // MultiChangeInfo::_recipeItemGroupInfoList sits immediately after _fixedMaterialDataList (+0x10).
+            lay.off_recipe_group_mats = lay.off_recipe_fixed_mats + 0x10u;
+            lay.off_group_mat_count = 0x8u;
+        }
         break;
     case DataTableKind::Items:
         lay.key_size = 4;
@@ -14205,6 +14222,8 @@ TableRowHit pod_to_hit(const GenericSlotPod& p) {
     h.apply_enchant_level = p.apply_enchant_level;
     h.has_fixed_material_count = p.has_fixed_material_count;
     h.fixed_material_count = p.fixed_material_count;
+    h.has_group_material_count = p.has_group_material_count;
+    h.group_material_count = p.group_material_count;
     h.has_category_row = p.has_category_row;
     h.category_row = p.category_row;
     h.has_item_type = p.has_item_type;
@@ -14578,9 +14597,68 @@ struct RecipeTweakPod {
     bool apply_enchant_level = false;
     bool set_material_count_scale = false;
     float material_count_scale = 1.0f;
+    bool write_fixed_counts = false;
+    bool has_fixed_overrides = false;
+    uint32_t max_fixed_slot = 0;
     uint32_t mat_count = 0;
     int64_t mat_orig[32]{};
+    bool fixed_override_mask[32]{};
+    int64_t fixed_override_val[32]{};
+    bool write_group_counts = false;
+    bool restore_group_counts = false;
+    bool has_group_overrides = false;
+    uint32_t max_group_slot = 0;
+    uint32_t group_count = 0;
+    int64_t group_orig[32]{};
+    bool group_override_mask[32]{};
+    int64_t group_override_val[32]{};
 };
+
+int seh_find_recipe_row_by_key(const GenericTableLayoutPod* lay, std::uintptr_t rows,
+                               std::uintptr_t empty_row, uint32_t capacity,
+                               uint32_t target_key, uint16_t& out_row) noexcept {
+    __try {
+        const uint32_t lim = capacity < 65536u ? capacity : 65535u;
+        for (uint32_t i = 0; i < lim; ++i) {
+            std::uintptr_t row_ptr = 0;
+            const std::uintptr_t entry_addr = rows + static_cast<std::uintptr_t>(i) * lay->stride;
+            if (!seh_copy(&row_ptr, reinterpret_cast<const void*>(entry_addr + lay->off_entry_row), sizeof row_ptr)) continue;
+            if (!row_ptr || (empty_row && row_ptr == empty_row)) continue;
+            uint32_t k32 = 0;
+            if (!seh_copy(&k32, reinterpret_cast<const void*>(row_ptr + lay->off_key), sizeof k32)) continue;
+            if (k32 == target_key) {
+                out_row = static_cast<uint16_t>(i);
+                return 0;
+            }
+        }
+        return 1;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return 2;
+    }
+}
+
+bool find_recipe_row_by_key(void*, uint32_t key, uint16_t& out_row, std::string& error) {
+    out_row = 0;
+    GenericTableLayoutPod lay{};
+    if (!load_generic_table_layout(DataTableKind::Recipes, lay, error)) return false;
+    uint32_t capacity = 0, pool_size = 0;
+    std::uintptr_t rows = 0, empty_row = 0, pool = 0;
+    const int hrc = seh_read_generic_table_header(&lay, capacity, rows, empty_row, pool, pool_size);
+    if (hrc != 0 || capacity == 0 || capacity > 65535) {
+        error = hrc == 1 ? "MultiChangeInfoManager not loaded yet" : "failed reading MultiChangeInfoManager header";
+        return false;
+    }
+    const int frc = seh_find_recipe_row_by_key(&lay, rows, empty_row, capacity, key, out_row);
+    if (frc == 1) {
+        error = "recipe key not found in MultiChangeInfoManager";
+        return false;
+    }
+    if (frc != 0) {
+        error = "failed scanning MultiChangeInfoManager for recipe key";
+        return false;
+    }
+    return true;
+}
 
 int seh_recipe_tweak_op(const GenericTableLayoutPod* lay, uint16_t row,
                         bool write, RecipeTweakPod* f) noexcept {
@@ -14629,15 +14707,19 @@ int seh_recipe_tweak_op(const GenericTableLayoutPod* lay, uint16_t row,
                 }
             }
         }
-        if (!write || f->set_material_count_scale) {
+        if (!write || f->write_fixed_counts) {
             if (!lay->off_recipe_fixed_mats) {
                 if (write) return 4;
             } else {
                 std::uintptr_t arr = 0;
                 uint32_t cnt = 0;
-                if (seh_copy(&arr, reinterpret_cast<const void*>(base + lay->off_recipe_fixed_mats), sizeof arr) &&
-                    seh_copy(&cnt, reinterpret_cast<const void*>(base + lay->off_recipe_fixed_mats + 8), sizeof cnt) &&
-                    arr && cnt > 0) {
+                const bool have_vec =
+                    seh_copy(&arr, reinterpret_cast<const void*>(base + lay->off_recipe_fixed_mats), sizeof arr) &&
+                    seh_copy(&cnt, reinterpret_cast<const void*>(base + lay->off_recipe_fixed_mats + 8), sizeof cnt);
+                if (write && f->has_fixed_overrides) {
+                    if (!have_vec || !arr || f->max_fixed_slot >= cnt || f->max_fixed_slot >= 32u) return 5;
+                }
+                if (have_vec && arr && cnt > 0) {
                     const uint32_t capped = cnt < 32u ? cnt : 32u;
                     if (!write) {
                         f->mat_count = capped;
@@ -14646,20 +14728,57 @@ int seh_recipe_tweak_op(const GenericTableLayoutPod* lay, uint16_t row,
                             (void)seh_copy(&f->mat_orig[i], reinterpret_cast<const void*>(c_addr), sizeof(int64_t));
                         }
                     } else {
-                        const uint32_t lim = f->mat_count < capped ? f->mat_count : capped;
                         const float sc = f->material_count_scale;
-                        for (uint32_t i = 0; i < lim; ++i) {
-                            const auto c_addr = arr + static_cast<std::uintptr_t>(i) * 0x20u + lay->off_fixed_mat_count;
-                            if (!writable_target(c_addr, sizeof(int64_t))) return 3;
-                            const int64_t orig_c = f->mat_orig[i];
-                            int64_t next_c = orig_c;
-                            if (orig_c > 0) {
+                        for (uint32_t i = 0; i < capped; ++i) {
+                            const bool has_ov = f->fixed_override_mask[i];
+                            const bool has_orig = i < f->mat_count;
+                            if (!has_ov && !has_orig) continue;
+                            int64_t next_c = has_orig ? f->mat_orig[i] : 0;
+                            if (has_ov) {
+                                next_c = f->fixed_override_val[i];
+                            } else if (f->set_material_count_scale && next_c > 0) {
                                 if (sc <= 0.0f) {
                                     next_c = 0;
                                 } else {
-                                    next_c = clamp_llround_pos(static_cast<double>(orig_c) * static_cast<double>(sc), 0);
+                                    next_c = clamp_llround_pos(static_cast<double>(next_c) * static_cast<double>(sc), 0);
                                 }
                             }
+                            const auto c_addr = arr + static_cast<std::uintptr_t>(i) * 0x20u + lay->off_fixed_mat_count;
+                            if (!writable_target(c_addr, sizeof(int64_t))) return 3;
+                            *reinterpret_cast<int64_t*>(c_addr) = next_c;
+                        }
+                    }
+                }
+            }
+        }
+        if (!write || f->write_group_counts) {
+            if (!lay->off_recipe_group_mats) {
+                if (write) return 4;
+            } else {
+                std::uintptr_t arr = 0;
+                uint32_t cnt = 0;
+                const bool have_vec =
+                    seh_copy(&arr, reinterpret_cast<const void*>(base + lay->off_recipe_group_mats), sizeof arr) &&
+                    seh_copy(&cnt, reinterpret_cast<const void*>(base + lay->off_recipe_group_mats + 8), sizeof cnt);
+                if (write && f->has_group_overrides) {
+                    if (!have_vec || !arr || f->max_group_slot >= cnt || f->max_group_slot >= 32u) return 5;
+                }
+                if (have_vec && arr && cnt > 0) {
+                    const uint32_t capped = cnt < 32u ? cnt : 32u;
+                    if (!write) {
+                        f->group_count = capped;
+                        for (uint32_t i = 0; i < capped; ++i) {
+                            const auto c_addr = arr + static_cast<std::uintptr_t>(i) * 0x18u + lay->off_group_mat_count;
+                            (void)seh_copy(&f->group_orig[i], reinterpret_cast<const void*>(c_addr), sizeof(int64_t));
+                        }
+                    } else {
+                        for (uint32_t i = 0; i < capped; ++i) {
+                            const bool has_ov = f->group_override_mask[i];
+                            const bool has_orig = i < f->group_count;
+                            if (!has_ov && (!has_orig || !f->restore_group_counts)) continue;
+                            const int64_t next_c = has_ov ? f->group_override_val[i] : f->group_orig[i];
+                            const auto c_addr = arr + static_cast<std::uintptr_t>(i) * 0x18u + lay->off_group_mat_count;
+                            if (!writable_target(c_addr, sizeof(int64_t))) return 3;
                             *reinterpret_cast<int64_t*>(c_addr) = next_c;
                         }
                     }
@@ -14688,6 +14807,7 @@ bool read_recipe_tweak(void*, uint16_t row, RecipeTweakFields& out, std::string&
     out.set_apply_enchant_level = pod.set_apply_enchant_level;
     out.apply_enchant_level = pod.apply_enchant_level;
     out.material_counts.assign(pod.mat_orig, pod.mat_orig + pod.mat_count);
+    out.group_material_orig_counts.assign(pod.group_orig, pod.group_orig + pod.group_count);
     return true;
 }
 
@@ -14705,15 +14825,44 @@ bool write_recipe_tweak(void*, uint16_t row, const RecipeTweakFields& in,
     pod.apply_enchant_level = in.apply_enchant_level;
     pod.set_material_count_scale = in.set_material_count_scale;
     pod.material_count_scale = in.material_count_scale;
+    pod.write_fixed_counts = in.set_material_count_scale || !in.fixed_material_counts.empty();
     if (orig_counts) {
         const uint32_t n = static_cast<uint32_t>((std::min<std::size_t>)(orig_counts->size(), 32u));
         pod.mat_count = n;
         for (uint32_t i = 0; i < n; ++i) pod.mat_orig[i] = (*orig_counts)[i];
     }
+    for (const auto& [slot, count] : in.fixed_material_counts) {
+        if (slot >= 32u) {
+            error = "recipe fixed material slot index out of range (max 31)";
+            return false;
+        }
+        pod.has_fixed_overrides = true;
+        if (slot > pod.max_fixed_slot) pod.max_fixed_slot = slot;
+        pod.fixed_override_mask[slot] = true;
+        pod.fixed_override_val[slot] = count;
+    }
+    pod.write_group_counts = in.restore_group_counts || !in.group_material_counts.empty();
+    pod.restore_group_counts = in.restore_group_counts;
+    if (!in.group_material_orig_counts.empty()) {
+        const uint32_t gn = static_cast<uint32_t>((std::min<std::size_t>)(in.group_material_orig_counts.size(), 32u));
+        pod.group_count = gn;
+        for (uint32_t i = 0; i < gn; ++i) pod.group_orig[i] = in.group_material_orig_counts[i];
+    }
+    for (const auto& [slot, count] : in.group_material_counts) {
+        if (slot >= 32u) {
+            error = "recipe group material slot index out of range (max 31)";
+            return false;
+        }
+        pod.has_group_overrides = true;
+        if (slot > pod.max_group_slot) pod.max_group_slot = slot;
+        pod.group_override_mask[slot] = true;
+        pod.group_override_val[slot] = count;
+    }
     const int rc = seh_recipe_tweak_op(&lay, row, true, &pod);
     if (rc == 1) { error = "recipe row not loaded in MultiChangeInfoManager"; return false; }
     if (rc == 3) { error = "MultiChangeInfo definition row memory is not writable"; return false; }
     if (rc == 4) { error = "requested MultiChangeInfo offset unavailable on this build"; return false; }
+    if (rc == 5) { error = "recipe material slot index out of range"; return false; }
     if (rc != 0) { error = "failed writing MultiChangeInfo fields"; return false; }
     return true;
 }
@@ -19872,6 +20021,13 @@ Requirements cdal_requirements() {
     out.read_dye_palettes = server_queue::read_dye_palettes;
     out.read_recipe_tweak = server_queue::read_recipe_tweak;
     out.write_recipe_tweak = server_queue::write_recipe_tweak;
+    out.find_recipe_row_by_key = server_queue::find_recipe_row_by_key;
+    out.publish_text_overrides = +[](void*, const std::vector<TextOverrideEntry>& entries, std::string& error) {
+        return text_override_runtime::publish(entries, error);
+    };
+    out.text_override_status = +[](void*, TextOverrideStatus& st) {
+        return text_override_runtime::status(st);
+    };
     out.enable_wave21_event = wave21_api::enable_wave21_event;
     out.drain_wave21_events = wave21_api::drain_wave21_events;
     out.get_observed_pets = wave21_api::get_observed_pets;

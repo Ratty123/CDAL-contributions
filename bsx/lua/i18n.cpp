@@ -1048,6 +1048,10 @@ void poll_locale_events(Runtime& r) {
         r.has_locale_obs = true;
         r.last_locale_revision = next.revision;
         r.current_locale = next;
+        if (!r.text_overrides.empty()) {
+            std::string ignored;
+            (void)reconcile_text_overrides(r, ignored);
+        }
         return;
     }
     r.last_locale_revision = next.revision;
@@ -1056,6 +1060,11 @@ void poll_locale_events(Runtime& r) {
     const bool source_changed = (next.source != r.current_locale.source);
     r.current_locale = next;
     if (!code_changed && !source_changed) return;
+
+    if (code_changed && !r.text_overrides.empty()) {
+        std::string ignored;
+        (void)reconcile_text_overrides(r, ignored);
+    }
 
     bool status_dirty = false;
     for (auto& s : r.scripts) {

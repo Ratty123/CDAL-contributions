@@ -291,3 +291,24 @@ def test_language_setting_in_core_and_overlay_inis(tmp_path):
     assert report.problems == 2
     assert "[BSX] Language: expected auto or a game language code" in text
     assert "[Overlay] Language: expected auto or a game language code" in text
+
+
+def test_large_strings_only_tweaks_pack_does_not_require_server_commands(tmp_path):
+    root = install(tmp_path)
+    (root / "BSX/plugins/BSX.Lua.dll.ini").write_text("[Lua]\nServerCommands=0\n", encoding="utf-8")
+    pack = root / "BSX/scripts/text_pack"
+    pack.mkdir()
+    (pack / "script.json").write_text(json.dumps({
+        "name": "TextPack", "version": "1.0", "lua_api": 9, "changes": True, "data_only": True,
+    }), encoding="utf-8")
+    entries = {str(100000 + i): ("Localized item override text payload " * 3) + str(i) for i in range(700)}
+    raw = json.dumps({"schema_version": 7, "strings": {"ENG": {"7": entries}}})
+    assert len(raw.encode("utf-8")) > 65536
+    (pack / "tweaks.json").write_text(raw, encoding="utf-8")
+
+    assert doctor.approve(root, ["text_pack"]) == 1
+    lua_ini = (root / "BSX/plugins/BSX.Lua.dll.ini").read_text(encoding="utf-8")
+    assert "ServerCommands=0" in lua_ini
+    assert "ServerCommands=1" not in lua_ini
+    assert doctor.diagnose(root).problems == 0
+

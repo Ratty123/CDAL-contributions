@@ -264,6 +264,17 @@
     "on_wind", "on_conquest_gauge", "on_boss_rush_limit",
   ]);
 
+  function needsSchemaV7(o: Record<string, any>): boolean {
+    if (o.strings && typeof o.strings === "object" && Object.keys(o.strings).length > 0) return true;
+    if (o.recipes && typeof o.recipes === "object") {
+      for (const [k, v] of Object.entries(o.recipes) as [string, any][]) {
+        if (k.startsWith("key:")) return true;
+        if (v && (v.fixed_material_counts !== undefined || v.group_material_counts !== undefined)) return true;
+      }
+    }
+    return false;
+  }
+
   function needsSchemaV6(o: Record<string, any>): boolean {
     for (const sec of ["camera", "gamepad", "hud", "blood", "physics"]) {
       const m = o[sec];
@@ -305,7 +316,8 @@
       : { schema_version: 2, items: {}, gameplay: {}, hooks: [] };
     if (base.schema_version === undefined) base.schema_version = 2;
     mut(base);
-    if (needsSchemaV6(base)) base.schema_version = 6;
+    if (needsSchemaV7(base)) base.schema_version = Math.max(Number(base.schema_version) || 2, 7);
+    else if (needsSchemaV6(base)) base.schema_version = Math.max(Number(base.schema_version) || 2, 6);
     else if (needsSchemaV5(base)) base.schema_version = Math.max(Number(base.schema_version) || 2, 5);
     else if (needsSchemaV4(base)) base.schema_version = Math.max(Number(base.schema_version) || 2, 4);
     else if (needsSchemaV3(base)) base.schema_version = Math.max(Number(base.schema_version) || 2, 3);

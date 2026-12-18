@@ -215,6 +215,7 @@ HELPERS = {
     "bsx.tween.cancel_all": (4, None, ()),
     "game.recipes.find": (7, None, ()),
     "game.recipes.info": (7, None, ()),
+    "game.recipes.find_by_key": (9, None, ()),
     "game.tweaks.set_recipe": (7, "changes", ()),
     "game.tweaks.revert_recipe": (7, "changes", ()),
     "game.tweaks.recipe_list": (7, None, ()),
@@ -518,6 +519,11 @@ HELPERS = {
     "game.photo.set_light": (9, "changes", ()),
     "game.photo.set_lantern_suppressed": (9, "changes", ()),
     "game.photo.reset": (9, "changes", ()),
+    "game.text.status": (9, None, ()),
+    "game.text.list": (9, None, ()),
+    "game.text.set": (9, "changes", ()),
+    "game.text.revert": (9, "changes", ()),
+    "game.text.clear": (9, "changes", ()),
 }
 
 # Fallback when the guide is not next to this tool; the guide's table wins.

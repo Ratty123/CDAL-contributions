@@ -1973,6 +1973,27 @@ function cdal.clock_rate(factor) end
 ---@field required_knowledge_row? integer # KnowledgeInfo ordinal (`0..65535`).
 ---@field apply_enchant_level? boolean
 ---@field material_count_scale? number # Material count scale multiplier (`0.0..10.0`).
+---@field fixed_material_counts? table<integer|string, integer> # Per-slot overrides for `fixed_material_data_list[slot].count` (`0..31` -> `0..1000000000`).
+---@field group_material_counts? table<integer|string, integer> # Per-slot overrides for `recipe_item_group_info_list[slot].count` (`0..31` -> `0..1000000000`).
+
+---@class BsxTextStatus # Lua API 9+, localized text override runtime status (`LocalizationStringBase::GetText`).
+---@field available boolean
+---@field hook_installed boolean
+---@field active_count integer
+---@field hits integer
+---@field registered_count integer
+---@field language string
+---@field reason? string
+
+---@class BsxTextOverrideEntry # Lua API 9+, one registered localized text override.
+---@field lang string
+---@field category integer
+---@field key string
+---@field text string
+---@field owner? string
+---@field active boolean
+
+---@class BsxText # Lua API 9+, runtime localized string overrides (`LocalizationStringBase::GetText`).
 
 ---@class BsxDyeColorGroup
 ---@field row integer
@@ -2576,6 +2597,7 @@ function cdal.clock_rate(factor) end
 ---@field abilities BsxAbilities # Safe, Lua API 10+
 ---@field projectiles BsxProjectiles # Changes approval, Lua API 10+
 ---@field photo BsxPhoto # Lua API 9+, native Photo Studio posing, expressions, look-at, 19-bone gizmo/IK, cloth/wind, local time scale, and studio lights.
+---@field text BsxText # Lua API 9+, runtime localized string overrides (`LocalizationStringBase::GetText`).
 ---@field request BsxRequest # Lua API 3, approved changes script only; absent from console.
 game = {}
 ---@type BsxEquipment
@@ -2645,6 +2667,8 @@ game.blood = {}
 game.physics = {}
 ---@type BsxPhoto
 game.photo = {}
+---@type BsxText
+game.text = {}
 ---@type BsxRequest
 game.request = {}
 
@@ -3747,13 +3771,19 @@ function game.appearance.visual_items() end
 ---@return integer|string|nil next_or_reason
 function game.recipes.find(query, limit, cursor) end
 
----Read a loaded `RecipeInfo` row (`row`, `key`, `name`, `craft_tool_row`, `required_knowledge_row`, `item_consume_type`, `apply_enchant_level`, `fixed_material_count`). Safe, Lua API 7+.
+---Read a loaded `RecipeInfo` row (`row`, `key`, `name`, `craft_tool_row`, `required_knowledge_row`, `item_consume_type`, `apply_enchant_level`, `fixed_material_count`, `group_material_count`). Safe, Lua API 7+.
 ---@param row integer # Recipe row ordinal `0..65534`.
 ---@return table? info
 ---@return string? reason
 function game.recipes.info(row) end
 
----Override `RecipeInfo` definition fields (`craft_tool_row`, `required_knowledge_row`, `apply_enchant_level`, `material_count_scale`) (`[Lua] ServerCommands=1`). Changes approval, Lua API 7+.
+---Resolve a serialized `MultiChangeInfo._key` (`uint32`) to its loaded `RecipeInfo` row ordinal (`0..65534`). Safe, Lua API 9+.
+---@param key integer # Serialized `MultiChangeInfo._key`.
+---@return integer? row
+---@return string? reason
+function game.recipes.find_by_key(key) end
+
+---Override `RecipeInfo` definition fields (`craft_tool_row`, `required_knowledge_row`, `apply_enchant_level`, `material_count_scale`, `fixed_material_counts`, `group_material_counts`) (`[Lua] ServerCommands=1`). Changes approval, Lua API 7+.
 ---@param row integer # Recipe definition row ordinal `0..65535`.
 ---@param fields BsxRecipeTweakFields
 ---@return boolean? ok
@@ -5935,6 +5965,40 @@ function game.photo.set_lantern_suppressed(suppressed) end
 ---@return boolean? ok
 ---@return string? reason
 function game.photo.reset() end
+
+---Return localized text override hook availability, active count, hit count, and active `BSX.Locale/1` language code. Safe, Lua API 9+.
+---@return BsxTextStatus status
+function game.text.status() end
+
+---List registered localized text overrides (paginated, up to 500 per call). Safe, Lua API 9+.
+---@param limit? integer # Page size `1..500` (default `100`).
+---@param cursor? integer # Zero-based offset (default `0`).
+---@return BsxTextOverrideEntry[]? entries
+---@return integer|string|nil next_or_reason
+function game.text.list(limit, cursor) end
+
+---Override a `.paloc` localized string returned by `LocalizationStringBase::GetText` for `(category, key)` in `lang` (default `"*"` for all languages, or a canonical code like `"ENG"` / `"KOR"`). Works without `[Lua] ServerCommands=1`. Changes approval, Lua API 9+.
+---@param category integer # `.paloc` category `0..60` (e.g. `7` = Item, `9` = Knowledge).
+---@param key string|integer # Positive uint64 `.paloc` entry ID (decimal string recommended for full 64-bit precision).
+---@param text string # Replacement UTF-8 string (up to 8192 bytes).
+---@param lang? string # Canonical language code (`"ENG"`, `"KOR"`, etc.) or `"*"` (default `"*"`).
+---@return boolean? ok
+---@return string? reason
+function game.text.set(category, key, text, lang) end
+
+---Revert this script's localized text override for `(category, key, lang)`. Changes approval, Lua API 9+.
+---@param category integer
+---@param key string|integer
+---@param lang? string # Canonical language code or `"*"` (default `"*"`).
+---@return boolean? reverted
+---@return string? reason
+function game.text.revert(category, key, lang) end
+
+---Clear all localized text overrides registered by this script. Changes approval, Lua API 9+.
+---@return boolean? ok
+---@return string? reason
+function game.text.clear() end
+
 
 
 

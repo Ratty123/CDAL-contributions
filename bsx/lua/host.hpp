@@ -154,6 +154,8 @@ struct TableRowHit {
     bool apply_enchant_level = false;
     bool has_fixed_material_count = false;
     uint32_t fixed_material_count = 0;
+    bool has_group_material_count = false;
+    uint32_t group_material_count = 0;
     bool has_category_row = false;
     uint16_t category_row = 0;
     bool has_item_type = false;
@@ -209,6 +211,24 @@ struct RecipeTweakFields {
     bool set_material_count_scale = false;
     float material_count_scale = 1.0f;
     std::vector<int64_t> material_counts;
+    std::map<uint32_t, int64_t> fixed_material_counts;
+    std::map<uint32_t, int64_t> group_material_counts;
+    std::vector<int64_t> group_material_orig_counts;
+    bool restore_group_counts = false;
+};
+
+struct TextOverrideEntry {
+    uint8_t category = 0;
+    uint64_t key = 0;
+    std::string text;
+};
+
+struct TextOverrideStatus {
+    bool available = false;
+    bool hook_installed = false;
+    uint32_t active_count = 0;
+    uint64_t hits = 0;
+    std::string reason;
 };
 
 struct DyeColorGroupEntry {
@@ -1787,6 +1807,10 @@ struct Requirements {
     bool (*damage_result)(void*, uint64_t owner, uint32_t ticket, DamageResult& out) = nullptr;
     bool (*audio_post_banked)(void*, std::string_view event, std::string_view bank,
                               uint32_t& playing_id, std::string& detail) = nullptr;
+    // Lua API 9+ recipe serialized-key lookup and localized text overrides (append-only)
+    bool (*find_recipe_row_by_key)(void*, uint32_t key, uint16_t& out_row, std::string& error) = nullptr;
+    bool (*publish_text_overrides)(void*, const std::vector<TextOverrideEntry>& entries, std::string& error) = nullptr;
+    bool (*text_override_status)(void*, TextOverrideStatus& out) = nullptr;
 };
 
 Limits configured_limits(const bsx_interface&);

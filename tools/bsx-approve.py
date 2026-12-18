@@ -185,16 +185,30 @@ def manifest(data: bytes) -> dict:
     return obj
 
 
+def _tweaks_requires_server_commands(files: dict[str, bytes]) -> bool:
+    raw = next((data for name, data in files.items() if name.lower() == "tweaks.json"), None)
+    if raw is None:
+        return False
+    try:
+        tw = json.loads(raw.decode("utf-8-sig"))
+    except (UnicodeDecodeError, ValueError):
+        return True
+    if not isinstance(tw, dict):
+        return True
+    return any(k not in ("schema_version", "description", "strings") for k in tw.keys())
+
+
 def detect_script_capabilities(obj: dict, files: dict[str, bytes]) -> set[str]:
     caps: set[str] = set()
     uses = set(obj.get("uses", []) or [])
     has_tweaks = any(name.lower() == "tweaks.json" for name in files)
+    tweaks_needs_server = _tweaks_requires_server_commands(files) if has_tweaks else False
     lua_text = "\n".join(
         data.decode("utf-8", errors="replace")
         for name, data in files.items()
         if name.lower().endswith(".lua")
     )
-    if (obj.get("data_only") or has_tweaks
+    if ((obj.get("data_only") and not has_tweaks) or tweaks_needs_server
             or bool(uses & {"server_commands", "server_stats", "combat"})
             or any(m in lua_text for m in _SERVER_COMMAND_MARKERS)):
         caps.add("Lua.ServerCommands")

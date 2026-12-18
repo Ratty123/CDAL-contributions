@@ -1011,6 +1011,39 @@ fn write_zip_bundle(out_zip: &Path, entries: &[(String, Vec<u8>)]) -> Result<u64
     Ok(buf.len() as u64)
 }
 
+fn is_valid_text_override_lang(raw: &str) -> bool {
+    let trimmed = raw.trim_matches(|c| c == ' ' || c == '\t');
+    if trimmed == "*" {
+        return true;
+    }
+    let up: String = trimmed
+        .chars()
+        .map(|c| if c == '_' { '-' } else { c.to_ascii_uppercase() })
+        .collect();
+    matches!(
+        up.as_str(),
+        "ENG" | "GER" | "FRE" | "SPA-ES" | "SPA-MX" | "ITA" | "POL" | "POR-BR"
+        | "RUS" | "TUR" | "JPN" | "KOR" | "ZHO-CN" | "ZHO-TW" | "ARA"
+        | "EN" | "DE" | "FR" | "ES-ES" | "ES-MX" | "IT" | "PL" | "PT-BR"
+        | "RU" | "TR" | "JA" | "KO" | "ZH-CN" | "ZH-TW" | "AR"
+    )
+}
+
+fn tweaks_requires_server_commands(path: &Path) -> bool {
+    let Ok(raw) = fs::read_to_string(path) else {
+        return true;
+    };
+    let text = raw.strip_prefix('\u{feff}').unwrap_or(&raw);
+    let Ok(v) = serde_json::from_str::<Value>(text) else {
+        return true;
+    };
+    let Some(obj) = v.as_object() else {
+        return true;
+    };
+    obj.keys()
+        .any(|k| !matches!(k.as_str(), "schema_version" | "description" | "strings"))
+}
+
 pub(crate) fn validate_tweaks_file(source_dir: &Path, warnings: &mut Vec<String>) {
     let tweaks_path = source_dir.join("tweaks.json");
     if !tweaks_path.is_file() {
@@ -1020,7 +1053,8 @@ pub(crate) fn validate_tweaks_file(source_dir: &Path, warnings: &mut Vec<String>
         warnings.push("[Warn] tweaks.json: could not read file".into());
         return;
     };
-    let v: Value = match serde_json::from_str(&raw) {
+    let text = raw.strip_prefix('\u{feff}').unwrap_or(&raw);
+    let v: Value = match serde_json::from_str(text) {
         Ok(v) => v,
         Err(e) => {
             warnings.push(format!("[Warn] tweaks.json: invalid JSON ({e})"));
@@ -1032,16 +1066,17 @@ pub(crate) fn validate_tweaks_file(source_dir: &Path, warnings: &mut Vec<String>
         return;
     };
     if let Some(sv) = obj.get("schema_version") {
-        let ok = sv.as_u64().map(|n| (1..=6).contains(&n)).unwrap_or(false);
+        let ok = sv.as_u64().map(|n| (1..=7).contains(&n)).unwrap_or(false);
         if !ok {
-            warnings.push("[Warn] tweaks.json: schema_version must be 1, 2, 3, 4, 5, or 6".into());
+            warnings.push("[Warn] tweaks.json: schema_version must be 1..7".into());
         }
     }
     for k in obj.keys() {
         if !matches!(
             k.as_str(),
             "schema_version" | "description" | "items" | "gameplay" | "hooks" | "stores"
-            | "buffs" | "craft_tools" | "recipes" | "camera" | "gamepad" | "hud" | "blood" | "physics"
+            | "buffs" | "craft_tools" | "recipes" | "camera" | "gamepad" | "hud" | "blood"
+            | "physics" | "strings"
         ) {
             warnings.push(format!("[Warn] tweaks.json: unknown key {k:?}"));
         }
@@ -1173,12 +1208,27 @@ pub(crate) fn validate_tweaks_file(source_dir: &Path, warnings: &mut Vec<String>
     }
     if let Some(recipes) = obj.get("recipes") {
         if let Some(map) = recipes.as_object() {
-            if map.len() > 256 {
-                warnings.push("[Warn] tweaks.json: recipes exceeds 256-row limit".into());
+            if map.len() > 512 {
+                warnings.push("[Warn] tweaks.json: recipes exceeds 512-row limit".into());
             }
+            let valid_slot_counts = |fv: &Value| -> bool {
+                let Some(sm) = fv.as_object() else { return false; };
+                sm.iter().all(|(sk, sv)| {
+                    !sk.is_empty()
+                        && sk.bytes().all(|b| b.is_ascii_digit())
+                        && sk.parse::<u32>().is_ok_and(|slot| slot < 32)
+                        && sv.as_u64().is_some_and(|n| n <= 1_000_000_000)
+                })
+            };
             for (row_s, entry) in map {
-                if row_s.parse::<u16>().is_err() {
-                    warnings.push(format!("[Warn] tweaks.json: invalid recipe row key {row_s:?} (expected 0..65535)"));
+                let valid_row = row_s.parse::<u16>().is_ok()
+                    || row_s.strip_prefix("key:").is_some_and(|ks| {
+                        !ks.is_empty()
+                            && ks.bytes().all(|b| b.is_ascii_digit())
+                            && ks.parse::<u32>().is_ok()
+                    });
+                if !valid_row {
+                    warnings.push(format!("[Warn] tweaks.json: invalid recipe row key {row_s:?} (expected 0..65535 or key:<u32>)"));
                     continue;
                 }
                 let Some(robj) = entry.as_object() else {
@@ -1191,6 +1241,7 @@ pub(crate) fn validate_tweaks_file(source_dir: &Path, warnings: &mut Vec<String>
                         "craft_tool_row" | "required_knowledge_row" => fv.as_u64().is_some_and(|v| v <= 65535),
                         "apply_enchant_level" => fv.is_boolean(),
                         "material_count_scale" => fv.as_f64().is_some_and(|v| (0.0..=10.0).contains(&v)),
+                        "fixed_material_counts" | "group_material_counts" => valid_slot_counts(fv),
                         _ => false,
                     };
                     if !valid {
@@ -1200,6 +1251,55 @@ pub(crate) fn validate_tweaks_file(source_dir: &Path, warnings: &mut Vec<String>
             }
         } else {
             warnings.push("[Warn] tweaks.json: 'recipes' must be an object".into());
+        }
+    }
+    if let Some(strings) = obj.get("strings") {
+        if let Some(lmap) = strings.as_object() {
+            let mut total_strings = 0usize;
+            let mut warned_limit = false;
+            for (lang_key, cat_val) in lmap {
+                if !is_valid_text_override_lang(lang_key) {
+                    warnings.push(format!("[Warn] tweaks.json: strings language {lang_key:?} is unsupported"));
+                    continue;
+                }
+                let Some(cmap) = cat_val.as_object() else {
+                    warnings.push(format!("[Warn] tweaks.json: strings[{lang_key:?}] must be an object"));
+                    continue;
+                };
+                for (cat_key, entry_val) in cmap {
+                    let valid_cat = !cat_key.is_empty()
+                        && cat_key.bytes().all(|b| b.is_ascii_digit())
+                        && cat_key.parse::<u8>().is_ok_and(|c| c <= 60);
+                    if !valid_cat {
+                        warnings.push(format!("[Warn] tweaks.json: strings category {cat_key:?} must be 0..60"));
+                        continue;
+                    }
+                    let Some(emap) = entry_val.as_object() else {
+                        warnings.push(format!("[Warn] tweaks.json: strings[{lang_key:?}][{cat_key:?}] must be an object"));
+                        continue;
+                    };
+                    for (id_key, text_val) in emap {
+                        let valid_id = !id_key.is_empty()
+                            && id_key.bytes().all(|b| b.is_ascii_digit())
+                            && id_key.parse::<u64>().is_ok_and(|id| id > 0);
+                        if !valid_id {
+                            warnings.push(format!("[Warn] tweaks.json: strings key {id_key:?} must be a positive uint64"));
+                            continue;
+                        }
+                        if !text_val.as_str().is_some_and(|s| s.len() <= 8192) {
+                            warnings.push(format!("[Warn] tweaks.json: strings entry {id_key:?} must be a string <= 8192 bytes"));
+                            continue;
+                        }
+                        total_strings += 1;
+                        if total_strings > 16384 && !warned_limit {
+                            warnings.push("[Warn] tweaks.json: strings exceeds 16384-entry limit".into());
+                            warned_limit = true;
+                        }
+                    }
+                }
+            }
+        } else {
+            warnings.push("[Warn] tweaks.json: 'strings' must be an object".into());
         }
     }
     if let Some(gp) = obj.get("gameplay") {
@@ -2217,11 +2317,13 @@ pub fn deploy_preflight(source_dir: &Path, bin64: &Path) -> Result<PreflightRepo
     let bin64 = doctor::normalize_game_path(bin64);
     let mut uses: Vec<String> = Vec::new();
     let mut manifest_changes = false;
+    let mut manifest_data_only = false;
     let sj_path = source_dir.join("script.json");
     if sj_path.is_file() {
         let raw = fs::read_to_string(&sj_path)?;
         if let Ok(v) = serde_json::from_str::<Value>(&raw) {
             manifest_changes = v.get("changes").and_then(|b| b.as_bool()).unwrap_or(false);
+            manifest_data_only = v.get("data_only").and_then(|b| b.as_bool()).unwrap_or(false);
             if let Some(arr) = v.get("uses").and_then(|u| u.as_array()) {
                 for item in arr {
                     if let Some(s) = item.as_str() {
@@ -2276,9 +2378,14 @@ pub fn deploy_preflight(source_dir: &Path, bin64: &Path) -> Result<PreflightRepo
         || lua_text.contains("game.tables.")
         || lua_text.contains("game.recipes.");
 
-    let need_cmd = manifest_changes
-        || source_dir.join("tweaks.json").is_file()
-        || uses.iter().any(|u| u == "server_commands")
+    let tweaks_path = source_dir.join("tweaks.json");
+    let has_tweaks = tweaks_path.is_file();
+    let tweaks_needs_server = has_tweaks && tweaks_requires_server_commands(&tweaks_path);
+    let is_strings_only_pack = manifest_data_only && has_tweaks && !tweaks_needs_server;
+
+    let need_cmd = (manifest_changes && !is_strings_only_pack)
+        || tweaks_needs_server
+        || uses.iter().any(|u| u == "server_commands" || u == "server_stats" || u == "combat")
         || lua_text.contains("game.stats.add")
         || lua_text.contains("game.equipment.")
         || lua_text.contains("game.world.set_")
@@ -2766,6 +2873,55 @@ mod tests {
         assert!(v6_bad_warn.iter().any(|w| w.contains("max_body_decals")));
         assert!(v6_bad_warn.iter().any(|w| w.contains("motor_stiffness")));
         assert!(v6_bad_warn.iter().any(|w| w.contains("on_minimap_icon_scale")));
+
+        // Valid v7 tweaks.json with UTF-8 BOM, localized strings, and key:<u32> per-slot recipe counts produces zero warnings.
+        let mut v7_ok_warn = Vec::new();
+        fs::write(
+            mod_dir.join("tweaks.json"),
+            "\u{feff}{\"schema_version\":7,\"recipes\":{\"key:1234\":{\"fixed_material_counts\":{\"0\":2},\"group_material_counts\":{\"1\":1}}},\"strings\":{\"ENG\":{\"1\":{\"1001\":\"Hint text\"}},\"*\":{\"2\":{\"2002\":\"Universal\"}}}}",
+        )
+        .unwrap();
+        validate_tweaks_file(&mod_dir, &mut v7_ok_warn);
+        assert!(v7_ok_warn.is_empty(), "{:?}", v7_ok_warn);
+
+        // Invalid v7 strings and recipe slot fields warn cleanly.
+        let mut v7_bad_warn = Vec::new();
+        fs::write(
+            mod_dir.join("tweaks.json"),
+            br#"{"schema_version":7,"recipes":{"key:bad":{"fixed_material_counts":{"0":1}},"1":{"group_material_counts":{"32":1}}},"strings":{"ZZZ":{"1":{"1":"x"}},"ENG":{"99":{"1":"x"},"1":{"0":"x"}}}}"#,
+        )
+        .unwrap();
+        validate_tweaks_file(&mod_dir, &mut v7_bad_warn);
+        assert!(v7_bad_warn.iter().any(|w| w.contains("key:bad")));
+        assert!(v7_bad_warn.iter().any(|w| w.contains("group_material_counts")));
+        assert!(v7_bad_warn.iter().any(|w| w.contains("ZZZ")));
+        assert!(v7_bad_warn.iter().any(|w| w.contains("category")));
+        assert!(v7_bad_warn.iter().any(|w| w.contains("positive uint64")));
+
+        // Data-only strings-only tweaks.json v7 pack does not require Lua.ServerCommands in deploy_preflight.
+        let str_pack = root.join("strings_pack");
+        fs::create_dir_all(&str_pack).unwrap();
+        fs::write(
+            str_pack.join("script.json"),
+            br#"{"name":"Strings Pack","version":"1.0","lua_api":9,"changes":true,"data_only":true}"#,
+        )
+        .unwrap();
+        fs::write(
+            str_pack.join("tweaks.json"),
+            br#"{"schema_version":7,"strings":{"ENG":{"1":{"1001":"Hint"}}}}"#,
+        )
+        .unwrap();
+        let str_pre = deploy_preflight(&str_pack, &root).unwrap();
+        assert!(!str_pre.items.iter().any(|i| i.key == "Lua.ServerCommands"), "{:?}", str_pre.items);
+
+        // Adding a recipes section flips deploy_preflight back to requiring Lua.ServerCommands.
+        fs::write(
+            str_pack.join("tweaks.json"),
+            br#"{"schema_version":7,"recipes":{"key:1":{"group_material_counts":{"0":1}}}}"#,
+        )
+        .unwrap();
+        let rec_pre = deploy_preflight(&str_pack, &root).unwrap();
+        assert!(rec_pre.items.iter().any(|i| i.key == "Lua.ServerCommands"), "{:?}", rec_pre.items);
 
         // Invalid tweaks.json produces an export warning cleanly.
         fs::write(mod_dir.join("tweaks.json"), br#"{"items":{"99999":{"max_stack":0}}}"#).unwrap();

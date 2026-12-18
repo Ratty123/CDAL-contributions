@@ -147,7 +147,8 @@ export const BSX_API_CATALOG: BsxApiCatalog = {
     "game.render",
     "game.blood",
     "game.physics",
-    "game.photo"
+    "game.photo",
+    "game.text"
   ],
   "events": [
     {
@@ -829,6 +830,12 @@ export const BSX_API_CATALOG: BsxApiCatalog = {
       "name": "game.photo",
       "type": "BsxPhoto",
       "doc": "Lua API 9+, native Photo Studio posing, expressions, look-at, 19-bone gizmo/IK, cloth/wind, local time scale, and studio lights.",
+      "category": "game"
+    },
+    {
+      "name": "game.text",
+      "type": "BsxText",
+      "doc": "Lua API 9+, runtime localized string overrides (`LocalizationStringBase::GetText`).",
       "category": "game"
     },
     {
@@ -12910,7 +12917,7 @@ export const BSX_API_CATALOG: BsxApiCatalog = {
       "name": "game.recipes.info",
       "category": "game.recipes",
       "detail": "(row) -> table?, string?",
-      "doc": "Read a loaded `RecipeInfo` row (`row`, `key`, `name`, `craft_tool_row`, `required_knowledge_row`, `item_consume_type`, `apply_enchant_level`, `fixed_material_count`). Safe, Lua API 7+.",
+      "doc": "Read a loaded `RecipeInfo` row (`row`, `key`, `name`, `craft_tool_row`, `required_knowledge_row`, `item_consume_type`, `apply_enchant_level`, `fixed_material_count`, `group_material_count`). Safe, Lua API 7+.",
       "insert": "game.recipes.info(",
       "tier": "safe",
       "luaApi": "Lua API 7+",
@@ -12946,10 +12953,49 @@ export const BSX_API_CATALOG: BsxApiCatalog = {
       ]
     },
     {
+      "name": "game.recipes.find_by_key",
+      "category": "game.recipes",
+      "detail": "(key) -> integer?, string?",
+      "doc": "Resolve a serialized `MultiChangeInfo._key` (`uint32`) to its loaded `RecipeInfo` row ordinal (`0..65534`). Safe, Lua API 9+.",
+      "insert": "game.recipes.find_by_key(",
+      "tier": "safe",
+      "luaApi": "Lua API 9+",
+      "status": "verified",
+      "statusNote": "",
+      "requires": {
+        "uses": [
+          "definitions"
+        ],
+        "ini": [],
+        "changes": false,
+        "native": false,
+        "minApi": 9
+      },
+      "params": [
+        {
+          "name": "key",
+          "type": "integer",
+          "doc": "Serialized `MultiChangeInfo._key`."
+        }
+      ],
+      "returns": [
+        {
+          "type": "integer?",
+          "name": "row",
+          "doc": ""
+        },
+        {
+          "type": "string?",
+          "name": "reason",
+          "doc": ""
+        }
+      ]
+    },
+    {
       "name": "game.tweaks.set_recipe",
       "category": "game.tweaks",
       "detail": "(row, fields) -> boolean?, string?",
-      "doc": "Override `RecipeInfo` definition fields (`craft_tool_row`, `required_knowledge_row`, `apply_enchant_level`, `material_count_scale`) (`[Lua] ServerCommands=1`). Changes approval, Lua API 7+.",
+      "doc": "Override `RecipeInfo` definition fields (`craft_tool_row`, `required_knowledge_row`, `apply_enchant_level`, `material_count_scale`, `fixed_material_counts`, `group_material_counts`) (`[Lua] ServerCommands=1`). Changes approval, Lua API 7+.",
       "insert": "game.tweaks.set_recipe(",
       "tier": "changes",
       "luaApi": "Lua API 7+",
@@ -25473,6 +25519,208 @@ export const BSX_API_CATALOG: BsxApiCatalog = {
           "doc": ""
         }
       ]
+    },
+    {
+      "name": "game.text.status",
+      "category": "game.text",
+      "detail": "() -> BsxTextStatus",
+      "doc": "Return localized text override hook availability, active count, hit count, and active `BSX.Locale/1` language code. Safe, Lua API 9+.",
+      "insert": "game.text.status()",
+      "tier": "safe",
+      "luaApi": "Lua API 9+",
+      "status": "verified",
+      "statusNote": "",
+      "requires": {
+        "uses": [],
+        "ini": [],
+        "changes": false,
+        "native": false,
+        "minApi": 9
+      },
+      "params": [],
+      "returns": [
+        {
+          "type": "BsxTextStatus",
+          "name": "status",
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "game.text.list",
+      "category": "game.text",
+      "detail": "(limit?, cursor?) -> BsxTextOverrideEntry[]?, integer|string|nil",
+      "doc": "List registered localized text overrides (paginated, up to 500 per call). Safe, Lua API 9+.",
+      "insert": "game.text.list(",
+      "tier": "safe",
+      "luaApi": "Lua API 9+",
+      "status": "verified",
+      "statusNote": "",
+      "requires": {
+        "uses": [],
+        "ini": [],
+        "changes": false,
+        "native": false,
+        "minApi": 9
+      },
+      "params": [
+        {
+          "name": "limit?",
+          "type": "integer",
+          "doc": "Page size `1..500` (default `100`)."
+        },
+        {
+          "name": "cursor?",
+          "type": "integer",
+          "doc": "Zero-based offset (default `0`)."
+        }
+      ],
+      "returns": [
+        {
+          "type": "BsxTextOverrideEntry[]?",
+          "name": "entries",
+          "doc": ""
+        },
+        {
+          "type": "integer|string|nil",
+          "name": "next_or_reason",
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "game.text.set",
+      "category": "game.text",
+      "detail": "(category, key, text, lang?) -> boolean?, string?",
+      "doc": "Override a `.paloc` localized string returned by `LocalizationStringBase::GetText` for `(category, key)` in `lang` (default `\"*\"` for all languages, or a canonical code like `\"ENG\"` / `\"KOR\"`). Works without `[Lua] ServerCommands=1`. Changes approval, Lua API 9+.",
+      "insert": "game.text.set(",
+      "tier": "changes",
+      "luaApi": "Lua API 9+",
+      "status": "verified",
+      "statusNote": "",
+      "requires": {
+        "uses": [
+          "server_commands"
+        ],
+        "ini": [
+          "[Lua] ServerCommands=1"
+        ],
+        "changes": true,
+        "native": false,
+        "minApi": 9
+      },
+      "params": [
+        {
+          "name": "category",
+          "type": "integer",
+          "doc": "`.paloc` category `0..60` (e.g. `7` = Item, `9` = Knowledge)."
+        },
+        {
+          "name": "key",
+          "type": "string|integer",
+          "doc": "Positive uint64 `.paloc` entry ID (decimal string recommended for full 64-bit precision)."
+        },
+        {
+          "name": "text",
+          "type": "string",
+          "doc": "Replacement UTF-8 string (up to 8192 bytes)."
+        },
+        {
+          "name": "lang?",
+          "type": "string",
+          "doc": "Canonical language code (`\"ENG\"`, `\"KOR\"`, etc.) or `\"*\"` (default `\"*\"`)."
+        }
+      ],
+      "returns": [
+        {
+          "type": "boolean?",
+          "name": "ok",
+          "doc": ""
+        },
+        {
+          "type": "string?",
+          "name": "reason",
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "game.text.revert",
+      "category": "game.text",
+      "detail": "(category, key, lang?) -> boolean?, string?",
+      "doc": "Revert this script's localized text override for `(category, key, lang)`. Changes approval, Lua API 9+.",
+      "insert": "game.text.revert(",
+      "tier": "changes",
+      "luaApi": "Lua API 9+",
+      "status": "verified",
+      "statusNote": "",
+      "requires": {
+        "uses": [],
+        "ini": [],
+        "changes": true,
+        "native": false,
+        "minApi": 9
+      },
+      "params": [
+        {
+          "name": "category",
+          "type": "integer",
+          "doc": ""
+        },
+        {
+          "name": "key",
+          "type": "string|integer",
+          "doc": ""
+        },
+        {
+          "name": "lang?",
+          "type": "string",
+          "doc": "Canonical language code or `\"*\"` (default `\"*\"`)."
+        }
+      ],
+      "returns": [
+        {
+          "type": "boolean?",
+          "name": "reverted",
+          "doc": ""
+        },
+        {
+          "type": "string?",
+          "name": "reason",
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "game.text.clear",
+      "category": "game.text",
+      "detail": "() -> boolean?, string?",
+      "doc": "Clear all localized text overrides registered by this script. Changes approval, Lua API 9+.",
+      "insert": "game.text.clear()",
+      "tier": "changes",
+      "luaApi": "Lua API 9+",
+      "status": "verified",
+      "statusNote": "",
+      "requires": {
+        "uses": [],
+        "ini": [],
+        "changes": true,
+        "native": false,
+        "minApi": 9
+      },
+      "params": [],
+      "returns": [
+        {
+          "type": "boolean?",
+          "name": "ok",
+          "doc": ""
+        },
+        {
+          "type": "string?",
+          "name": "reason",
+          "doc": ""
+        }
+      ]
     }
   ],
   "classes": {
@@ -29034,6 +29282,83 @@ export const BSX_API_CATALOG: BsxApiCatalog = {
         }
       ]
     },
+    "BsxTextStatus": {
+      "base": "",
+      "doc": "Lua API 9+, localized text override runtime status (`LocalizationStringBase::GetText`).",
+      "fields": [
+        {
+          "name": "available",
+          "type": "boolean",
+          "doc": ""
+        },
+        {
+          "name": "hook_installed",
+          "type": "boolean",
+          "doc": ""
+        },
+        {
+          "name": "active_count",
+          "type": "integer",
+          "doc": ""
+        },
+        {
+          "name": "hits",
+          "type": "integer",
+          "doc": ""
+        },
+        {
+          "name": "registered_count",
+          "type": "integer",
+          "doc": ""
+        },
+        {
+          "name": "language",
+          "type": "string",
+          "doc": ""
+        },
+        {
+          "name": "reason?",
+          "type": "string",
+          "doc": ""
+        }
+      ]
+    },
+    "BsxTextOverrideEntry": {
+      "base": "",
+      "doc": "Lua API 9+, one registered localized text override.",
+      "fields": [
+        {
+          "name": "lang",
+          "type": "string",
+          "doc": ""
+        },
+        {
+          "name": "category",
+          "type": "integer",
+          "doc": ""
+        },
+        {
+          "name": "key",
+          "type": "string",
+          "doc": ""
+        },
+        {
+          "name": "text",
+          "type": "string",
+          "doc": ""
+        },
+        {
+          "name": "owner?",
+          "type": "string",
+          "doc": ""
+        },
+        {
+          "name": "active",
+          "type": "boolean",
+          "doc": ""
+        }
+      ]
+    },
     "BsxDyeColorGroup": {
       "base": "",
       "doc": "",
@@ -31863,6 +32188,11 @@ export const BSX_API_CATALOG: BsxApiCatalog = {
           "name": "photo",
           "type": "BsxPhoto",
           "doc": "Lua API 9+, native Photo Studio posing, expressions, look-at, 19-bone gizmo/IK, cloth/wind, local time scale, and studio lights."
+        },
+        {
+          "name": "text",
+          "type": "BsxText",
+          "doc": "Lua API 9+, runtime localized string overrides (`LocalizationStringBase::GetText`)."
         },
         {
           "name": "request",

@@ -1749,6 +1749,7 @@ void request_events(const fs::path& root) {
 #include "cosave_tests.inc"
 #include "keys_tests.inc"
 #include "i18n_tests.inc"
+#include "recipe_text_override_tests.inc"
 void adapter_decode_tests() {
     unsigned char sr_a0[12]{0x48,0x89,0x83,0xA0,0x01,0x00,0x00,0x48,0x8B,0x5C,0x24,0x20};
     unsigned char sr_a8[12]{0x48,0x89,0x83,0xA8,0x01,0x00,0x00,0x48,0x8B,0x5C,0x24,0x20};
@@ -1988,6 +1989,7 @@ int main(int argc, char** argv) {
         else if (which == "cosave") cosave_test(root);
         else if (which == "keys") keys_test(root);
         else if (which == "i18n") i18n_tests(root);
+        else if (which == "recipe_text_overrides") recipe_text_overrides_tests(root);
         else CHECK(false);
         std::cout << "PASS " << which << '\n'; return 0;
     } catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }

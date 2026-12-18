@@ -136,6 +136,7 @@ struct Script {
     std::atomic<bool> state_on{false};
     std::string dep_error;
     bool tweaks_json_attempted = false;
+    bool text_tweaks_attempted = false;
     bool has_tweaks_json_snapshot = false;
     std::string tweaks_json_snapshot;
     std::unique_ptr<Directory> directory, data;
@@ -550,6 +551,16 @@ struct Runtime {
         int8_t mode = -1;
     };
     std::vector<PartVisTweakOverride> part_vis_tweaks;
+    struct TextOverrideRecord {
+        Script* script = nullptr;
+        uint64_t generation = 0;
+        std::string lang; // canonical uppercase (e.g. "ENG", "KOR", "SPA-ES") or "*"
+        uint8_t category = 0;
+        uint64_t key = 0;
+        std::string text;
+        bool from_tweaks_json = false;
+    };
+    std::vector<TextOverrideRecord> text_overrides;
     bool last_input_kb = false;
     bool last_input_mouse = false;
     bool last_input_cam = false;
@@ -901,6 +912,14 @@ bool clear_part_vis_tweaks(Script&, std::string& error);
 void cleanup_part_vis_tweaks(Script&);
 bool apply_tweaks_json(Script&, std::string_view json_text, std::size_t& applied_out, std::string& error);
 void apply_autoload_tweaks(Script&);
+void apply_autoload_text_tweaks(Script&);
+bool reconcile_text_overrides(Runtime&, std::string& error);
+bool apply_text_override(Script&, std::string_view lang, uint8_t category, uint64_t key,
+                         std::string_view text, std::string& error);
+bool revert_text_override(Script&, std::string_view lang, uint8_t category, uint64_t key,
+                          std::string& error);
+void clear_text_overrides(Script&);
+void cleanup_text_overrides(Script&);
 void cleanup_item_tweaks(Script&);
 void cleanup_store_tweaks(Script&);
 void cleanup_buff_tweaks(Script&);
