@@ -4,6 +4,7 @@ Library and tool versions follow the `vX.Y.Z` release tags. Database updates for
 
 ## Unreleased
 
+- **Nexus Mods content preview parser (`python/cdal_tools/nexus.py`)**: Updated `preview_names()` to parse Nexus's v1 `mod-file-manifests.nexusmods.com` schema (`files[].file_path`) alongside legacy `children` trees so `cdal nexus` continues to classify data-only archives as `no_code` without downloading them.
 - **CDAL & BSX Hub & Status Page (`python/cdal_tools/site_hub.py`, `python/cdal_tools/site.py`, `python/cdal_tools/site_locales/`)**: Removed the separate background-ID notice (`#background-repairs` / `background_note`) so only the yellow **Repairs in Progress** banner renders during Wave 2 repairs, while `patch.background_under_review` and live ID counts remain in `status.json` ([STATUS_SITE.md](docs/maintainers/STATUS_SITE.md)).
 - **Patch Day Wave 1 & Wave 2 Performance Optimizations (`pack.py`, `match.py`, `layout.py`, `audit.py`, `suggest.py`, `sourcedb.py`, `patch_day.py`, `tools/auto-repair-ai.py`, `tools/setup-patch-pc.ps1`)**:
   - Sped up rel32 reference scanning (`pack._rel32_hits` int32 pre-filter, ~8x faster with identical hit order), streaming masked-body fingerprinting (`pack.fingerprint`), and `match.second_opinion` (`disasm_lite` in `map_site`/`find_data` on an isolated `detail=False` Capstone handle plus shared immutable-image reference, body, layout, and `find_data` caches on `match.Shared`), cutting second-pass audit time from ~193 s to ~5 s and first-pass second opinion from ~110 s to ~8 s with identical results.

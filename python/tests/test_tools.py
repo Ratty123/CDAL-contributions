@@ -2240,6 +2240,45 @@ def test_nexus_preview_and_unpack(tmp_path):
     names = nexus.preview_names(tree)
     assert names == ["bin64/A.asi", "bin64/winmm.dll", "readme.txt"]
     assert nexus.code_names(names) == ["bin64/A.asi", "bin64/winmm.dll"]
+
+    # New mod-file-manifests.nexusmods.com v1 flat manifest schema.
+    manifest = {
+        "version": 1,
+        "archive": {"size": 1024},
+        "files": [
+            {"file_path": "bin64/", "file_size": 0},
+            {"file_path": "bin64/A.asi", "file_size": 240640},
+            {"file_path": "textures/a.dds", "file_size": 500000},
+            {"path": "bin64/winmm.dll", "file_size": 10000},
+        ],
+    }
+    mnames = nexus.preview_names(manifest)
+    assert mnames == ["bin64/A.asi", "textures/a.dds", "bin64/winmm.dll"]
+    assert nexus.code_names(mnames) == ["bin64/A.asi", "bin64/winmm.dll"]
+    assert nexus.preview_names({"version": 1, "files": []}) == []
+
+    # End-to-end check_mod against mod-file-manifests.nexusmods.com skips data-only mods as no_code.
+    R = nexus.Response
+    manifest_url = "https://mod-file-manifests.nexusmods.com/aa/bb/cc/manifest-id"
+
+    def send(req):
+        if req.full_url.endswith("/files.json"):
+            return R(200, {}, json.dumps({"files": [
+                {"file_id": 101, "name": "Textures", "version": "1.0", "category_name": "MAIN",
+                 "file_name": "tex.zip", "size_in_bytes": 50_000_000, "uploaded_timestamp": 1790000101,
+                 "content_preview_link": manifest_url},
+            ]}).encode())
+        if req.full_url == manifest_url:
+            return R(200, {}, json.dumps({"version": 1, "files": [
+                {"file_path": "textures/a.dds", "file_size": 50_000_000},
+            ]}).encode())
+        return R(404, {}, b"{}")
+
+    lib = nexus.Library.open(tmp_path / "manifest-lib")
+    nexus.check_mod(nexus.Client("k", send=send, interval=0), lib, 99, nexus.Run())
+    fentry = lib.mods["99"]["files"]["101"]
+    assert fentry["listed"] == 1 and fentry["contents"] == [] and fentry["status"] == "no_code"
+
     import zipfile
     bad = tmp_path / "bad.zip"
     with zipfile.ZipFile(bad, "w") as z:

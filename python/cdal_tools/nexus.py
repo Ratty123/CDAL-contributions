@@ -428,7 +428,19 @@ def validate(client: Client) -> dict:
 # --- What an archive holds ------------------------------------------------------------------------------
 
 def preview_names(tree: dict) -> list[str]:
-    """File paths in a Nexus content preview (the JSON behind a file's "Preview file contents")."""
+    """File paths in a Nexus content preview (both v1 mod-file-manifests `files` lists and legacy `children` trees)."""
+    if not isinstance(tree, dict):
+        return []
+    files = tree.get("files")
+    if isinstance(files, list):
+        out = []
+        for entry in files:
+            if not isinstance(entry, dict):
+                continue
+            path = entry.get("file_path") or entry.get("path") or ""
+            if isinstance(path, str) and path and not path.endswith(("/", "\\")):
+                out.append(path)
+        return out
     out = []
 
     def walk(node: dict, prefix: str) -> None:

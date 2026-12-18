@@ -1,0 +1,38 @@
+{
+  "name": "Quests To Do",
+  "author": "Flenyx",
+  "nexus": "https://www.nexusmods.com/crimsondesert/mods/4713",
+  "site_pack": true,
+  "features": [
+    {
+      "name": "Quests",
+      "core": true,
+      "ids": [
+        "ClientActorManager::sInstance",
+        "ItemInfoManager::sInstance",
+        "ViewRenderer::sInstance",
+        "ViewRenderer::CameraPosition",
+        "ClientActorManager::ControlledActor",
+        "Actor::Components",
+        "ActorComponents::Inventory",
+        "InventoryHolder::Buckets",
+        "InventoryHolder::BucketCount"
+      ]
+    },
+    {
+      "name": "Symres",
+      "ids": [
+        "pa::ClientSequencerStageManager::Slot9_Callee_Read"
+      ]
+    },
+    {
+      "name": "Uihook",
+      "ids": [
+        "Inventory::FindFirstItemSlotByKey",
+        "Inventory::FindEntriesByItemKey",
+        "pa::uiCommonScript::UIGamePlayControlRootInventoryEquipment::Slot115_Callee",
+        "ItemInfoManager::sInstance"
+      ]
+    }
+  ]
+}

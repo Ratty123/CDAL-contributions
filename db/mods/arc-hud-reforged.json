@@ -1,0 +1,219 @@
+{
+  "name": "ARC HUD Reforged",
+  "author": "Fyreon87",
+  "nexus": "https://www.nexusmods.com/crimsondesert/mods/4677",
+  "features": [
+    {
+      "name": "Vitals and mount",
+      "core": true,
+      "ids": [
+        "WorldSystem::sInstance",
+        "WorldSystem::ActorManager",
+        "Actor::Components",
+        "ActorComponents::Status",
+        "CommonStatusActorComponent::StatContainer",
+        "StatusComponent::StatEntries",
+        "StatEntry::Current",
+        "StatEntry::Max",
+        "ClientUserActor::ControlledActorOffset",
+        "ActorComponents::TransformSync"
+      ]
+    },
+    {
+      "name": "Camera pose for enemy projection",
+      "core": true,
+      "ids": [
+        "ViewRenderer::sInstance",
+        "ViewRenderer::CameraPosition",
+        "ViewRenderer::CameraDirection",
+        "ViewRenderer::ActiveCameraReference"
+      ]
+    },
+    {
+      "name": "Minimap icon scratch list",
+      "core": true,
+      "ids": [
+        "MiniMap::IconScratchList"
+      ]
+    },
+    {
+      "name": "Native HUD panels",
+      "ids": [
+        "PlatformWindow::DispatchOwner"
+      ]
+    },
+    {
+      "name": "Combat detection",
+      "ids": [
+        "Hud::SetBattleStateClass"
+      ]
+    },
+    {
+      "name": "Hide HUD while loading",
+      "ids": [
+        "LoadingManager::CompletionProperty",
+        "LoadingManager::CompletionPropertyValue"
+      ]
+    },
+    {
+      "name": "Boss health from memory",
+      "ids": [
+        "ClientActorManager::ActorRegistry",
+        "ClientActorRegistry::Actors",
+        "ClientActorRegistry::ActorCount"
+      ]
+    },
+    {
+      "name": "Real-time money from inventory",
+      "ids": [
+        "ActorComponents::Inventory",
+        "InventoryHolder::Buckets",
+        "InventoryHolder::BucketCount",
+        "InventoryBucket::SlotCount",
+        "InventoryItem::Stride",
+        "InventoryItem::Row",
+        "InventoryItem::Amount"
+      ]
+    },
+    {
+      "name": "Minimap icon type check (optional)",
+      "ids": [
+        "pa::uiCommonScript::UIGamePlayControlCommon_MiniMapIcon::vftable"
+      ]
+    },
+    {
+      "name": "Enemy tracking from memory",
+      "ids": [
+        "Actor::Key",
+        "CommonStatusActorComponent::BaseFaction",
+        "CommonStatusActorComponent::FactionOverrides",
+        "CommonStatusActorComponent::FactionOverrideCount",
+        "CommonStatusActorComponent::DeadFlag",
+        "CommonTransformSyncActorComponent::TransformSnapshot",
+        "TransformSnapshot::RelativeFrame"
+      ]
+    },
+    {
+      "name": "Exact camera matrix (optional)",
+      "ids": [
+        "ViewRenderer::WriteCameraPose"
+      ]
+    },
+    {
+      "name": "Weapon drawn state",
+      "ids": [
+        "ActorComponents::Equipment",
+        "CommonEquipSlotActorComponent::ActiveSlotNameKey"
+      ]
+    },
+    {
+      "name": "Weapon slot names (optional)",
+      "ids": [
+        "pa::IndexedStringA::sTable"
+      ]
+    },
+    {
+      "name": "Native weapon-out check (optional)",
+      "ids": [
+        "CommonEquipSlotActorComponent::IsWeaponOut"
+      ]
+    },
+    {
+      "name": "Enemy actor key lookup",
+      "ids": [
+        "ClientActorManager::FindActorScope",
+        "ClientActorScope::Release",
+        "MiniMap::UpdateView"
+      ]
+    },
+    {
+      "name": "Enemy mount filter (optional)",
+      "ids": [
+        "Actor::GetVehicleKey"
+      ]
+    },
+    {
+      "name": "Enemy in-battle state (optional)",
+      "ids": [
+        "Actor::IsInBattle"
+      ]
+    },
+    {
+      "name": "Cutscene letterbox removal",
+      "ids": [
+        "pa::uiCommonScript::UiLetterBoxControlView::InterpolateValue_StoreRounded"
+      ]
+    },
+    {
+      "name": "Controlled character diagnostic (optional)",
+      "ids": [
+        "ClientActorManager::ControlledActor"
+      ]
+    },
+    {
+      "name": "LanternSight: World and player transform",
+      "ids": [
+        "WorldSystem::sInstance",
+        "WorldSystem::ActorManager",
+        "Actor::Components",
+        "ActorComponents::TransformSync",
+        "ClientUserActor::ControlledActorOffset"
+      ]
+    },
+    {
+      "name": "LanternSight: 3D camera view/projection capture",
+      "ids": [
+        "ViewRenderer::sInstance",
+        "ViewRenderer::CameraPosition",
+        "ViewRenderer::CameraDirection",
+        "ViewRenderer::ComposeCamera"
+      ]
+    },
+    {
+      "name": "LanternSight: Minimap 3D icon list",
+      "ids": [
+        "MiniMap::IconScratchList",
+        "MiniMap::UpdateView"
+      ]
+    },
+    {
+      "name": "LanternSight: Minimap root type check (optional)",
+      "ids": [
+        "pa::uiCommonScript::UIGamePlayControlRootMiniMap::vftable"
+      ]
+    },
+    {
+      "name": "LanternSight: Icon actor character row (optional)",
+      "ids": [
+        "Actor::Components",
+        "ActorComponents::Status",
+        "CommonStatusActorComponent::CharacterInfoRow"
+      ]
+    },
+    {
+      "name": "LanternSight: Lantern equipment and active slot",
+      "ids": [
+        "ActorComponents::Equipment",
+        "CommonEquipSlotActorComponent::StorageOffset",
+        "EquipmentSlotRecord::Stride",
+        "EquipmentSlotRecord::SlotTag",
+        "CommonEquipSlotActorComponent::ActiveSlotNameKey",
+        "pa::IndexedStringA::sTable"
+      ]
+    },
+    {
+      "name": "LanternSight: Lantern action and part visibility",
+      "ids": [
+        "ActorComponents::CharacterControl",
+        "ClientCharacterControlActorComponent::PartVisibility",
+        "pa::IndexedStringA::sTable"
+      ]
+    },
+    {
+      "name": "LanternSight: Waist lantern state hook",
+      "ids": [
+        "Unclassified::HiddenWaistLanternSiteA"
+      ]
+    }
+  ]
+}
