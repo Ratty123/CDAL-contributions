@@ -1,18 +1,18 @@
 CDAL SDK: the tools folder
 ==========================
 
-Looking for CDAL Studio, the app with a window? It is NOT in this folder.
-Download CDAL-Studio-<version>-setup.exe from the CDAL releases page
-(https://github.com/cdal-dev/CDAL/releases), run it, and start "CDAL Studio"
+Looking for CDAL Companion, the app with a window? It is NOT in this folder.
+Download CDAL-Companion-<version>-setup.exe from the CDAL releases page
+(https://github.com/cdal-dev/CDAL/releases), run it, and start "CDAL Companion"
 from the Start menu. Guide: docs/guides/STUDIO.md in this SDK.
 
 What is here:
 
-  cdal-studio.exe       CDAL Studio's COMMAND LINE. It has no window of its own:
+  cdal-studio.exe       CDAL Companion's COMMAND LINE. It has no window of its own:
                         run it from a terminal, for example
                           cdal-studio scan "C:\path\to\your mod's source"
                         "cdal-studio help" lists every command. Double-clicking it
-                        opens the Studio app if it is installed, or explains this.
+                        opens CDAL Companion if it is installed, or explains this.
   request-ids.ps1       Ask for new CDAL IDs (docs/guides/REQUEST_IDS.md).
   pack.ps1              Make and check your mod's site pack (docs/guides/PACKS.md).
   CDAL.Collector.asi    Used by request-ids.ps1. Only copy it into bin64 when

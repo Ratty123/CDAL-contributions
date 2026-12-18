@@ -15,6 +15,8 @@ You need:
 
 ### Install CDAL
 
+For one-click Windows setup (including Ultimate ASI Loader and BSX), use **[CDAL Companion](STUDIO.md#player-view)**. Manual install:
+
 1. Download `CDAL-<version>.zip` from the [releases](https://github.com/cdal-dev/CDAL/releases) page (or from Nexus Mods).
 2. Unzip it into the folder that holds `CrimsonDesert.exe`. On Steam that is `steamapps/common/Crimson Desert/bin64`. You get `cdal.dll` and a `CDAL/` folder beside the executable.
 3. That's all. Mods that use CDAL find it on their own, and mods that don't are unaffected.
@@ -23,7 +25,7 @@ Install CDAL by hand, once for all your mods. Never install a second `cdal.dll` 
 
 To check it is working, start the game with a mod that hooks through CDAL (a **hook** redirects a game function to the mod's code). `bin64\CDAL\hooks.log` lists every hook placed through CDAL, which mod owns it, and any other hook found at the same address.
 
-To remove CDAL and BSX, close the game, open `bin64`, type `powershell` in the address bar, press Enter and run `& '.\CDAL\Update CDAL.cmd' -UninstallCdal`. Mods that need them then stop loading. The ASI loader, other mods and your BSX scripts and settings stay; add `-DeleteUserFiles` to delete those scripts and settings too. To remove only BSX and keep CDAL, use `-UninstallBsx` instead. [CDAL Studio](STUDIO.md#player-view) does both with buttons. Don't delete the folders by hand: other mods can keep files in them.
+To remove CDAL and BSX, close the game, open `bin64`, type `powershell` in the address bar, press Enter and run `& '.\CDAL\Update CDAL.cmd' -UninstallCdal`. Mods that need them then stop loading. The ASI loader, other mods and your BSX scripts and settings stay; add `-DeleteUserFiles` to delete those scripts and settings too. To remove only BSX and keep CDAL, use `-UninstallBsx` instead. [CDAL Companion](STUDIO.md#player-view) does both with buttons. Don't delete the folders by hand: other mods can keep files in them.
 
 ### After a game patch
 
@@ -74,7 +76,7 @@ To skip running `Update CDAL.cmd` yourself, turn on automatic updates once:
 
 ### BSX (Public Alpha)
 
-BSX (`0.7.2`, Public Alpha) is an optional plugin loader and Lua scripting runtime built on CDAL. Install it only when a mod or script asks for it. (`BSX.Overlay.dll` is Experimental and off by default.)
+BSX (`0.8.0`, Public Alpha) is an optional plugin loader and Lua scripting runtime built on CDAL. Install it only when a mod or script asks for it. (`BSX.Overlay.dll` is Experimental and off by default.)
 
 1. Open the **same release** your `cdal.dll` came from, and download `CDAL-BSX-<version>.zip` from it. The `<version>` must match your `CDAL-<version>.zip`.
 2. Unzip it into `bin64`. You get `BSX.asi` and a `BSX/` folder (`BSX.Overlay.dll` is included and disabled by default in `BSX/plugins/BSX.Overlay.dll.ini`).

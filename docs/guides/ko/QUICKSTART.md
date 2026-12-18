@@ -1,4 +1,4 @@
-<!-- translated from QUICKSTART.md#players @ d2f43f82 -->
+<!-- translated from QUICKSTART.md#players @ 06abf84b -->
 # 빠른 시작: 플레이어
 
 > 이 페이지는 자동 번역이에요. [영어 원문](../QUICKSTART.md#players)이 기준이에요. 오류는 CDAL Discord의 #help에 알려 주세요. 번역된 것은 플레이어용 부분뿐이며, 플러그인 작성자용 부분은 [영어](../QUICKSTART.md#plugin-authors)예요.
@@ -14,6 +14,8 @@ CDAL은 Crimson Desert 모드를 위한 공유 주소 라이브러리예요. 모
 
 ## CDAL 설치하기
 
+Windows에서 원클릭 설치(Ultimate ASI Loader 및 BSX 포함)를 하려면 **[CDAL Companion](STUDIO.md#플레이어-화면)**을 사용하세요. 수동 설치:
+
 1. [릴리스](https://github.com/cdal-dev/CDAL/releases)(또는 Nexus Mods)에서 `CDAL-<version>.zip`을 내려받으세요.
 2. `CrimsonDesert.exe`가 있는 폴더에 압축을 푸세요. Steam이라면 `steamapps/common/Crimson Desert/bin64`예요. 실행 파일 옆에 `cdal.dll`과 `CDAL/` 폴더가 생겨요.
 3. 끝이에요. CDAL을 쓰는 모드는 스스로 CDAL을 찾고, 쓰지 않는 모드에는 영향이 없어요.
@@ -22,7 +24,7 @@ CDAL은 모든 모드를 위해 직접 한 번만 설치하세요. 모드 zip에
 
 동작하는지 확인하려면 CDAL을 통해 hook하는 모드를 넣고 게임을 시작하세요(**hook**은 게임 함수를 모드의 코드로 돌려요). `bin64\CDAL\hooks.log`에 CDAL을 통해 설치된 모든 hook, 그 소유자 모드, 같은 주소에서 발견된 다른 hook이 기록돼요.
 
-CDAL과 BSX를 제거하려면 게임을 닫고 `bin64`을 연 다음, 주소 표시줄에 `powershell`을 입력하고 Enter를 누른 뒤 `& '.\CDAL\Update CDAL.cmd' -UninstallCdal`을 실행하세요. 이들이 필요한 모드는 더 이상 로드되지 않아요. ASI 로더, 다른 모드, 당신의 BSX 스크립트와 설정은 그대로 남아요. 스크립트와 설정도 삭제하려면 `-DeleteUserFiles`를 붙이세요. BSX만 제거하고 CDAL은 남기려면 대신 `-UninstallBsx`를 쓰세요. [CDAL Studio](STUDIO.md#플레이어-화면)에서는 둘 다 버튼으로 할 수 있어요. 폴더를 직접 삭제하지 마세요. 다른 모드의 파일이 들어 있을 수 있어요.
+CDAL과 BSX를 제거하려면 게임을 닫고 `bin64`을 연 다음, 주소 표시줄에 `powershell`을 입력하고 Enter를 누른 뒤 `& '.\CDAL\Update CDAL.cmd' -UninstallCdal`을 실행하세요. 이들이 필요한 모드는 더 이상 로드되지 않아요. ASI 로더, 다른 모드, 당신의 BSX 스크립트와 설정은 그대로 남아요. 스크립트와 설정도 삭제하려면 `-DeleteUserFiles`를 붙이세요. BSX만 제거하고 CDAL은 남기려면 대신 `-UninstallBsx`를 쓰세요. [CDAL Companion](STUDIO.md#플레이어-화면)에서는 둘 다 버튼으로 할 수 있어요. 폴더를 직접 삭제하지 마세요. 다른 모드의 파일이 들어 있을 수 있어요.
 
 ## 게임 업데이트 후
 
@@ -73,7 +75,7 @@ CDAL 0.7.0 이하에 들어 있던 `Update CDAL.cmd`는 릴리스를 설치할 �
 
 ## BSX (Public Alpha)
 
-BSX(`0.7.2`, Public Alpha)는 CDAL 위에서 동작하는 플러그인 로더이자 Lua 스크립트 실행기예요. 모드나 스크립트가 요구할 때만 설치하세요. (`BSX.Overlay.dll`은 실험적 기능이며 기본값은 꺼져 있어요.)
+BSX(`0.8.0`, Public Alpha)는 CDAL 위에서 동작하는 플러그인 로더이자 Lua 스크립트 실행기예요. 모드나 스크립트가 요구할 때만 설치하세요. (`BSX.Overlay.dll`은 실험적 기능이며 기본값은 꺼져 있어요.)
 
 1. `cdal.dll`을 받은 것과 **같은 릴리스**를 열고, 거기서 `CDAL-BSX-<version>.zip`을 내려받으세요. `<version>`은 `CDAL-<version>.zip`과 같아야 해요.
 2. `bin64`에 압축을 푸세요. `BSX.asi`와 `BSX/` 폴더가 생겨요(`BSX.Overlay.dll`이 포함되어 있으며 `BSX/plugins/BSX.Overlay.dll.ini`에서 기본값은 꺼져 있어요).

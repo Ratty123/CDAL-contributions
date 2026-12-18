@@ -1,13 +1,13 @@
 # Integrating with BSX and BSX Lua
 
-Use this guide to pick the right integration layer for your mod and plug into BlackSpace Extender (BSX `0.7.2` Public Alpha) or BSX Lua (`0.7.2` Public Alpha) without reinventing hooks, overlays, or save persistence. Note that BSX Overlay is Experimental (default off) and `game.vfx` v2 is Experimental Test. Deep reference details stay in [API.md](../agents/API.md), [bsx/README.md](../../bsx/README.md), and [bsx/lua/README.md](../../bsx/lua/README.md).
+Use this guide to pick the right integration layer for your mod and plug into BlackSpace Extender (BSX `0.8.0` Public Alpha) or BSX Lua (`0.8.0` Public Alpha) without reinventing hooks, overlays, or save persistence. Note that BSX Overlay is Experimental (default off) and `game.vfx` v2 is Experimental Test. Deep reference details stay in [API.md](../agents/API.md), [bsx/README.md](../../bsx/README.md), and [bsx/lua/README.md](../../bsx/lua/README.md).
 
 ## 1. Choose your integration layer
 
 | Layer | Where it lives | Best for | Player setup &amp; trust |
 |---|---|---|---|
 | **Data-only `tweaks.json` pack** | `bin64/BSX/scripts/<id>/` | Stack sizes, item prices, recipe/store multipliers, named hook scales (`"data_only": true`) | Requires BSX Lua; approved without Lua code review; automatically reverted on unload |
-| **BSX Lua script** | `bin64/BSX/scripts/<id>/` | HUD panels, gameplay helpers, events, timers, hotkeys, or `cdal.rule` hooks (`lua_api` 1-9 or [10 in development builds](BSX_ABILITIES.md)) | Requires BSX Lua; players approve `changes` or `native` tiers with `Approve BSX scripts.cmd` |
+| **BSX Lua script** | `bin64/BSX/scripts/<id>/` | HUD panels, gameplay helpers, events, timers, hotkeys, or `cdal.rule` hooks (`lua_api` 1-9 or [experimental 10](BSX_ABILITIES.md)) | Requires BSX Lua; players approve `changes` or `native` tiers with `Approve BSX scripts.cmd` or CDAL Companion |
 | **Native C / C++ BSX plugin** | `bin64/BSX/plugins/*.dll` | Compiled plugins that want BSX events, load-order dependencies, F10 UI panels, `CoSave`, or `BSX.World/1` | Requires BSX (`BSX.asi`); BSX isolates callbacks and switches missing features off cleanly |
 | **Standalone CDAL `.asi` mod** | `bin64/*.asi` | Existing `.asi` mods or standalone hooks that need only CDAL IDs and `cdal::hooks` | Requires CDAL (`cdal.dll`) + ASI loader; no BSX or INI switches needed |
 

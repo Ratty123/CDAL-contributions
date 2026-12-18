@@ -1755,12 +1755,13 @@ def test_hub_pages_examples_copy_and_no_em_dashes(site_db, tmp_path):
 
 
 def test_mods_page_explains_enrollment_prerequisites(site_db, tmp_path):
-    """mods.html names CDAL Studio / CDAL SDK / Python prerequisites, links submission forms, and uses valid CLI flags."""
+    """mods.html names CDAL Companion / CDAL SDK / Python prerequisites, links submission forms, and uses valid CLI flags."""
     out = tmp_path / "site"
     site.write(site_db, out)
     mods_html = (out / "mods.html").read_text(encoding="utf-8")
     for expected in (
-        "CDAL Studio",
+        "CDAL Companion",
+        "CDAL-Companion-&lt;version&gt;-setup.exe",
         "CDAL-SDK-&lt;version&gt;.zip",
         "Python 3.10+",
         "tools\\cdal-studio.exe enroll",

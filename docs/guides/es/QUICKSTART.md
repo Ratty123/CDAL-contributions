@@ -1,4 +1,4 @@
-<!-- translated from QUICKSTART.md#players @ d2f43f82 -->
+<!-- translated from QUICKSTART.md#players @ 06abf84b -->
 # Inicio rápido: jugadores
 
 > Esta página se tradujo automáticamente. La [versión en inglés](../QUICKSTART.md#players) es la referencia; avisa de un error en #help en el Discord de CDAL. Solo traduce la parte de los jugadores; la de los autores de plugins está [en inglés](../QUICKSTART.md#plugin-authors).
@@ -14,6 +14,8 @@ Necesitas:
 
 ## Instalar CDAL
 
+Para la instalación en un clic en Windows (incluidos Ultimate ASI Loader y BSX), usa **[CDAL Companion](STUDIO.md#vista-de-jugador)**. Instalación manual:
+
 1. Descarga `CDAL-<version>.zip` de las [versiones](https://github.com/cdal-dev/CDAL/releases) (o desde Nexus Mods).
 2. Descomprímelo en la carpeta que contiene `CrimsonDesert.exe`. En Steam es `steamapps/common/Crimson Desert/bin64`. Obtienes `cdal.dll` y una carpeta `CDAL/` junto al ejecutable.
 3. Eso es todo. Los mods que usan CDAL lo encuentran solos, y los que no lo usan no se ven afectados.
@@ -22,7 +24,7 @@ Instala CDAL a mano, una vez para todos tus mods. Nunca instales un segundo `cda
 
 Para comprobar que funciona, inicia el juego con un mod que haga hook a través de CDAL (un **hook** redirige una función del juego al código del mod). `bin64\CDAL\hooks.log` enumera cada hook colocado con CDAL, el mod al que pertenece y cualquier otro hook encontrado en la misma dirección.
 
-Para quitar CDAL y BSX, cierra el juego, abre `bin64`, escribe `powershell` en la barra de direcciones, pulsa Intro y ejecuta `& '.\CDAL\Update CDAL.cmd' -UninstallCdal`. Los mods que los necesitan dejan entonces de cargarse. El cargador de ASI, los demás mods y tus scripts y ajustes de BSX se quedan; añade `-DeleteUserFiles` para borrar también esos scripts y ajustes. Para quitar solo BSX y conservar CDAL, usa `-UninstallBsx` en su lugar. [CDAL Studio](STUDIO.md#vista-de-jugador) hace ambas cosas con botones. No borres las carpetas a mano: otros mods pueden guardar archivos en ellas.
+Para quitar CDAL y BSX, cierra el juego, abre `bin64`, escribe `powershell` en la barra de direcciones, pulsa Intro y ejecuta `& '.\CDAL\Update CDAL.cmd' -UninstallCdal`. Los mods que los necesitan dejan entonces de cargarse. El cargador de ASI, los demás mods y tus scripts y ajustes de BSX se quedan; añade `-DeleteUserFiles` para borrar también esos scripts y ajustes. Para quitar solo BSX y conservar CDAL, usa `-UninstallBsx` en su lugar. [CDAL Companion](STUDIO.md#vista-de-jugador) hace ambas cosas con botones. No borres las carpetas a mano: otros mods pueden guardar archivos en ellas.
 
 ## Después de una actualización del juego
 
@@ -73,7 +75,7 @@ Para no tener que ejecutar `Update CDAL.cmd` tú mismo, activa una vez las actua
 
 ## BSX (Public Alpha)
 
-BSX (`0.7.2`, Public Alpha) es un cargador de plugins y entorno de scripts Lua hecho sobre CDAL. Instálalo solo cuando un mod o script lo pida. (`BSX.Overlay.dll` es experimental y viene desactivado por defecto.)
+BSX (`0.8.0`, Public Alpha) es un cargador de plugins y entorno de scripts Lua hecho sobre CDAL. Instálalo solo cuando un mod o script lo pida. (`BSX.Overlay.dll` es experimental y viene desactivado por defecto.)
 
 1. Abre **la misma versión** de la que vino tu `cdal.dll`, y descarga de ella `CDAL-BSX-<version>.zip`. La `<version>` debe coincidir con tu `CDAL-<version>.zip`.
 2. Descomprímelo en `bin64`. Obtienes `BSX.asi` y una carpeta `BSX/` (`BSX.Overlay.dll` viene incluido y desactivado por defecto en `BSX/plugins/BSX.Overlay.dll.ini`).

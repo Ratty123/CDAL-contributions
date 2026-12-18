@@ -31,7 +31,8 @@ function New-Game([string]$name, [switch]$NoVersionBsx) {
     Put "$g\bin64\winmm.dll" 'the ASI loader'
     $asi = if ($NoVersionBsx) { Bytes 'BSX without a version' } else { [IO.File]::ReadAllBytes("$env:WINDIR\System32\notepad.exe") + (Bytes 'release') }
     New-Zip "$g\CDAL-BSX-$tag.zip" ([ordered]@{
-        'BSX.asi' = $asi; 'BSX/bsx.ini' = (Bytes 'from the release'); 'BSX/bsx-approve.ps1' = (Bytes 'approve')
+        'BSX.asi' = $asi; 'BSX/bsx.ini' = (Bytes 'from the release')
+        'BSX/bsx-approve.ps1' = (Bytes 'approve'); 'BSX/Approve_BSX_scripts.sh' = (Bytes '#!/bin/sh'); 'BSX/bsx-approve.py' = (Bytes '# approve')
         'BSX/plugins/BSX.Lua.dll' = (Bytes 'new lua'); 'BSX/plugins/BSX.Overlay.dll' = (Bytes 'new overlay')
         'BSX/plugins/BSX.Overlay.dll.ini' = (Bytes "[Overlay]`r`nEnabled=0"); 'BSX/scripts/README.txt' = (Bytes 'readme') })
     New-Zip "$g\CDAL-$tag.zip" ([ordered]@{ 'cdal.dll' = [IO.File]::ReadAllBytes("$env:WINDIR\System32\notepad.exe"); 'CDAL/release.txt' = (Bytes $tag) })

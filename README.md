@@ -2,9 +2,9 @@
 
 CDAL gives Crimson Desert mods a permanent number, an **ID**, for every place in `CrimsonDesert.exe` they need: functions, hook sites, globals, vtables and struct offsets. A mod asks for `WorldSystem::sInstance` and gets the right address for whatever game build is running, so mods keep working across game updates from one shared database update. On top of CDAL sit **BSX**, a plugin loader with game events, and **BSX Lua**, which runs Lua scripts as mods.
 
-> **Status: 0.9.2 is the current release (CDAL 0.9.2 & CDAL Studio 0.9.2 Public Beta, BSX & BSX Lua 0.7.2 Public Alpha, Experimental default-off BSX Overlay).** Browse the [CDAL & BSX Hub](https://cdal-dev.github.io/status/) for guides, Lua API docs, examples, game builds and enrolled mods, or join the [CDAL Discord](https://discord.gg/Ucyp39ayUX).
+> **Status: 0.10.0 is the current release (CDAL 0.10.0 & CDAL Companion 0.10.0 Public Beta, BSX & BSX Lua 0.8.0 Public Alpha, Experimental default-off BSX Overlay).** Browse the [CDAL & BSX Hub](https://cdal-dev.github.io/status/) for guides, Lua API docs, examples, game builds and enrolled mods, or join the [CDAL Discord](https://discord.gg/Ucyp39ayUX).
 >
-> **Development: CDAL 0.9.2 and BSX 0.7.2 on `main`.** Release history is in [CHANGELOG.md](CHANGELOG.md).
+> **Development: CDAL 0.10.0 and BSX 0.8.0 on `main`.** Release history is in [CHANGELOG.md](CHANGELOG.md).
 
 Browse the [docs index](docs/README.md), browse every ID in [docs/reference/ids.md](docs/reference/ids.md), or point an AI coding agent at [AGENTS.md](AGENTS.md).
 
@@ -12,14 +12,14 @@ Browse the [docs index](docs/README.md), browse every ID in [docs/reference/ids.
 
 | Piece | What it is | State |
 |---|---|---|
-| **CDAL** | Address library: header-only C++17 API, C ABI, and `cdal.dll` shared runtime (`db/` database + signature fallback). | Public Beta (0.9.2) |
+| **CDAL** | Address library: header-only C++17 API, C ABI, and `cdal.dll` shared runtime (`db/` database + signature fallback). | Public Beta (0.10.0) |
 | **Hook manager** | Part of `cdal.dll`. Function hooks stack in priority chains; mid hooks and byte patches report conflicts ([interop](docs/guides/INTEROP.md)). | Public Beta (hooks API 2) |
 | **Database** | `db/`: IDs, signatures and per-build values ([builds list](docs/reference/ids.md#builds)). | Updated after each game patch |
 | **Tools** | `cdal_tools` (Python) and `tools/` scripts for patch day, ID requests, site packs, bug reports and updates ([reference](docs/maintainers/MAINTAINING.md#command-and-script-reference)). | Released |
-| **[BSX](bsx/README.md)** | BlackSpace Extender (`BSX.asi`): loads `BSX/plugins/*.dll`, checks required IDs first and delivers game events. | Public Alpha (0.7.2, plugin API 3) |
-| **[BSX Lua](bsx/lua/README.md)** | BSX plugin (`BSX.Lua.dll`) running sandboxed Lua scripts, zero-code `tweaks.json` v6 packs and Visual Flow mods (`game.vfx` v2 is Experimental Test). | Public Alpha (0.7.2, Lua API 1-9). [API 10 development guide](docs/guides/BSX_ABILITIES.md) |
+| **[BSX](bsx/README.md)** | BlackSpace Extender (`BSX.asi`): loads `BSX/plugins/*.dll`, checks required IDs first and delivers game events. | Public Alpha (0.8.0, plugin API 3) |
+| **[BSX Lua](bsx/lua/README.md)** | BSX plugin (`BSX.Lua.dll`) running sandboxed Lua scripts, zero-code `tweaks.json` v7 packs and Visual Flow mods (`game.vfx` v2 is Experimental Test). | Public Alpha (0.8.0, Lua API 1-9; [experimental API 10](docs/guides/BSX_ABILITIES.md)) |
 | **[BSX Overlay](bsx/overlay/README.md)** | Optional in-game F10 status window, Lua console and 2D/3D draw layer. Shipped in the BSX zip, off by default. | Experimental, off by default |
-| **[CDAL Studio](docs/guides/STUDIO.md)** | Desktop app and `cdal-studio` CLI. Players install, update and check CDAL and BSX; authors port `.asi` mods, build BSX/Lua/Visual Flow mods, inspect live tables or enroll mods. | Public Beta (0.9.2) |
+| **[CDAL Companion](docs/guides/STUDIO.md)** | Desktop app and `cdal-studio` CLI. Players install, update, approve Lua scripts, and check CDAL and BSX; authors port `.asi` mods, build BSX/Lua/Visual Flow mods, inspect live tables or enroll mods. | Public Beta (0.10.0) |
 
 ## Guides
 
@@ -33,7 +33,7 @@ Install CDAL once next to `CrimsonDesert.exe`, run `CDAL\Update CDAL.cmd` (or `C
 
 ### For mod authors and agents
 
-- **Porting & plugins:** [Porting guide](docs/guides/PORTING_GUIDE.md) | [Quickstart for plugin authors](docs/guides/QUICKSTART.md#plugin-authors) | [Mod authors guide](docs/guides/MOD_AUTHORS.md) | [CDAL Studio](docs/guides/STUDIO.md) | [examples/hello_cdal](examples/hello_cdal/hello_cdal.cpp) | [examples/shared_hooks](examples/shared_hooks/shared_hooks.cpp)
+- **Porting & plugins:** [Porting guide](docs/guides/PORTING_GUIDE.md) | [Quickstart for plugin authors](docs/guides/QUICKSTART.md#plugin-authors) | [Mod authors guide](docs/guides/MOD_AUTHORS.md) | [CDAL Companion](docs/guides/STUDIO.md) | [examples/hello_cdal](examples/hello_cdal/hello_cdal.cpp) | [examples/shared_hooks](examples/shared_hooks/shared_hooks.cpp)
 - **Interoperability, requests, packs & status:** [Interoperability](docs/guides/INTEROP.md) | [Request IDs](docs/guides/REQUEST_IDS.md) | [Site packs](docs/guides/PACKS.md) | [Enroll your mod](docs/guides/ENROLL.md) | [Enrolled mods](docs/reference/mods.md)
 - **BSX & BSX Lua:** [BSX](bsx/README.md) ([integration](docs/guides/BSX_INTEGRATION.md), [first plugin](bsx/FIRST_PLUGIN.md), [hello_bsx.c](bsx/examples/hello_bsx.c)) | [BSX Lua](bsx/lua/README.md) ([first Lua mod](bsx/lua/FIRST_MOD.md), [examples](bsx/lua/examples)) | [BSX Overlay](bsx/overlay/README.md)
 - **Reference & AI agents:** [AGENTS.md](AGENTS.md) | [ID catalog](docs/reference/ids.md) | [Research maps](docs/README.md#research-maps) | [ID finding](docs/agents/ID_FINDING.md)
@@ -42,7 +42,7 @@ Install CDAL once next to `CrimsonDesert.exe`, run `CDAL\Update CDAL.cmd` (or `C
 
 English is the reference ([TRANSLATING.md](docs/maintainers/TRANSLATING.md)). Translated player and author guides:
 
-| Language | Player Quickstart | Game Updates | Porting Guide | Enroll | CDAL Studio |
+| Language | Player Quickstart | Game Updates | Porting Guide | Enroll | CDAL Companion |
 |---|---|---|---|---|---|
 | **Français** | [QUICKSTART](docs/guides/fr/QUICKSTART.md) | [GAME_UPDATES](docs/guides/fr/GAME_UPDATES.md) | [PORTING_GUIDE](docs/guides/fr/PORTING_GUIDE.md) | [ENROLL](docs/guides/fr/ENROLL.md) | [STUDIO](docs/guides/fr/STUDIO.md) |
 | **Deutsch** | [QUICKSTART](docs/guides/de/QUICKSTART.md) | [GAME_UPDATES](docs/guides/de/GAME_UPDATES.md) | [PORTING_GUIDE](docs/guides/de/PORTING_GUIDE.md) | [ENROLL](docs/guides/de/ENROLL.md) | [STUDIO](docs/guides/de/STUDIO.md) |
@@ -62,7 +62,7 @@ include/cdal/      C++17 header-only API (cdal.hpp), C ABI (cdal.h), hooks, gene
 src/               shared runtime (cdal.dll), including the hook manager
 examples/          sample plugins (hello_cdal, shared_hooks)
 bsx/               BSX loader (BSX.asi), BSX Lua (bsx/lua/), BSX Overlay (bsx/overlay/), examples
-studio/            CDAL Studio: core/ (Rust shared crate), cli/ (cdal-studio), app/ (Tauri 2 + Svelte 5)
+studio/            CDAL Companion: core/ (Rust shared crate), cli/ (cdal-studio), app/ (Tauri 2 + Svelte 5)
 tools/             patch-day, request, pack, diagnostics, updater and packaging scripts
 python/cdal_tools  resolver, validator, compiler, request/pack/port-scan, audit, repair and site tools
 db/                symbols/, builds/, candidates/, ids.lock.json, mods/ (enrolled), compat/ (Nexus scans)

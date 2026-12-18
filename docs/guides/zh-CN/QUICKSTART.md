@@ -1,4 +1,4 @@
-<!-- translated from QUICKSTART.md#players @ d2f43f82 -->
+<!-- translated from QUICKSTART.md#players @ 06abf84b -->
 # 快速入门：玩家
 
 > 本页为自动翻译，以[英文版](../QUICKSTART.md#players)为准；发现错误请在 CDAL Discord 的 #help 中反馈。这里只翻译了玩家部分；插件作者部分为[英文](../QUICKSTART.md#plugin-authors)。
@@ -14,6 +14,8 @@ CDAL 是 Crimson Desert 模组的共享地址库。模组需要用到的 `Crimso
 
 ## 安装 CDAL
 
+如需在 Windows 上一键安装（包括 Ultimate ASI Loader 和 BSX），请使用 **[CDAL Companion](STUDIO.md#玩家视图)**。手动安装：
+
 1. 从[发布页](https://github.com/cdal-dev/CDAL/releases)（或 Nexus Mods）下载 `CDAL-<version>.zip`。
 2. 把它解压到包含 `CrimsonDesert.exe` 的文件夹。在 Steam 上是 `steamapps/common/Crimson Desert/bin64`。你会在可执行文件旁边得到 `cdal.dll` 和一个 `CDAL/` 文件夹。
 3. 就这样。使用 CDAL 的模组会自己找到它，不使用它的模组不受影响。
@@ -22,7 +24,7 @@ CDAL 是 Crimson Desert 模组的共享地址库。模组需要用到的 `Crimso
 
 要确认它在工作，请用一个通过 CDAL hook 的模组启动游戏（**hook** 会把游戏函数重定向到模组的代码）。`bin64\CDAL\hooks.log` 会列出通过 CDAL 放置的每个 hook、它属于哪个模组，以及在同一地址上发现的其他 hook。
 
-要移除 CDAL 和 BSX，请关闭游戏，打开 `bin64`，在地址栏输入 `powershell` 并按回车，然后运行 `& '.\CDAL\Update CDAL.cmd' -UninstallCdal`。需要它们的模组之后将无法加载。ASI 加载器、其他模组以及你的 BSX 脚本和设置都会保留；加上 `-DeleteUserFiles` 可一并删除这些脚本和设置。若只想移除 BSX 并保留 CDAL，请改用 `-UninstallBsx`。[CDAL Studio](STUDIO.md#玩家视图) 用按钮即可完成这两种操作。不要手动删除这些文件夹：其他模组可能在里面存有文件。
+要移除 CDAL 和 BSX，请关闭游戏，打开 `bin64`，在地址栏输入 `powershell` 并按回车，然后运行 `& '.\CDAL\Update CDAL.cmd' -UninstallCdal`。需要它们的模组之后将无法加载。ASI 加载器、其他模组以及你的 BSX 脚本和设置都会保留；加上 `-DeleteUserFiles` 可一并删除这些脚本和设置。若只想移除 BSX 并保留 CDAL，请改用 `-UninstallBsx`。[CDAL Companion](STUDIO.md#玩家视图) 用按钮即可完成这两种操作。不要手动删除这些文件夹：其他模组可能在里面存有文件。
 
 ## 游戏更新之后
 
@@ -73,7 +75,7 @@ CDAL 0.7.0 或更早版本附带的 `Update CDAL.cmd` 无法安装新版本：�
 
 ## BSX（Public Alpha）
 
-BSX（`0.7.2`，Public Alpha）是基于 CDAL 的插件加载器和 Lua 脚本运行时。只有当某个模组或脚本要求时才安装。（`BSX.Overlay.dll` 为实验性功能，默认关闭。）
+BSX（`0.8.0`，Public Alpha）是基于 CDAL 的插件加载器和 Lua 脚本运行时。只有当某个模组或脚本要求时才安装。（`BSX.Overlay.dll` 为实验性功能，默认关闭。）
 
 1. 打开你的 `cdal.dll` 所属的**同一个版本**，从中下载 `CDAL-BSX-<version>.zip`。`<version>` 必须与你的 `CDAL-<version>.zip` 一致。
 2. 解压到 `bin64`。你会得到 `BSX.asi` 和一个 `BSX/` 文件夹（内含 `BSX.Overlay.dll`，默认在 `BSX/plugins/BSX.Overlay.dll.ini` 中关闭）。

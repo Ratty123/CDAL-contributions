@@ -347,7 +347,8 @@ function Get-InstalledFiles([bool]$userFiles, [bool]$bsxOnly) {
                    'Update CDAL.cmd', 'Keep CDAL updated.cmd', 'Collect report.cmd', '*.cmd.new', 'update-data.ps1', 'cdal-diagnostics.ps1',
                    'data-release.json', 'bsx-release.json', 'auto-update.json', 'auto-update.log', 'hooks.log', 'hooks.old.log',
                    'session.json', 'session-prev.json', 'crash-*.txt', 'hang-*.txt', 'exit-*.txt')
-    $bsxFiles = @('Approve BSX scripts.cmd', 'Approve BSX scripts.cmd.new', 'bsx-approve.ps1', 'LICENSE', 'THIRD_PARTY_NOTICES.md',
+    $bsxFiles = @('Approve BSX scripts.cmd', 'Approve BSX scripts.cmd.new', 'Approve_BSX_scripts.sh',
+                  'bsx-approve.ps1', 'bsx-approve.py', 'LICENSE', 'THIRD_PARTY_NOTICES.md',
                   'bsx.log', 'bsx.old.log', 'cdal-report.json', 'loading-plugin.txt')
     $pluginFiles = @('BSX.Lua.dll', 'BSX.Overlay.dll')
     $whole = @('CDAL\runs', 'CDAL\cache')
@@ -823,6 +824,7 @@ function Install-Release($lib, [string]$have, [switch]$BsxOnly) {
                 param($n)
                 $n -eq "BSX.asi" -or $n -eq "BSX/plugins/BSX.Lua.dll" -or $n -eq "BSX/plugins/BSX.Overlay.dll" -or
                 $n -eq "BSX/plugins/BSX.Overlay.dll.ini" -or
+                $n -eq "BSX/Approve_BSX_scripts.sh" -or $n -eq "BSX/bsx-approve.py" -or
                 ($n -match '^BSX/(scripts/|licenses/)?[^/]+$' -and [IO.Path]::GetExtension($n).ToLower() -in @(".ini", ".md", ".txt", ".cmd", ".ps1", ""))
             }
         }
@@ -878,7 +880,7 @@ function Install-Release($lib, [string]$have, [switch]$BsxOnly) {
             foreach ($item in $plan) {
                 New-Item -ItemType Directory -Force (Split-Path -Parent $item.Dest) | Out-Null
                 $hadDest = Test-Path -LiteralPath $item.Dest
-                if ($hadDest -and $item.Ext -in @(".dll", ".asi", ".cmd", ".ps1", ".ini")) {
+                if ($hadDest -and $item.Ext -in @(".dll", ".asi", ".cmd", ".ps1", ".sh", ".py", ".ini")) {
                     $bkDest = Join-Path $backup $item.Rel
                     New-Item -ItemType Directory -Force (Split-Path -Parent $bkDest) | Out-Null
                     Copy-Item -LiteralPath $item.Dest -Destination $bkDest -Force

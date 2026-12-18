@@ -1,4 +1,4 @@
-<!-- translated from QUICKSTART.md#players @ d2f43f82 -->
+<!-- translated from QUICKSTART.md#players @ 06abf84b -->
 # クイックスタート：プレイヤー
 
 > このページは自動翻訳です。[英語版](../QUICKSTART.md#players)が正となります。誤りは CDAL の Discord の #help でお知らせください。翻訳しているのはプレイヤー向けの部分だけで、プラグイン作者向けの部分は[英語](../QUICKSTART.md#plugin-authors)です。
@@ -14,6 +14,8 @@ CDAL は Crimson Desert の MOD 向けの共有アドレスライブラリです
 
 ## CDAL のインストール
 
+Windows でワンクリックセットアップ（Ultimate ASI Loader と BSX を含む）を行うには **[CDAL Companion](STUDIO.md#プレイヤー画面)** を使ってください。手動インストール:
+
 1. [リリース](https://github.com/cdal-dev/CDAL/releases)（または Nexus Mods）から `CDAL-<version>.zip` をダウンロードしてください。
 2. `CrimsonDesert.exe` があるフォルダーに展開してください。Steam なら `steamapps/common/Crimson Desert/bin64` です。実行ファイルの横に `cdal.dll` と `CDAL/` フォルダーができます。
 3. これで終わりです。CDAL を使う MOD は自分で見つけ、使わない MOD には影響しません。
@@ -22,7 +24,7 @@ CDAL は手作業で、すべての MOD のために一度だけインストー�
 
 動作を確かめるには、CDAL 経由で hook する MOD を入れてゲームを起動してください（**hook** はゲームの関数を MOD のコードへ向け直します）。`bin64\CDAL\hooks.log` に、CDAL 経由で置かれたすべての hook、その所有者の MOD、同じアドレスで見つかったほかの hook が載ります。
 
-CDAL と BSX を外すには、ゲームを閉じて `bin64` を開き、アドレスバーに `powershell` と入力して Enter を押し、`& '.\CDAL\Update CDAL.cmd' -UninstallCdal` を実行してください。これらが必要な MOD は読み込まれなくなります。ASI ローダー、ほかの MOD、あなたの BSX スクリプトと設定は残ります。スクリプトと設定も削除するには `-DeleteUserFiles` を付けてください。BSX だけを外して CDAL を残すには、代わりに `-UninstallBsx` を使ってください。[CDAL Studio](STUDIO.md#プレイヤー画面) ならどちらもボタンでできます。フォルダーを手作業で削除しないでください。ほかの MOD のファイルが入っていることがあります。
+CDAL と BSX を外すには、ゲームを閉じて `bin64` を開き、アドレスバーに `powershell` と入力して Enter を押し、`& '.\CDAL\Update CDAL.cmd' -UninstallCdal` を実行してください。これらが必要な MOD は読み込まれなくなります。ASI ローダー、ほかの MOD、あなたの BSX スクリプトと設定は残ります。スクリプトと設定も削除するには `-DeleteUserFiles` を付けてください。BSX だけを外して CDAL を残すには、代わりに `-UninstallBsx` を使ってください。[CDAL Companion](STUDIO.md#プレイヤー画面) ならどちらもボタンでできます。フォルダーを手作業で削除しないでください。ほかの MOD のファイルが入っていることがあります。
 
 ## ゲームのアップデート後
 
@@ -73,7 +75,7 @@ CDAL 0.7.0 以前に付いていた `Update CDAL.cmd` はリリースをイン�
 
 ## BSX（Public Alpha）
 
-BSX（`0.7.2`、Public Alpha）は CDAL の上で動くプラグインローダー兼 Lua スクリプト実行環境です。MOD やスクリプトに求められたときだけインストールしてください。（`BSX.Overlay.dll` は実験的機能で、既定では無効です。）
+BSX（`0.8.0`、Public Alpha）は CDAL の上で動くプラグインローダー兼 Lua スクリプト実行環境です。MOD やスクリプトに求められたときだけインストールしてください。（`BSX.Overlay.dll` は実験的機能で、既定では無効です。）
 
 1. `cdal.dll` を入手したのと**同じリリース**を開き、そこから `CDAL-BSX-<version>.zip` をダウンロードしてください。`<version>` は `CDAL-<version>.zip` と同じでなければなりません。
 2. `bin64` に展開してください。`BSX.asi` と `BSX/` フォルダーができます（`BSX.Overlay.dll` も同梱されており、`BSX/plugins/BSX.Overlay.dll.ini` で既定は無効です）。

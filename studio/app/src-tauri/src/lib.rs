@@ -1316,7 +1316,7 @@ struct PlayerStatus {
     status: status::Status,
     /// Every copy Steam has, when there is more than one and none is chosen: the player picks first.
     games: Vec<String>,
-    /// Running CDAL Companion / Studio version (e.g. "0.9.2").
+    /// Running CDAL Companion / Studio version (e.g. "0.10.0").
     app_version: String,
 }
 

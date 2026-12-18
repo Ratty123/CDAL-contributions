@@ -1,6 +1,6 @@
 # BSX Lua action timing and visual abilities
 
-This experimental Lua API 10 feature requires a host built with API 10 support. The published BSX Lua 0.7.2 package accepts manifests through API 9. Existing scripts keep their behavior until they opt in. The two bundled scripts ([Action Inspector](../../bsx/lua/examples/action_inspector) and [Arc Beacon](../../bsx/lua/examples/arc_beacon)) are experimental API 10 reference testbeds for verifying these host primitives, not finished showcase mods.
+This experimental Lua API 10 feature requires BSX Lua `0.8.0` (CDAL `0.10.0`) or newer. Earlier hosts through `0.7.2` accept manifests through API 9. Existing scripts keep their behavior until they opt in. The two bundled scripts ([Action Inspector](../../bsx/lua/examples/action_inspector) and [Arc Beacon](../../bsx/lua/examples/arc_beacon)) are experimental API 10 reference testbeds for verifying these host primitives, not finished showcase mods.
 
 ## Reference examples (experimental)
 

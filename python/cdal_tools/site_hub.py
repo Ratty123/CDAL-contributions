@@ -871,7 +871,7 @@ def strip_em_dash(value):
 
 
 def _read_versions(root: Path) -> tuple[str, str]:
-    cdal_ver, bsx_ver = "0.9.2", "0.7.2"
+    cdal_ver, bsx_ver = "0.10.0", "0.8.0"
     cmake = root / "CMakeLists.txt"
     if cmake.is_file():
         m = re.search(r"project\s*\(\s*CDAL\s+VERSION\s+([0-9]+(?:\.[0-9]+)+)", cmake.read_text(encoding="utf-8"))
@@ -1250,7 +1250,7 @@ def _build_overview(
     if not mod_cards:
         mod_cards.append(
             '<div class="card"><strong>No mods enrolled yet</strong>'
-            '<div class="kpi-sub">Authors can enroll mods with CDAL Studio or the CDAL SDK CLI. '
+            '<div class="kpi-sub">Authors can enroll mods with CDAL Companion or the CDAL SDK CLI. '
             '<a href="mods.html">See enrollment steps &rarr;</a></div></div>'
         )
 
@@ -1310,13 +1310,13 @@ def _build_overview(
 
     <div class="card">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
-        <h3>3. CDAL Studio &amp; Cookbook</h3>
+        <h3>3. CDAL Companion &amp; Cookbook</h3>
         <span class="badge">Public Beta &middot; Desktop + CLI</span>
       </div>
-      <p style="margin:0 0 10px;color:var(--muted)">Integrated workbench for C++ ASI porting and BSX Lua authoring: offline runner (<code>bsx-lua-run</code>), Flow Builder, Tweak Pack editor, Live Game Inspector, and {stats["recipe_count"] + stats["lua_example_count"] + stats["native_example_count"]} recipes &amp; examples.</p>
+      <p style="margin:0 0 10px;color:var(--muted)">Desktop app for players and mod authors: one-click CDAL/BSX setup, offline runner (<code>bsx-lua-run</code>), Flow Builder, Tweak Pack editor, Live Game Inspector, and {stats["recipe_count"] + stats["lua_example_count"] + stats["native_example_count"]} recipes &amp; examples.</p>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <a class="btn primary" href="examples.html">Open Cookbook</a>
-        <a class="btn" href="docs.html#studio">Studio Guide</a>
+        <a class="btn" href="docs.html#studio">Companion Guide</a>
         <a class="btn" href="game-builds.html">Build Fingerprints</a>
       </div>
     </div>
@@ -1340,7 +1340,7 @@ def _build_overview(
       <ul class="doc-dir-list">
         <li><a href="docs.html#porting-guide">Porting an .asi Mod</a></li>
         <li><a href="docs.html#mod-authors">Using CDAL in a Plugin</a></li>
-        <li><a href="docs.html#studio">CDAL Studio</a></li>
+        <li><a href="docs.html#studio">CDAL Companion</a></li>
         <li><a href="docs.html#packs">Site Packs</a> &middot; <a href="docs.html#enroll">Enroll</a></li>
       </ul>
     </div>
@@ -1539,7 +1539,7 @@ void init() {{
     </div>
 
     <div class="qs-body" id="qs-patch">
-      <p style="margin:0 0 8px">When Steam updates <code>CrimsonDesert.exe</code>, CDAL Studio and <code>cdal_tools</code> validate every enrolled feature and build signature automatically.</p>
+      <p style="margin:0 0 8px">When Steam updates <code>CrimsonDesert.exe</code>, CDAL Companion and <code>cdal_tools</code> validate every enrolled feature and build signature automatically.</p>
       <div class="code-box">
         <div class="code-top"><div class="code-top-left"><span class="lang-pill">CLI</span><span>Validate build coverage and enrolled mod readiness</span></div><button type="button" onclick="cdalCopyText(this, document.getElementById('snip-patch').textContent)">Copy</button></div>
         <pre id="snip-patch" data-lang="cli">cdal-studio check .
@@ -3899,12 +3899,12 @@ def _build_mods(
   </div>
   <div class="card card-side" style="margin-bottom:12px">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
-      <h3>Recommended: CDAL Studio Desktop App</h3>
+      <h3>Recommended: CDAL Companion Desktop App</h3>
       <span class="badge ok">No CLI or Python needed</span>
     </div>
-    <p style="margin:0 0 10px;color:var(--muted)">Enrolling requires either the <strong>CDAL Studio</strong> desktop app (<code>CDAL-Studio-&lt;version&gt;-setup.exe</code>) or the <strong>CDAL SDK</strong> (<code>CDAL-SDK-&lt;version&gt;.zip</code>, which bundles <code>tools\\cdal-studio.exe</code> and <code>python\\cdal_tools</code>) from GitHub Releases. In CDAL Studio, open your C++ mod or BSX script folder, click <strong>Enroll</strong>, then click <strong>Copy the enrollment code and open Discord</strong> and paste it into <strong>Enroll my mod</strong> in <code>#mod-status</code> (or submit via the GitHub form).</p>
+    <p style="margin:0 0 10px;color:var(--muted)">Enrolling requires either the <strong>CDAL Companion</strong> desktop app (<code>CDAL-Companion-&lt;version&gt;-setup.exe</code>) or the <strong>CDAL SDK</strong> (<code>CDAL-SDK-&lt;version&gt;.zip</code>, which bundles <code>tools\\cdal-studio.exe</code> and <code>python\\cdal_tools</code>) from GitHub Releases. In CDAL Companion, open <strong>Mod author tools</strong>, open your C++ mod or BSX script folder, click <strong>Enroll</strong>, then click <strong>Copy the enrollment code and open Discord</strong> and paste it into <strong>Enroll my mod</strong> in <code>#mod-status</code> (or submit via the GitHub form).</p>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
-      <a class="btn primary" href="{RELEASES_URL}" target="_blank" rel="noopener">Download Studio &amp; SDK</a>
+      <a class="btn primary" href="{RELEASES_URL}" target="_blank" rel="noopener">Download Companion &amp; SDK</a>
       <a class="btn" href="{escape(discord_url)}" target="_blank" rel="noopener">Open Discord (#mod-status)</a>
       <a class="btn" href="{ENROLL_FORM_URL}" target="_blank" rel="noopener">GitHub Enroll Form</a>
       <a class="btn" href="{ENROLL_GUIDE_URL}" target="_blank" rel="noopener">Enrollment Guide</a>
@@ -4454,7 +4454,7 @@ def _build_report_api(api: dict, stats: dict, **shell_kw) -> str:
         </div>
         <div class="report-field">
           <label for="rep-cdal">CDAL / BSX release</label>
-          <input type="text" id="rep-cdal" value="{escape(cdal_default)}" placeholder="e.g. CDAL 0.9.2 / BSX 0.7.2">
+          <input type="text" id="rep-cdal" value="{escape(cdal_default)}" placeholder="e.g. CDAL 0.10.0 / BSX 0.8.0">
         </div>
       </div>
 
