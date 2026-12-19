@@ -1461,8 +1461,9 @@ def refresh_ids(doc: dict, db: SourceDB, tables: dict | None = None) -> dict:
         except (KeyError, TypeError, ValueError):
             rva, refs = None, []
         hits = {i["name"]: i for i in site.get("ids", []) if i.get("name") in names}
-        for h in table.get(rva, []) + [h for r in refs for h in table.get(r, [])
-                                       if h["kind"] in ("function", "data", "vtable")]:
+        direct = table.get(rva, [])
+        for h in (direct if direct else [h for r in refs for h in table.get(r, [])
+                                         if h["kind"] in ("function", "data", "vtable")]):
             hits.setdefault(h["name"], h)
         review = reviews.get((site_key(doc.get("nexus_id"), rva), build or "")) if rva is not None else None
         site.pop("not_a_game_place", None)

@@ -2711,6 +2711,32 @@ def test_compat_refresh_ids_counts_ids_added_after_the_scan():
     assert "0x" not in json.dumps(rec["addresses"])
 
 
+def test_request_and_compat_skip_incidental_refs_when_site_is_directly_covered(image):
+    """When a pattern's own address matches a CDAL ID, incidental callees inside the pattern bytes do not pollute
+    its covered IDs; patterns whose own address has no ID still fall back to deduplicated refs."""
+    from cdal_tools import compat
+
+    sym = lambda i, n, k="code": sourcedb.Symbol(id=i, name=n, kind=k)
+    build = sourcedb.Build("1.0.0.4090", image.timestamp, image.size_of_image, {
+        1: sourcedb.BuildValue(0x1300),
+        2: sourcedb.BuildValue(0x1100),
+        3: sourcedb.BuildValue(0x2000),
+    }, {})
+    db = sourcedb.SourceDB(root=Path("db"), symbols=[sym(1, "A::Site", "code"), sym(2, "A::Helper", "function"),
+                                                    sym(3, "A::Global", "data")], builds=[build], lock={})
+    direct_site = request.Site(0x1300, "pattern", "Mod.asi", "pat1", refs=[0x1100, 0x2000], pattern="pat1")
+    ref_only_site = request.Site(0x1304, "pattern", "Mod.asi", "pat2", refs=[0x2000, 0x2000, 0x1100], pattern="pat2")
+    request.classify([direct_site, ref_only_site], image, None, request.Functions(image), db, build, "Mod")
+    assert [c["name"] for c in direct_site.covered] == ["A::Site"]
+    assert [c["name"] for c in ref_only_site.covered] == ["A::Global", "A::Helper"]
+
+    doc = {"scan": {"build": "1.0.0.4090"},
+           "sites": [{"rva": "0x1300", "refs": ["0x1100", "0x2000"], "ids": []},
+                     {"rva": "0x1304", "refs": ["0x2000"], "ids": []}]}
+    compat.refresh_ids(doc, db)
+    assert [[i["name"] for i in s["ids"]] for s in doc["sites"]] == [["A::Site"], ["A::Global"]]
+
+
 def test_compat_site_reviews_name_or_drop_a_hook_record(tmp_path):
     """db/compat-site-reviews.json (PF-046): a reviewed hook record counts as the IDs it names, or, when it is no
     place in the game, leaves the mod's address count; validate refuses unknown IDs and empty reasons."""

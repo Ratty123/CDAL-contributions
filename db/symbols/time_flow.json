@@ -45,7 +45,7 @@
       "name": "ClientRequest::SetFieldTime",
       "kind": "function",
       "found_by": "cdal",
-      "description": "Checked offline on 1.0.0.2976/3392/3424/3446/3460. Native typed field-time packet builder reached by RequestTimeChange (322); published address is its entry jump, whose destination was also checked. RCX is the borrowed actor used for route vfunc+0x168; EDX is homed but otherwise unused; R8 points to a readable 32-byte native field-time snapshot, R9 to one flag byte, and entry RSP+0x28 to a readable uint32 request key. No complete public prototype or invocation permission is supplied. Serializes five uint32 calendar fields, weekday byte, uint16 speed and uint64 clock stamp (31 bytes, omitting snapshot+0x15), then the flag and key: 36-byte payload plus five-byte header. Packet kind is 0x084D on 2976 and 0x08B3 later. Requires a non-null native actor with route != 0xFF and framework 336+0x112 enabled; calls SendPacket (335) with session 4, outer flag 0 and selector 0x10. Its temporary packet is copied by 335; the builder does not expose the sender result. Queue acceptance is not time application, sleep completion or cooldown completion. Calling this builder directly skips the native action's eligibility, staging and separate cooldown request. Preserve native actor/scope lifetime and all arguments; no FRAME-thread equivalence or safe standalone call is established. Observation/research only; docs/research/TIME_FLOW.md and docs/research/REQUEST_PIPELINE.md. On 1.0.0.3999, ClientRequest::SetFieldTime resolved to 0xD3CFC0.",
+      "description": "Checked offline on 1.0.0.2976/3392/3424/3446/3460. Native typed field-time packet builder reached by RequestTimeChange (322); published address is its entry jump, whose destination was also checked. RCX is the borrowed actor used for route vfunc+0x168; EDX is homed but otherwise unused; R8 points to a readable 32-byte native field-time snapshot, R9 to one flag byte, and entry RSP+0x28 to a readable uint32 request key. No complete public prototype or invocation permission is supplied. Serializes five uint32 calendar fields, weekday byte, uint16 speed and uint64 clock stamp (31 bytes, omitting snapshot+0x15), then the flag and key: 36-byte payload plus five-byte header. Packet kind is 0x084D on 2976, 0x08B3 on 3392-3576, 0x0866 on 3663-3732, and 0x0AA8 on 3999/4014/4090 (see ClientRequest::SetFieldTimePacketKind, ID 6670). Requires a non-null native actor with route != 0xFF and framework 336+0x112 enabled; calls SendPacket (335) with session 4, outer flag 0 and selector 0x10. Its temporary packet is copied by 335; the builder does not expose the sender result. Queue acceptance is not time application, sleep completion or cooldown completion. Calling this builder directly skips the native action's eligibility, staging and separate cooldown request. Preserve native actor/scope lifetime and all arguments; no FRAME-thread equivalence or safe standalone call is established. Observation/research only; docs/research/TIME_FLOW.md and docs/research/REQUEST_PIPELINE.md. On 1.0.0.3999, ClientRequest::SetFieldTime resolved to 0xD3CFC0.",
       "seen_in": "1.0.0.2976/3392/3424/3446/3460",
       "signatures": [
         {
@@ -130,19 +130,16 @@
           "pattern": "4C 3B C8 0F 84 ?? ?? ?? ?? 41 B8 10 00 00 00 48 8D 55 ?? 48 8D 4D ?? 41 FF D1 84 C0 0F 84 ?? ?? ?? ?? 0F B7 43 03 39 45 ?? 74 ??",
           "ops": [
             "func_start",
-            "find_ptr",
-            "ptr 96",
-            "expect 48 89 5C 24 ?? 55 56 57 41 54 41 55 41 56 41 57",
-            "find_in_func 48 89 5C 24 ?? 55 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 ?? ?? ?? ?? B8 60 11 00 00 E8 ?? ?? ?? ??",
-            "func_start",
-            "find_ptr",
-            "ptr -48",
+            "add -0x540",
             "expect E9 ?? ?? ?? ??",
-            "add 1344",
-            "expect 48 89 5C 24 ?? 55 56 57 41 54 41 55 41 56 41 57 48 8D 6C 24 ?? 48 81 EC ?? ?? ?? ?? 49 8B F0 48 8B FA",
-            "add -1344"
+            "add 0x2D0",
+            "expect E9 ?? ?? ?? ??",
+            "add -0x500",
+            "expect 48 89 5C 24 ?? 55 56 57 41 54 41 55 41 56 41 57 48 8D 6C 24 ?? 48 81 EC E0 00 00 00",
+            "add 0x230",
+            "expect E9 ?? ?? ?? ??"
           ],
-          "source": "CDAL secondary signature from game code. Two unique method pointers bracket this slot in the three-entry tables. Verify the methods 0x30 bytes before and 0x30 bytes after it. Require a jump at the entry and check a distinct sequence in the next unwind range at entry+0x540. Recheck both table and code order after a patch. Checked offline on 1.0.0.3999 and 1.0.0.4014."
+          "source": "CDAL secondary signature from game code. Anchors inside the unique following receiver at entry+0x540 (TrocTrMotionTypeChangeToDynamicReq::Receive), unwinds to its start, steps -0x540 to the protected E9 jump, checks the adjacent E9 jump at +0x2D0 and the immediately preceding receiver prologue at -0x230 without depending on .rdata vtable table order. Checked offline on 1.0.0.3392 through 1.0.0.3576, 1.0.0.3999, 1.0.0.4014, and 1.0.0.4090."
         }
       ],
       "game_code": {
@@ -505,6 +502,74 @@
         "tools": [
           "cdal disasm",
           "cdal xrefs"
+        ]
+      }
+    },
+    {
+      "id": 6670,
+      "name": "ClientRequest::SetFieldTimePacketKind",
+      "kind": "offset",
+      "found_by": "cdal",
+      "description": "Packet kind (uint16_t at packet+0) serialized by ClientRequest::SetFieldTime (ID 651) before calling ClientRequest::SendPacket (ID 335) with session 4, outer flag 0, and selector 0x10. Header is 5 bytes ([u16 packet_kind][u8 route][u16 payload_len=36]), followed by a 36-byte payload (31-byte serialized field-time snapshot + 1-byte flag + 4-byte key, 41 bytes total). Matches +0xC of the static pa::TrocTrSetFieldTimeReq descriptor whose vtable slot 2 is TrocTrSetFieldTimeReq::Receive (ID 652). Value is 0x084D on 1.0.0.2976, 0x08B3 on 1.0.0.3392 through 1.0.0.3576, and 0x0AA8 on 1.0.0.3999, 1.0.0.4014, and 1.0.0.4090. Sender queue acceptance is not time application or sleep completion. Checked offline across 12 builds; no in-game validation.",
+      "seen_in": "1.0.0.2976, 1.0.0.3392, 1.0.0.3424, 1.0.0.3446, 1.0.0.3460, 1.0.0.3462, 1.0.0.3479, 1.0.0.3527, 1.0.0.3576, 1.0.0.3999, 1.0.0.4014, 1.0.0.4090",
+      "signatures": [
+        {
+          "pattern": "0F B6 42 10 88 45 ?? 83 F9 02 76 ?? 48 8B 47 10 48 8B 50 10 8B 42 14 39 05 ?? ?? ?? ??",
+          "ops": [
+            "find_in_func E8 ?? ?? ?? ?? 41 8B C5 83 E0 FE 89 45 ?? 48 8D 05 ?? ?? ?? ??",
+            "call",
+            "call",
+            "find_in_func FF 90 68 01 00 00 3C FF 74 ?? B9 ?? ?? 00 00 66 89 4D ?? 88 45 ?? 0F B7 45 ?? 66 83 C0 05",
+            "add 10",
+            "expect B9 ?? ?? 00 00 66 89 4D ?? 88 45 ??",
+            "read u16 1"
+          ],
+          "source": "CDAL, from the game's code alone: FieldTime::RequestTimeChange (322) calls ClientRequest::SetFieldTime (651), whose E9 body loads the uint16 packet kind into ECX after the actor route vfunc+0x168 check. Verified across 1.0.0.2976 through 1.0.0.3576, 1.0.0.3999, 1.0.0.4014, and 1.0.0.4090."
+        },
+        {
+          "pattern": "E8 ?? ?? ?? ?? E9 ?? ?? ?? ?? 4C 8B 15 ?? ?? ?? ?? 8B 9D 88 01 00 00",
+          "ops": [
+            "rip 1 5",
+            "expect E9",
+            "call",
+            "find_in_func FF 90 68 01 00 00 3C FF 74 ?? B9 ?? ?? 00 00 66 89 4D ?? 88 45 ?? 0F B7 45 ?? 66 83 C0 05",
+            "add 10",
+            "expect B9 ?? ?? 00 00 66 89 4D ?? 88 45 ??",
+            "read u16 1"
+          ],
+          "source": "CDAL secondary signature from game code: direct call to ClientRequest::SetFieldTime (651) followed through its E9 thunk into the builder body header store. Checked offline on 1.0.0.3999, 1.0.0.4014, and 1.0.0.4090."
+        },
+        {
+          "pattern": "48 8B 85 B0 7F 00 00 8B 08 89 8D 98 7F 00 00 48 8B 44 24 60 4C 8B 48 08 41 B8 04 00 00 00 48 8D 95 98 7F 00 00 48 8D 4C 24 60 4D 39 E1 75 ?? E8 ?? ?? ?? ?? EB ?? 41 FF D1 0F B7 44 24 7C 66 89 45 93 48 85 DB 74 ?? 48 8B 03 48 89 D9 FF 90 68 01 00 00 3C FF 74 ?? B9 ?? ?? 00 00 66 89 4D 90 88 45 92",
+          "ops": [
+            "add 87",
+            "expect B9 ?? ?? 00 00 66 89 4D ?? 88 45 ??",
+            "read u16 1"
+          ],
+          "source": "CDAL, from the game's code alone: pre-0.8 direct body fallback inside ClientRequest::SetFieldTime (651) reading the uint16 packet kind immediate after the 4-byte key serialization and route vfunc+0x168 check."
+        }
+      ],
+      "game_code": {
+        "signature": 0,
+        "how": "FieldTime::RequestTimeChange (322) calls ClientRequest::SetFieldTime (651), whose E9-protected body serializes the 31-byte field-time snapshot, 1-byte flag, and 4-byte key, checks actor vfunc+0x168 != 0xFF, loads the uint16 packet kind into ECX, stores it at [rbp-0x70] ahead of the route byte and payload size, and calls ClientRequest::SendPacket (335). Independently cross-checked against +0xC of the static pa::TrocTrSetFieldTimeReq descriptor initialized with the vtable whose slot 2 is TrocTrSetFieldTimeReq::Receive (652); both agreed on all 12 checked builds (0x084D on 2976, 0x08B3 on 3392-3576, 0x0AA8 on 3999/4014/4090).",
+        "checked_builds": [
+          "1.0.0.2976",
+          "1.0.0.3392",
+          "1.0.0.3424",
+          "1.0.0.3446",
+          "1.0.0.3460",
+          "1.0.0.3462",
+          "1.0.0.3479",
+          "1.0.0.3527",
+          "1.0.0.3576",
+          "1.0.0.3999",
+          "1.0.0.4014",
+          "1.0.0.4090"
+        ],
+        "agreed_runs": 2,
+        "tools": [
+          "cdal resolve",
+          "capstone"
         ]
       }
     }

@@ -762,8 +762,13 @@ def classify(sites: list[Site], img: pe.Image, md, funcs: Functions, db: sourced
             if where not in s.detail:
                 s.detail += f": {where}, pointer at 0x{s.slot_at:X}"
         hits = list(by_addr.get(s.rva, []))
-        for r in s.refs:
-            hits += [h for h in by_addr.get(r, []) if h["kind"] in ("function", "data", "vtable")]
+        if not hits:
+            seen_ids: set[int] = set()
+            for r in s.refs:
+                for h in by_addr.get(r, []):
+                    if h["kind"] in ("function", "data", "vtable") and h["id"] not in seen_ids:
+                        seen_ids.add(h["id"])
+                        hits.append(h)
         s.covered = hits
         if s.function is not None and s.function != s.rva:
             fn = [h for h in by_addr.get(s.function, []) if h["kind"] == "function"]

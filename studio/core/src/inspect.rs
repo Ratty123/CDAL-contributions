@@ -290,11 +290,12 @@ pub fn inspect(cat: &Catalog, path: &Path) -> Result<Inspection> {
     }
     let process_check = has("crimsondesert.exe");
 
-    // Every string on its own line, quoted, so the source scan's pattern and hook rules apply; then the
-    // patterns kept in the other forms (no-space hex, backslash-x escapes as text, byte array + mask string).
-    let mut text: String = strs.iter().map(|s| format!("\"{}\"\n", s.replace('"', "'"))).collect();
+    // Every string on its own line, quoted and terminated with `;` so scan_plain does not join adjacent
+    // extracted strings as C/C++ multiline string literals; then the patterns kept in other forms (no-space
+    // hex, backslash-x escapes as text, byte array + mask string).
+    let mut text: String = strs.iter().map(|s| format!("\"{}\";\n", s.replace('"', "'"))).collect();
     for p in binary_patterns(&b) {
-        text.push_str(&format!("\"{p}\"\n"));
+        text.push_str(&format!("\"{p}\";\n"));
     }
     let mut report = scan::scan_plain(cat, &file, &text);
     // Line numbers in made-up text mean nothing; keep the order, drop repeats (in any case: "488b05" and "48 8B 05").
@@ -485,6 +486,45 @@ pub(crate) mod tests {
 
         let p = write("notes.asi", b"just text");
         assert!(inspect(&cat, &p).is_err());
+        std::fs::remove_dir_all(p.parent().unwrap()).ok();
+    }
+
+    #[test]
+    fn adjacent_aob_strings_are_not_joined_together() {
+        let cat = Catalog::embedded().unwrap();
+        let picks: Vec<(u32, String)> = cat
+            .ids
+            .iter()
+            .filter(|i| !i.retired)
+            .filter_map(|i| {
+                i.signatures
+                    .iter()
+                    .find(|s| !["rtti ", "str ", "wstr "].iter().any(|p| s.pattern.starts_with(p)))
+                    .map(|s| (i.id, s.pattern.clone()))
+            })
+            .take(2)
+            .collect();
+        assert_eq!(picks.len(), 2);
+        let mut extra = Vec::new();
+        extra.push(0);
+        extra.extend_from_slice(picks[0].1.as_bytes());
+        extra.push(0);
+        extra.extend_from_slice(picks[1].1.as_bytes());
+        extra.push(0);
+        let p = write("Adjacent.asi", &tiny_pe(&["KERNEL32.dll"], &extra));
+        let r = inspect(&cat, &p).unwrap();
+        let pats: Vec<&str> = r.scan.patterns.iter().map(|h| h.pattern.as_str()).collect();
+        assert_eq!(pats.len(), 2, "adjacent .rdata strings must stay separate: {pats:?}");
+        assert!(
+            r.scan.patterns[0].matches.iter().any(|m| m.id == picks[0].0),
+            "{:?}",
+            r.scan.patterns[0]
+        );
+        assert!(
+            r.scan.patterns[1].matches.iter().any(|m| m.id == picks[1].0),
+            "{:?}",
+            r.scan.patterns[1]
+        );
         std::fs::remove_dir_all(p.parent().unwrap()).ok();
     }
 }

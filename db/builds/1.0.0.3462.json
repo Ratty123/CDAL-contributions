@@ -4128,6 +4128,10 @@
     "6588": {
       "value": "0xCD88F0",
       "status": "resolved"
+    },
+    "6670": {
+      "value": "0x8B3",
+      "status": "resolved"
     }
   },
   "checked_ids": [

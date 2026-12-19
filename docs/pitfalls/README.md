@@ -210,6 +210,9 @@ It is for everyone who handles a report or a patch: the maintainer, AI agents wo
 | [PF-180](#pf-180-private-companion-controls-and-focus-recovery-need-checks-beyond-bsx-sign-off) | Private companion controls and focus recovery need checks beyond BSX sign-off | contract | investigating |
 | [PF-181](#pf-181-ai-chart-row-numbers-changed-while-the-event-keys-stayed-the-same) | AI chart row numbers changed while the event keys stayed the same | contract | investigating |
 | [PF-182](#pf-182-an-incremental-msvc-build-reused-an-old-lua-host-after-include-changes) | An incremental MSVC build reused an old Lua host after include changes | tool | workaround |
+| [PF-183](#pf-183-cdal-request-and-compat-attached-incidental-call-targets-when-a-pattern-already-matched-a-cdal-id) | cdal request and compat attached incidental call targets when a pattern already matched a CDAL ID | tool | fixed |
+| [PF-184](#pf-184-cdal-studio-inspect-joined-consecutive-binary-aob-strings-as-multiline-c-string-literals) | cdal-studio inspect joined consecutive binary AOB strings as multiline C string literals | tool | fixed |
+| [PF-185](#pf-185-id-652-secondary-signature-broke-when-vtable-table-ordering-shifted-on-20702-and-20703) | ID 652 secondary signature broke when vtable table ordering shifted on 2.07.02 and 2.07.03 | value | fixed |
 
 Kinds: **layout** (struct offsets, row sizes, slots), **value** (an ID got the wrong address), **contract** (registers, arguments or meaning), **hook** (the hook manager), **tool** (CDAL's own tools), **process** (how we work), **other mod** (a clash with, or a bug in, another mod or loader).
 
@@ -2618,3 +2621,42 @@ Recompose active hooks after restoring persistent tweaks, propagate refused sett
 - **Fix or workaround:** Rebuild affected libraries, modules and test executables from clean inputs. In disposable build directories, explicitly rebuild each affected target when project references are disabled.
 - **Check that catches it now:** Before packaging, check that the compiled host and tests contain the new build-specific behavior, verify the expected imports, run the rebuilt tests and compare the packaged hashes with the checked outputs.
 - **Lessons:** A passing test run can describe the previous build. Confirm which binaries ran before treating it as evidence for a new patch.
+
+### PF-183: cdal request and compat attached incidental call targets when a pattern already matched a CDAL ID
+
+- **Status:** fixed
+- **Kind:** tool
+- **Reported:** 2026-12-19, while reviewing a mod author's binary against 1.0.0.4090 and its `db/compat` record.
+- **Builds:** 1.0.0.3732 through 1.0.0.4090.
+- **IDs:** 2428, 5889
+- **What broke:** `cdal request` (`request.classify`) and `compat.refresh_ids` reported `5889 Memory::GetAllocatorInstance` as one of the IDs covering a mod's fallback pattern for `ClientRequest::SendPacket` (`+0xD`, ID `2428 ClientRequest::SendPacket_Site`), even though the mod never calls or hooks `Memory::GetAllocatorInstance`.
+- **Root cause:** `pattern_sites` collects every RIP-relative `call`/`lea` target (`refs`) inside the matched pattern bytes so patterns targeting an unindexed call site or global load can still match a CDAL `function`, `data`, or `vtable` ID. Both `request.classify` and `compat.refresh_ids` appended those `refs` unconditionally even when the pattern's own address (`rva`) already matched a CDAL ID directly, pulling in incidental callees spanned by the pattern tail and risking false green `addresses.groups` status checks if the direct ID ever broke while the incidental callee stayed resolved.
+- **Fix or workaround:** Updated `python/cdal_tools/request.py` (`classify`) and `python/cdal_tools/compat.py` (`refresh_ids`) to consult `refs` only when `rva` itself has no direct CDAL ID match, and deduplicated ref hits in `classify`.
+- **Check that catches it now:** `test_request_and_compat_skip_incidental_refs_when_site_is_directly_covered` in `python/tests/test_tools.py` verifies both direct-match suppression of incidental `refs` and deduplicated fallback to `refs` when `rva` has no direct CDAL ID.
+- **Lessons:** Indirect `refs` matching is a fallback for sites with no direct ID at `rva`; never merge incidental callees from matched pattern bytes onto a site that already resolved directly.
+
+### PF-184: cdal-studio inspect joined consecutive binary AOB strings as multiline C string literals
+
+- **Status:** fixed
+- **Kind:** tool
+- **Reported:** 2026-12-19, while running `cdal-studio inspect` on a built `.asi` mod whose `.rdata` stored two fallback AOB strings back to back.
+- **Builds:** all builds.
+- **IDs:** none
+- **What broke:** `cdal-studio inspect` merged two separate consecutive `.rdata` AOB strings into one bogus combined pattern and missed the second pattern's CDAL match.
+- **Root cause:** `studio/core/src/inspect.rs` formatted each extracted string on its own line as `"..."\n` before passing the synthetic buffer to `scan::scan_plain`. Because `scan_plain` follows C/C++ multiline string-literal concatenation whenever nothing follows a closing quote on a line, consecutive AOB strings from `.rdata` were glued together.
+- **Fix or workaround:** Terminated each synthetic quoted line in `studio/core/src/inspect.rs` with `";\n"` so `scan_plain` treats each extracted binary string and binary pattern as an independent literal.
+- **Check that catches it now:** `adjacent_aob_strings_are_not_joined_together` in `studio/core/src/inspect.rs` builds a synthetic PE with two consecutive NUL-terminated AOB strings in `.rdata` and asserts both patterns stay separate and match their own CDAL IDs.
+- **Lessons:** Synthetic text fed into a source-language scanner must separate independent items explicitly with syntax that stops cross-line literal joining.
+
+### PF-185: ID 652 secondary signature broke when vtable table ordering shifted on 2.07.02 and 2.07.03
+
+- **Status:** fixed
+- **Kind:** value
+- **Reported:** 2026-12-19, following a mod author's report comparing a raw pattern copy of ID 652 against 1.0.0.4090 (game 2.07.03).
+- **Builds:** 1.0.0.4084 (2.07.02) and 1.0.0.4090 (2.07.03).
+- **IDs:** 652, 6670
+- **What broke:** On 1.0.0.4084 and 1.0.0.4090, `TrocTrSetFieldTimeReq::Receive` (ID 652) still resolved to the right address (`0x2E06B50` on 4090), but its secondary signature (`sig[3]`) failed, leaving ID 652 dependent on a single neighbor-offset signature (`sig[0]`, which anchors on neighbor `TrocTrMovePlayerByCheatReq::Receive` and applies `add 0x490; expect E9`). Copying `sig[0]`'s raw pattern without its `ops` landed on `TrocTrMovePlayerByCheatReq::Receive` (vtable `+0x60E1388`, packet kind `0x0BED`) instead of `TrocTrSetFieldTimeReq::Receive` (vtable `+0x60E1358`, packet kind `0x0AA8`).
+- **Root cause:** `sig[3]` started inside `TrocTrMotionTypeChangeToDynamicReq::Receive` (`entry+0x540`) and then walked `.rdata` vtable adjacency via `find_ptr`, `ptr 96`, and `ptr -48`. When Pearl Abyss reordered those `.rdata` vtables between 1.0.0.4014 and 1.0.0.4084/4090, `sig[3]` broke even though the `.text` layout around ID 652 (`-0x230` preceding receiver, `+0x2D0` adjacent protected thunk, `+0x540` following receiver) stayed intact.
+- **Fix or workaround:** Replaced ID 652 `sig[3]` with a `.text`-bracketed recipe anchoring in `TrocTrMotionTypeChangeToDynamicReq::Receive` (`+0x540`), unwinding via `func_start`, stepping `-0x540` to the `E9` thunk, and verifying both the adjacent `E9` thunk at `+0x2D0` and the immediately preceding receiver prologue at `-0x230` (verified across 1.0.0.3392 through 1.0.0.3576, 1.0.0.3999, 1.0.0.4014, and 1.0.0.4090). Added dedicated offset ID `6670` (`ClientRequest::SetFieldTimePacketKind`) extracting the `uint16_t` packet kind directly from `ClientRequest::SetFieldTime` (ID 651) and cross-checked against `+0xC` of the `pa::TrocTrSetFieldTimeReq` descriptor across 12 builds (`0x084D` on 2976, `0x08B3` on 3392-3576, `0x0AA8` on 3999/4014/4090).
+- **Check that catches it now:** Offline signature verification across all 12 local builds confirms both ID 652 `sig[3]` (11 builds from 1.0.0.3392 through 1.0.0.4090, failing closed on 1.0.0.2976) and ID 6670's three signatures (12 of 12 builds agreeing with descriptor `+0xC`).
+- **Lessons:** Avoid walking `.rdata` vtable-to-vtable offsets across unrelated classes when `.text` bracketing is available, and always run a signature's full `ops` recipe rather than scanning its raw `pattern` bytes alone.

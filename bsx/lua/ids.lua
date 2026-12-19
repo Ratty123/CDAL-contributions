@@ -720,6 +720,7 @@
 ---| '"ClientRequest::SendUnsetMainPetAndUnspawn"'
 ---| '"ClientRequest::SendVaryStatByAccInput"'
 ---| '"ClientRequest::SetFieldTime"'
+---| '"ClientRequest::SetFieldTimePacketKind"'
 ---| '"ClientRequest::StatInputPacketKind"'
 ---| '"ClientRequest::UnequipPacketKind"'
 ---| '"ClientRequest::UseByInfoPacketKind"'
@@ -6208,6 +6209,7 @@ local ids = {
     ["ClientRequest::SendUnsetMainPetAndUnspawn"] = "ClientRequest::SendUnsetMainPetAndUnspawn",
     ["ClientRequest::SendVaryStatByAccInput"] = "ClientRequest::SendVaryStatByAccInput",
     ["ClientRequest::SetFieldTime"] = "ClientRequest::SetFieldTime",
+    ["ClientRequest::SetFieldTimePacketKind"] = "ClientRequest::SetFieldTimePacketKind",
     ["ClientRequest::StatInputPacketKind"] = "ClientRequest::StatInputPacketKind",
     ["ClientRequest::UnequipPacketKind"] = "ClientRequest::UnequipPacketKind",
     ["ClientRequest::UseByInfoPacketKind"] = "ClientRequest::UseByInfoPacketKind",
