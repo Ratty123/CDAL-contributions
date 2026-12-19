@@ -1,0 +1,30 @@
+{
+  "name": "NOVAs Navigation",
+  "author": "Naesia",
+  "nexus": "https://www.nexusmods.com/crimsondesert/mods/5012",
+  "discord": "1404381476329492521",
+  "features": [
+    {
+      "name": "Player position (minimap)",
+      "core": true,
+      "ids": [
+        "MiniMap::UpdateView",
+        "pa::uiCommonScript::UIGamePlayControlRootMiniMap::vftable"
+      ]
+    },
+    {
+      "name": "Destination marker",
+      "core": true,
+      "ids": [
+        "Map::SetDestinationMarker"
+      ]
+    },
+    {
+      "name": "World map route",
+      "ids": [
+        "WorldMap::UpdateView",
+        "pa::uiCommonScript::UIGamePlayControlRootWorldMap::vftable"
+      ]
+    }
+  ]
+}

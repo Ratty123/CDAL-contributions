@@ -12384,6 +12384,107 @@
    }
   },
   {
+   "key": "novas-navigation",
+   "name": "NOVAs Navigation",
+   "author": "Naesia",
+   "nexus": "https://www.nexusmods.com/crimsondesert/mods/5012",
+   "discord": "1404381476329492521",
+   "features": [
+    {
+     "name": "Player position (minimap)",
+     "core": true,
+     "ids": [
+      "MiniMap::UpdateView",
+      "pa::uiCommonScript::UIGamePlayControlRootMiniMap::vftable"
+     ]
+    },
+    {
+     "name": "Destination marker",
+     "core": true,
+     "ids": [
+      "Map::SetDestinationMarker"
+     ]
+    },
+    {
+     "name": "World map route",
+     "ids": [
+      "WorldMap::UpdateView",
+      "pa::uiCommonScript::UIGamePlayControlRootWorldMap::vftable"
+     ]
+    }
+   ],
+   "builds": {
+    "1.0.0.2976": {
+     "status": "ok",
+     "off": []
+    },
+    "1.0.0.3392": {
+     "status": "ok",
+     "off": []
+    },
+    "1.0.0.3424": {
+     "status": "ok",
+     "off": []
+    },
+    "1.0.0.3446": {
+     "status": "ok",
+     "off": []
+    },
+    "1.0.0.3460": {
+     "status": "ok",
+     "off": []
+    },
+    "1.0.0.3462": {
+     "status": "ok",
+     "off": []
+    },
+    "1.0.0.3479": {
+     "status": "ok",
+     "off": []
+    },
+    "1.0.0.3527": {
+     "status": "ok",
+     "off": []
+    },
+    "1.0.0.3576": {
+     "status": "ok",
+     "off": []
+    },
+    "1.0.0.3663": {
+     "status": "ok",
+     "off": []
+    },
+    "1.0.0.3732": {
+     "status": "ok",
+     "off": []
+    },
+    "1.0.0.3840": {
+     "status": "ok",
+     "off": []
+    },
+    "1.0.0.3850": {
+     "status": "ok",
+     "off": []
+    },
+    "1.0.0.3999": {
+     "status": "ok",
+     "off": []
+    },
+    "1.0.0.4014": {
+     "status": "ok",
+     "off": []
+    },
+    "1.0.0.4084": {
+     "status": "ok",
+     "off": []
+    },
+    "1.0.0.4090": {
+     "status": "ok",
+     "off": []
+    }
+   }
+  },
+  {
    "key": "parley",
    "name": "Parley - NPC Dialogue Framework",
    "author": "Mikael0",

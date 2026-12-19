@@ -25,6 +25,7 @@ Mods built on CDAL whose authors listed the IDs each feature needs, and whether 
 | [Kilroy's Dynamic Wind](https://www.nexusmods.com/crimsondesert/mods/4865) | IKilroyZA | 1 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [N.O.V.A's HUD](https://www.nexusmods.com/crimsondesert/mods/4767) | Naesia | 16 | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ⚠️ | ⚠️ | ⚠️ | ⚠️ | ✅ | ✅ | ✅ | ✅ |
 | [N.O.V.As Bestiary](https://www.nexusmods.com/crimsondesert/mods/4868) | Naesia | 1 | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ | ✅ |
+| [NOVAs Navigation](https://www.nexusmods.com/crimsondesert/mods/5012) | Naesia | 3 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Parley - NPC Dialogue Framework](https://www.nexusmods.com/crimsondesert/mods/4800) 📦 | Mikael0 | 2 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Player Status Modifier (Updated)](https://www.nexusmods.com/crimsondesert/mods/2356) | sreerajjay | 30 | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Quests To Do](https://www.nexusmods.com/crimsondesert/mods/4713) 📦 | Flenyx | 3 | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ⚠️ | ⚠️ | ⚠️ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
@@ -61,6 +62,7 @@ Where each mod's game addresses come from. CDAL IDs are updated by CDAL after ev
 | [Kilroy's Dynamic Wind](https://www.nexusmods.com/crimsondesert/mods/4865) | 3 | – | – | – | 100% |
 | [N.O.V.A's HUD](https://www.nexusmods.com/crimsondesert/mods/4767) | 62 | – | – | – | 100% |
 | [N.O.V.As Bestiary](https://www.nexusmods.com/crimsondesert/mods/4868) | 8 | – | – | – | 100% |
+| [NOVAs Navigation](https://www.nexusmods.com/crimsondesert/mods/5012) | 5 | – | – | – | 100% |
 | [Parley - NPC Dialogue Framework](https://www.nexusmods.com/crimsondesert/mods/4800) | 40 | 6 | 6 | 0 | 100% |
 | [Player Status Modifier (Updated)](https://www.nexusmods.com/crimsondesert/mods/2356) | 200 | – | – | – | 100% |
 | [Quests To Do](https://www.nexusmods.com/crimsondesert/mods/4713) | 13 | yes | ? | ? | ? |
