@@ -797,6 +797,8 @@ def test_included_helper_sources_are_classified():
         "color", "begin_tab_bar", "tab", "end_tab", "end_tab_bar",
         "begin_child", "end_child", "begin_table", "table_row", "table_cell", "end_table",
         "tree", "end_tree", "drag_float", "colored_text", "multiline", "tooltip",
+        "text_wrapped", "separator_text", "spacing", "indent", "unindent",
+        "begin_disabled", "end_disabled", "begin_form", "form_row", "end_form",
         "listbox", "set_next_width", "push_color", "pop_color", "set_theme",
         "set_text", "set_value", "set_items", "set_title", "set_hud", "set_solo", "clear", "remove", "active",
     }

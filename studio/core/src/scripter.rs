@@ -712,6 +712,7 @@ pub struct OfflineTestOutcome {
 
 const FEATURED_EXAMPLES: &[(&str, &str)] = &[
     ("dps_meter", "Safe combat DPS meter, floating combat text, and 3D nameplates with manual exclusions & buff filters"),
+    ("custom_ui_showcase", "BSX Custom UI showcase (bsx.ui/1) with Obsidian Gold drawer, circular progress ring HUD, and radial quick-action wheel"),
     ("camera_gamepad_studio", "API 9 interactive TPS camera rig, FOV, turn speed, and right-stick gamepad curve/deadzone studio"),
     ("adaptive_hud_demo", "API 9 native HUD panel toggle, style class, float property, and letterbox controller"),
     ("havok_physics_ragdoll_blood", "API 9 4-tab Havok physics, destruction, active ragdolls, blood/gore, combat & profile manager"),
@@ -869,6 +870,7 @@ pub fn list_gallery_examples(sdk: Option<&Path>) -> Vec<GalleryExample> {
             ("template:panel", "Overlay Panel Starter", "Live position HUD panel with BSX Overlay v2 controls", 4, false),
             ("template:tweak_pack", "Zero-Code Tweak Pack", "Data-only tweaks.json v5 balance pack with zero Lua", 8, true),
             ("template:visual_flow", "Visual Flow Starter", "Visual Flow Builder starter with flow.json -> main.lua", 5, true),
+            ("template:custom_ui", "Custom UI Mod (Visual Builder)", "Declarative bsx.ui/1 starter with ui.json + main.lua", 4, false),
             ("template:basic", "Minimal Hello World", "Clean Lua script with world_ready and save_load hooks", 1, false),
         ] {
             out.push(GalleryExample {

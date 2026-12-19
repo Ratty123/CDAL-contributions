@@ -13,7 +13,7 @@ public:
     std::chrono::milliseconds before_frame{120000}, after_frame{30000};
 
     // A later factory callback must not hide a creation already observed.
-    enum class Step { queued, pinning, subscribing, reshade, dxgi, exports, factory,
+    enum class Step { queued, pinning, subscribing, detached_window, reshade, dxgi, exports, factory,
                       factory_hooks, creation, later_frame, queue, swap_hooks, present };
     std::atomic<Step> step{Step::queued};
     void advance(Step next) {

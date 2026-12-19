@@ -45,6 +45,212 @@ std::string toggle_key_name(unsigned vk) {
     if (vk >= 0x70 && vk <= 0x7B) return "F" + std::to_string(vk - 0x6F);
     return "F10";
 }
+namespace {
+std::string to_lower_ascii(std::string_view sv) {
+    std::string out;
+    out.reserve(sv.size());
+    for (unsigned char c : sv) {
+        out.push_back(c >= 'A' && c <= 'Z' ? static_cast<char>(c + 32) : static_cast<char>(c));
+    }
+    return out;
+}
+}
+OverlayBackend parse_backend(std::string_view name) noexcept {
+    const std::string lower = to_lower_ascii(name);
+    if (lower == "detached") return OverlayBackend::Detached;
+    if (lower == "dx12") return OverlayBackend::Dx12;
+    if (lower == "reshade") return OverlayBackend::ReShade;
+    return OverlayBackend::Auto;
+}
+const char* backend_name(OverlayBackend b) noexcept {
+    switch (b) {
+    case OverlayBackend::Detached: return "detached";
+    case OverlayBackend::Dx12: return "dx12";
+    case OverlayBackend::ReShade: return "reshade";
+    case OverlayBackend::Auto:
+    default: return "auto";
+    }
+}
+OverlayTheme parse_theme(std::string_view name) noexcept {
+    const std::string lower = to_lower_ascii(name);
+    if (lower == "slate" || lower == "slate_neutral") return OverlayTheme::SlateNeutral;
+    if (lower == "high_contrast" || lower == "highcontrast") return OverlayTheme::HighContrast;
+    if (lower == "obsidian" || lower == "obsidian_gold" || lower == "gold" || lower == "gilded") {
+        return OverlayTheme::ObsidianGold;
+    }
+    // "cdal", "cdal_dark", "crimson", "crimson_dark", or unknown -> CDAL Dark brand default.
+    return OverlayTheme::CrimsonDark;
+}
+const char* theme_name(OverlayTheme t) noexcept {
+    switch (t) {
+    case OverlayTheme::SlateNeutral: return "slate";
+    case OverlayTheme::HighContrast: return "high_contrast";
+    case OverlayTheme::ObsidianGold: return "obsidian_gold";
+    case OverlayTheme::CrimsonDark:
+    default: return "crimson";
+    }
+}
+bool parse_hotkey_chord(std::string_view chord, uint32_t& vk_out, uint32_t& mods_out) noexcept {
+    vk_out = 0;
+    mods_out = 0;
+    auto trim = [](std::string_view sv) {
+        while (!sv.empty() && (sv.front() == ' ' || sv.front() == '\t' || sv.front() == '\r' || sv.front() == '\n')) sv.remove_prefix(1);
+        while (!sv.empty() && (sv.back() == ' ' || sv.back() == '\t' || sv.back() == '\r' || sv.back() == '\n')) sv.remove_suffix(1);
+        return sv;
+    };
+    chord = trim(chord);
+    if (chord.empty()) return false;
+    uint32_t mods = 0;
+    std::string key_tok;
+    size_t pos = 0;
+    while (pos <= chord.size()) {
+        const size_t plus = chord.find('+', pos);
+        const std::string_view part = trim(plus == std::string_view::npos ? chord.substr(pos) : chord.substr(pos, plus - pos));
+        const std::string low = to_lower_ascii(part);
+        if (!low.empty()) {
+            if (low == "ctrl" || low == "control") mods |= BSX_KEY_MOD_CTRL;
+            else if (low == "alt" || low == "menu") mods |= BSX_KEY_MOD_ALT;
+            else if (low == "shift") mods |= BSX_KEY_MOD_SHIFT;
+            else if (low == "win" || low == "super") mods |= BSX_KEY_MOD_WIN;
+            else if (key_tok.empty()) key_tok = low;
+            else return false;
+        }
+        if (plus == std::string_view::npos) break;
+        pos = plus + 1;
+    }
+    if (key_tok.empty()) return false;
+    uint32_t vk = 0;
+    if (key_tok.size() == 1) {
+        const char c = key_tok[0];
+        if (c >= 'a' && c <= 'z') vk = static_cast<uint32_t>('A' + (c - 'a'));
+        else if (c >= '0' && c <= '9') vk = static_cast<uint32_t>(c);
+    } else if (key_tok[0] == 'f' && key_tok.size() <= 3) {
+        unsigned n = 0;
+        const auto r = std::from_chars(key_tok.data() + 1, key_tok.data() + key_tok.size(), n);
+        if (r.ec == std::errc{} && r.ptr == key_tok.data() + key_tok.size() && n >= 1 && n <= 24) {
+            vk = 0x6Fu + n;
+        }
+    } else if (key_tok.rfind("numpad", 0) == 0 && key_tok.size() == 7 && key_tok[6] >= '0' && key_tok[6] <= '9') {
+        vk = 0x60u + static_cast<uint32_t>(key_tok[6] - '0');
+    } else if (key_tok == "insert" || key_tok == "ins") vk = 0x2Du;
+    else if (key_tok == "delete" || key_tok == "del") vk = 0x2Eu;
+    else if (key_tok == "home") vk = 0x24u;
+    else if (key_tok == "end") vk = 0x23u;
+    else if (key_tok == "pageup" || key_tok == "pgup") vk = 0x21u;
+    else if (key_tok == "pagedown" || key_tok == "pgdn") vk = 0x22u;
+    else if (key_tok == "tab") vk = 0x09u;
+    else if (key_tok == "enter" || key_tok == "return") vk = 0x0Du;
+    else if (key_tok == "space") vk = 0x20u;
+    else if (key_tok == "left") vk = 0x25u;
+    else if (key_tok == "up") vk = 0x26u;
+    else if (key_tok == "right") vk = 0x27u;
+    else if (key_tok == "down") vk = 0x28u;
+    else if (key_tok == "printscreen" || key_tok == "prtsc") vk = 0x2Cu;
+    else if (key_tok == "pause") vk = 0x13u;
+    else if (key_tok == "capslock") vk = 0x14u;
+    else if (key_tok == "numlock") vk = 0x90u;
+    else if (key_tok == "scrolllock") vk = 0x91u;
+    else if (key_tok == "multiply") vk = 0x6Au;
+    else if (key_tok == "add") vk = 0x6Bu;
+    else if (key_tok == "subtract") vk = 0x6Du;
+    else if (key_tok == "decimal") vk = 0x6Eu;
+    else if (key_tok == "divide") vk = 0x6Fu;
+    else if (key_tok == "grave" || key_tok == "tilde") vk = 0xC0u;
+    else if (key_tok == "minus") vk = 0xBDu;
+    else if (key_tok == "equal" || key_tok == "equals") vk = 0xBBu;
+    else if (key_tok == "lbracket") vk = 0xDBu;
+    else if (key_tok == "rbracket") vk = 0xDDu;
+    else if (key_tok == "backslash") vk = 0xDCu;
+    else if (key_tok == "semicolon") vk = 0xBAu;
+    else if (key_tok == "apostrophe") vk = 0xDEu;
+    else if (key_tok == "comma") vk = 0xBCu;
+    else if (key_tok == "period") vk = 0xBEu;
+    else if (key_tok == "slash") vk = 0xBFu;
+    else if (key_tok == "mouse3" || key_tok == "mbutton") vk = 0x04u;
+    else if (key_tok == "mouse4" || key_tok == "xbutton1") vk = 0x05u;
+    else if (key_tok == "mouse5" || key_tok == "xbutton2") vk = 0x06u;
+    if (vk == 0) return false;
+    vk_out = vk;
+    mods_out = mods;
+    return true;
+}
+std::string canonical_hotkey_chord(std::string_view chord) {
+    uint32_t vk = 0, mods = 0;
+    if (!parse_hotkey_chord(chord, vk, mods)) return {};
+    std::string out;
+    if (mods & BSX_KEY_MOD_CTRL) out += "Ctrl+";
+    if (mods & BSX_KEY_MOD_ALT) out += "Alt+";
+    if (mods & BSX_KEY_MOD_SHIFT) out += "Shift+";
+    if (mods & BSX_KEY_MOD_WIN) out += "Win+";
+    if (vk >= 'A' && vk <= 'Z') out.push_back(static_cast<char>(vk));
+    else if (vk >= '0' && vk <= '9') out.push_back(static_cast<char>(vk));
+    else if (vk >= 0x70u && vk <= 0x87u) out += "F" + std::to_string(vk - 0x6Fu);
+    else if (vk >= 0x60u && vk <= 0x69u) out += "Numpad" + std::to_string(vk - 0x60u);
+    else {
+        switch (vk) {
+        case 0x2Du: out += "Insert"; break;
+        case 0x2Eu: out += "Delete"; break;
+        case 0x24u: out += "Home"; break;
+        case 0x23u: out += "End"; break;
+        case 0x21u: out += "PageUp"; break;
+        case 0x22u: out += "PageDown"; break;
+        case 0x09u: out += "Tab"; break;
+        case 0x0Du: out += "Enter"; break;
+        case 0x20u: out += "Space"; break;
+        case 0x25u: out += "Left"; break;
+        case 0x26u: out += "Up"; break;
+        case 0x27u: out += "Right"; break;
+        case 0x28u: out += "Down"; break;
+        case 0x2Cu: out += "PrintScreen"; break;
+        case 0x13u: out += "Pause"; break;
+        case 0x14u: out += "CapsLock"; break;
+        case 0x90u: out += "NumLock"; break;
+        case 0x91u: out += "ScrollLock"; break;
+        case 0x6Au: out += "Multiply"; break;
+        case 0x6Bu: out += "Add"; break;
+        case 0x6Du: out += "Subtract"; break;
+        case 0x6Eu: out += "Decimal"; break;
+        case 0x6Fu: out += "Divide"; break;
+        case 0xC0u: out += "Grave"; break;
+        case 0xBDu: out += "Minus"; break;
+        case 0xBBu: out += "Equal"; break;
+        case 0xDBu: out += "LBracket"; break;
+        case 0xDDu: out += "RBracket"; break;
+        case 0xDCu: out += "Backslash"; break;
+        case 0xBAu: out += "Semicolon"; break;
+        case 0xDEu: out += "Apostrophe"; break;
+        case 0xBCu: out += "Comma"; break;
+        case 0xBEu: out += "Period"; break;
+        case 0xBFu: out += "Slash"; break;
+        case 0x04u: out += "Mouse3"; break;
+        case 0x05u: out += "Mouse4"; break;
+        case 0x06u: out += "Mouse5"; break;
+        default: return {};
+        }
+    }
+    return out;
+}
+std::string normalize_hotkey_key(std::string_view chord) {
+    const std::string c = canonical_hotkey_chord(chord);
+    if (!c.empty()) return to_lower_ascii(c);
+    while (!chord.empty() && (chord.front() == ' ' || chord.front() == '\t')) chord.remove_prefix(1);
+    while (!chord.empty() && (chord.back() == ' ' || chord.back() == '\t')) chord.remove_suffix(1);
+    return to_lower_ascii(chord);
+}
+int parse_ui_scale(std::string_view s) noexcept {
+    while (!s.empty() && (s.front() == ' ' || s.front() == '\t')) s.remove_prefix(1);
+    while (!s.empty() && (s.back() == ' ' || s.back() == '\t')) s.remove_suffix(1);
+    if (s.empty() || to_lower_ascii(s) == "auto") return 0;
+    int pct = 0;
+    const auto r = std::from_chars(s.data(), s.data() + s.size(), pct);
+    if (r.ec != std::errc{} || r.ptr != s.data() + s.size()) return 0;
+    if (pct < 85 || pct > 175) return 0;
+    return pct;
+}
+std::string ui_scale_ini_value(int pct) {
+    if (pct <= 0) return "auto";
+    return std::to_string(std::clamp(pct, 85, 175));
+}
 bool save_overlay_ini_key(const std::string& ini_path, std::string_view key, std::string_view value) {
     if (ini_path.empty() || key.empty() || value.empty()) return false;
     try {
@@ -143,6 +349,71 @@ bool save_overlay_ini_key(const std::string& ini_path, std::string_view key, std
 bool save_overlay_toggle_key(const std::string& ini_path, std::string_view key_name) {
     return save_overlay_ini_key(ini_path, "ToggleKey", key_name);
 }
+namespace {
+std::map<std::string, std::string> read_overlay_ini_section(const std::string& ini_path) {
+    std::map<std::string, std::string> out;
+    if (ini_path.empty()) return out;
+    try {
+        const auto target = std::filesystem::u8path(ini_path);
+        std::error_code ec;
+        if (!std::filesystem::exists(target, ec) || ec) return out;
+        const auto sz = std::filesystem::file_size(target, ec);
+        if (ec || sz == 0 || sz > 65536) return out;
+        std::ifstream in(target, std::ios::binary);
+        if (!in) return out;
+        std::string line;
+        std::string cur_sec;
+        bool first = true;
+        while (std::getline(in, line)) {
+            if (first) {
+                first = false;
+                if (line.compare(0, 3, "\xEF\xBB\xBF") == 0) line.erase(0, 3);
+            }
+            std::string_view sv(line);
+            while (!sv.empty() && (sv.front() == ' ' || sv.front() == '\t' || sv.front() == '\r' || sv.front() == '\n'))
+                sv.remove_prefix(1);
+            while (!sv.empty() && (sv.back() == ' ' || sv.back() == '\t' || sv.back() == '\r' || sv.back() == '\n'))
+                sv.remove_suffix(1);
+            if (sv.empty() || sv.front() == '#' || sv.front() == ';') continue;
+            if (sv.front() == '[' && sv.back() == ']' && sv.size() >= 3) {
+                std::string_view sec = sv.substr(1, sv.size() - 2);
+                while (!sec.empty() && (sec.front() == ' ' || sec.front() == '\t')) sec.remove_prefix(1);
+                while (!sec.empty() && (sec.back() == ' ' || sec.back() == '\t')) sec.remove_suffix(1);
+                cur_sec = std::string(sec);
+                continue;
+            }
+            if (cur_sec != "Overlay") continue;
+            const auto eq = sv.find('=');
+            if (eq == std::string_view::npos || eq == 0) continue;
+            std::string_view k = sv.substr(0, eq);
+            while (!k.empty() && (k.back() == ' ' || k.back() == '\t')) k.remove_suffix(1);
+            std::string_view v = sv.substr(eq + 1);
+            while (!v.empty() && (v.front() == ' ' || v.front() == '\t')) v.remove_prefix(1);
+            if (!k.empty()) out[std::string(k)] = std::string(v);
+        }
+    } catch (...) {}
+    return out;
+}
+bool parse_strict_int(std::string_view sv, int32_t& out) noexcept {
+    if (sv.empty()) return false;
+    int32_t v = 0;
+    const auto r = std::from_chars(sv.data(), sv.data() + sv.size(), v);
+    if (r.ec != std::errc{} || r.ptr != sv.data() + sv.size()) return false;
+    out = v;
+    return true;
+}
+}
+std::string read_overlay_ini_key(const bsx_interface& api, std::string_view key) {
+    if (!api.plugin_dir_utf8 || !api.plugin_dir_utf8[0] || key.empty()) return {};
+    try {
+        const auto ini_path = (std::filesystem::u8path(api.plugin_dir_utf8) / "BSX.Overlay.dll.ini").u8string();
+        const auto values = read_overlay_ini_section(ini_path);
+        const auto it = values.find(std::string(key));
+        return it != values.end() ? it->second : std::string{};
+    } catch (...) {
+        return {};
+    }
+}
 int parse_tab(std::string_view name) {
     std::string lower;
     lower.reserve(name.size());
@@ -151,26 +422,75 @@ int parse_tab(std::string_view name) {
     }
     if (lower == "all" || lower == "0") return 0;
     if (lower == "mods" || lower == "1") return 1;
-    if (lower == "status" || lower == "2") return 2;
+    if (lower == "status" || lower == "tools" || lower == "2") return 2;
     if (lower == "console" || lower == "3") return 3;
     if (lower == "log" || lower == "4") return 4;
+    if (lower == "settings" || lower == "5") return 5;
+    if (lower == "hotkeys" || lower == "6") return 6;
     return 1;
 }
 Config configuration(const bsx_interface& api) {
     Config c;
+    constexpr const char* kMissingStr = "\x01__bsx_missing__";
+    constexpr int32_t kMissingInt = -2147483647;
+    bool loaded_fallback = false;
+    std::map<std::string, std::string> fallback_ini;
+    auto fallback_get = [&](const char* key) -> const std::string* {
+        if (!loaded_fallback) {
+            loaded_fallback = true;
+            if (api.plugin_dir_utf8 && api.plugin_dir_utf8[0]) {
+                try {
+                    const auto ini_path = (std::filesystem::u8path(api.plugin_dir_utf8) / "BSX.Overlay.dll.ini").u8string();
+                    fallback_ini = read_overlay_ini_section(ini_path);
+                } catch (...) {}
+            }
+        }
+        const auto it = fallback_ini.find(key);
+        return it != fallback_ini.end() ? &it->second : nullptr;
+    };
+    auto read_str_with_fallback = [&](const char* key, std::string& out) -> bool {
+        if (api.config_string) {
+            char buf[64]{};
+            const auto n = api.config_string(api.self, "Overlay", key, kMissingStr, buf, sizeof buf);
+            if (n <= sizeof buf && std::string_view(buf) != kMissingStr) {
+                out.assign(buf);
+                return true;
+            }
+        }
+        if (const auto* fv = fallback_get(key)) {
+            out = *fv;
+            return true;
+        }
+        return false;
+    };
+    auto read_int_with_fallback = [&](const char* key, int32_t& out) -> bool {
+        if (api.config_int) {
+            const int32_t v = api.config_int(api.self, "Overlay", key, kMissingInt);
+            if (v != kMissingInt) {
+                out = v;
+                return true;
+            }
+        }
+        if (const auto* fv = fallback_get(key)) {
+            return parse_strict_int(*fv, out);
+        }
+        return false;
+    };
     if (api.config_string) {
         char key[32]{};
         const auto n = api.config_string(api.self, "Overlay", "ToggleKey", "F10", key, sizeof key);
         if (n <= sizeof key) c.toggle_key = toggle_key(key);
-        char tab[32]{};
-        const auto tn = api.config_string(api.self, "Overlay", "DefaultTab", "Mods", tab, sizeof tab);
-        if (tn <= sizeof tab) c.default_tab = parse_tab(tab);
         char lang[32]{};
         const auto ln = api.config_string(api.self, "Overlay", "Language", "auto", lang, sizeof lang);
         if (ln <= sizeof lang && lang[0] && is_valid_locale_code(lang)) {
             c.language = locale_code(locale_index_from_code(lang));
         }
     }
+    std::string val;
+    if (read_str_with_fallback("DefaultTab", val)) c.default_tab = parse_tab(val);
+    if (read_str_with_fallback("Backend", val)) c.backend = parse_backend(val);
+    if (read_str_with_fallback("Theme", val)) c.theme = parse_theme(val);
+    if (read_str_with_fallback("UiScale", val)) c.ui_scale_pct = parse_ui_scale(val);
     if (api.config_int) {
         const auto n = api.config_int(api.self, "Overlay", "LogLines", 200);
         if (n >= 1 && n <= 1000) c.log_lines = static_cast<size_t>(n);
@@ -182,6 +502,9 @@ Config configuration(const bsx_interface& api) {
         const auto pa = api.config_int(api.self, "Overlay", "PinnedAlpha", 78);
         if (pa >= 20 && pa <= 100) c.pinned_alpha = pa;
     }
+    int32_t iv = 0;
+    if (read_int_with_fallback("OverlayAlpha", iv) && iv >= 50 && iv <= 100) c.overlay_alpha = iv;
+    if (read_int_with_fallback("ShowDevTabs", iv)) c.show_dev_tabs = (iv == 1);
     return c;
 }
 std::string log_tail(const std::filesystem::path& path, size_t lines, size_t lang_idx) {
@@ -238,24 +561,35 @@ const bsx_lua_ui_service_v5* ui_service_v5(const bsx_interface& api) {
     return s && s->struct_size >= sizeof(*s) && s->api_version == BSX_LUA_UI_V5_VERSION &&
         s->snapshot && s->submit_action && s->copy_list_items ? s : nullptr;
 }
+const bsx_lua_ui_service_v6* ui_service_v6(const bsx_interface& api) {
+    if (!api.get_service) return nullptr;
+    const auto* s = static_cast<const bsx_lua_ui_service_v6*>(api.get_service(BSX_LUA_UI_SERVICE_V6));
+    return s && s->struct_size >= sizeof(*s) && s->api_version == BSX_LUA_UI_V6_VERSION &&
+        s->snapshot && s->submit_action && s->copy_list_items ? s : nullptr;
+}
 bool copy_listbox_items(const bsx_interface& api, uint64_t panel_id, uint64_t widget_id,
                         uint32_t& out_version, std::vector<ListBoxItem>& out_items,
                         std::vector<std::string>& out_categories) {
     out_version = 0;
     out_items.clear();
     out_categories.clear();
-    const auto* s5 = ui_service_v5(api);
-    if (!s5) return false;
+    const auto* s6 = ui_service_v6(api);
+    const auto* s5 = s6 ? nullptr : ui_service_v5(api);
+    if (!s6 && !s5) return false;
+    auto call_copy = [&](uint32_t* ver, char* out, size_t cap, size_t* needed) -> int {
+        return s6 ? s6->copy_list_items(s6->context, panel_id, widget_id, ver, out, cap, needed)
+                  : s5->copy_list_items(s5->context, panel_id, widget_id, ver, out, cap, needed);
+    };
     uint32_t ver = 0;
     size_t needed = 0;
-    if (s5->copy_list_items(s5->context, panel_id, widget_id, &ver, nullptr, 0, &needed) != 1)
+    if (call_copy(&ver, nullptr, 0, &needed) != 1)
         return false;
     if (needed > BSX_LUA_UI_V5_MAX_LIST_BYTES + 16) return false;
     out_version = ver;
     if (needed <= 2) return true;
     std::vector<char> buf(needed, '\0');
     size_t copied = 0;
-    if (s5->copy_list_items(s5->context, panel_id, widget_id, &ver, buf.data(), buf.size(), &copied) != 1)
+    if (call_copy(&ver, buf.data(), buf.size(), &copied) != 1)
         return false;
     out_version = ver;
     const size_t limit = (std::min)(copied, buf.size());
@@ -287,18 +621,23 @@ bool copy_widget_overflow_raw(const bsx_interface& api, uint64_t panel_id, uint6
                               uint32_t& out_version, std::string& out_raw_nul) {
     out_version = 0;
     out_raw_nul.clear();
-    const auto* s5 = ui_service_v5(api);
-    if (!s5) return false;
+    const auto* s6 = ui_service_v6(api);
+    const auto* s5 = s6 ? nullptr : ui_service_v5(api);
+    if (!s6 && !s5) return false;
+    auto call_copy = [&](uint32_t* ver, char* out, size_t cap, size_t* needed) -> int {
+        return s6 ? s6->copy_list_items(s6->context, panel_id, widget_id, ver, out, cap, needed)
+                  : s5->copy_list_items(s5->context, panel_id, widget_id, ver, out, cap, needed);
+    };
     uint32_t ver = 0;
     size_t needed = 0;
-    if (s5->copy_list_items(s5->context, panel_id, widget_id, &ver, nullptr, 0, &needed) != 1)
+    if (call_copy(&ver, nullptr, 0, &needed) != 1)
         return false;
     if (needed > BSX_LUA_UI_V5_MAX_LIST_BYTES + 16) return false;
     out_version = ver;
     if (needed <= 1) return true;
     std::string buf(needed, '\0');
     size_t copied = 0;
-    if (s5->copy_list_items(s5->context, panel_id, widget_id, &ver, buf.data(), buf.size(), &copied) != 1)
+    if (call_copy(&ver, buf.data(), buf.size(), &copied) != 1)
         return false;
     out_version = ver;
     buf.resize((std::min)(copied, buf.size()));
@@ -587,8 +926,9 @@ bool save_script_setting(const bsx_interface& api, const std::string& folder,
     if (!s || folder.empty() || key.empty()) return false;
     return s->set_entry(s->context, folder.c_str(), section.c_str(), key.c_str(), value.c_str()) == BSX_OK;
 }
-bool panel_hud_config(const bsx_lua_ui_panel_v5& p, HudPanelConfig& out) noexcept {
-    const uint32_t count = (std::min)(p.widget_count, uint32_t(BSX_LUA_UI_V5_MAX_WIDGETS));
+template <typename PanelT, uint32_t MaxW>
+bool panel_hud_config_impl(const PanelT& p, HudPanelConfig& out) noexcept {
+    const uint32_t count = (std::min)(p.widget_count, MaxW);
     for (uint32_t i = 0; i < count; ++i) {
         const auto& w = p.widgets[i];
         if (w.kind == BSX_LUA_UI_HUD_CONFIG) {
@@ -605,6 +945,12 @@ bool panel_hud_config(const bsx_lua_ui_panel_v5& p, HudPanelConfig& out) noexcep
         }
     }
     return false;
+}
+bool panel_hud_config(const bsx_lua_ui_panel_v5& p, HudPanelConfig& out) noexcept {
+    return panel_hud_config_impl<bsx_lua_ui_panel_v5, uint32_t(BSX_LUA_UI_V5_MAX_WIDGETS)>(p, out);
+}
+bool panel_hud_config(const bsx_lua_ui_panel_v6& p, HudPanelConfig& out) noexcept {
+    return panel_hud_config_impl<bsx_lua_ui_panel_v6, uint32_t(BSX_LUA_UI_V6_MAX_WIDGETS)>(p, out);
 }
 template <typename PanelT, uint32_t MaxW>
 bool panel_is_hud_impl(const PanelT& p, float& alpha_out, float& x_out, float& y_out) noexcept {
@@ -632,6 +978,9 @@ bool panel_is_hud(const bsx_lua_ui_panel_v4& p, float& alpha_out, float& x_out, 
 }
 bool panel_is_hud(const bsx_lua_ui_panel_v5& p, float& alpha_out, float& x_out, float& y_out) noexcept {
     return panel_is_hud_impl<bsx_lua_ui_panel_v5, uint32_t(BSX_LUA_UI_V5_MAX_WIDGETS)>(p, alpha_out, x_out, y_out);
+}
+bool panel_is_hud(const bsx_lua_ui_panel_v6& p, float& alpha_out, float& x_out, float& y_out) noexcept {
+    return panel_is_hud_impl<bsx_lua_ui_panel_v6, uint32_t(BSX_LUA_UI_V6_MAX_WIDGETS)>(p, alpha_out, x_out, y_out);
 }
 bool model_has_hud(const Model& m) noexcept {
     HudPanelConfig cfg{};
@@ -675,13 +1024,15 @@ std::string hud_pos_key(std::string_view owner, std::string_view title) {
     }
     return out.empty() || out == "." ? std::string("hud") : out;
 }
-std::map<std::string, std::pair<float, float>> load_hud_positions(const std::string& path) {
-    std::map<std::string, std::pair<float, float>> out;
-    if (path.empty()) return out;
+OverlayHudState load_hud_state(const std::string& path) {
+    OverlayHudState state;
+    if (path.empty()) return state;
     std::ifstream in(std::filesystem::u8path(path), std::ios::binary);
-    if (!in) return out;
+    if (!in) return state;
+    enum class Sec { None, HudPositions, HudSizes, Window, Favorites, Popouts, ModDisplay, ModHotkeys } sec = Sec::None;
+    bool has_wx = false, has_wy = false, has_ww = false, has_wh = false;
+    float wx = 0.0f, wy = 0.0f, ww = 0.0f, wh = 0.0f;
     std::string line;
-    bool in_section = false;
     while (std::getline(in, line)) {
         while (!line.empty() && (line.back() == '\r' || line.back() == ' ' || line.back() == '\t')) line.pop_back();
         size_t start = 0;
@@ -689,31 +1040,76 @@ std::map<std::string, std::pair<float, float>> load_hud_positions(const std::str
         if (start >= line.size() || line[start] == '#' || line[start] == ';') continue;
         std::string_view sv(line.data() + start, line.size() - start);
         if (sv.front() == '[' && sv.back() == ']') {
-            in_section = (sv == "[HudPositions]");
+            if (sv == "[HudPositions]") sec = Sec::HudPositions;
+            else if (sv == "[HudSizes]") sec = Sec::HudSizes;
+            else if (sv == "[Window]") sec = Sec::Window;
+            else if (sv == "[Favorites]") sec = Sec::Favorites;
+            else if (sv == "[Popouts]") sec = Sec::Popouts;
+            else if (sv == "[ModDisplay]") sec = Sec::ModDisplay;
+            else if (sv == "[ModHotkeys]") sec = Sec::ModHotkeys;
+            else sec = Sec::None;
             continue;
         }
-        if (!in_section) continue;
+        if (sec == Sec::None) continue;
         const size_t eq = sv.find('=');
         if (eq == std::string_view::npos || eq == 0) continue;
         std::string_view k = sv.substr(0, eq);
         while (!k.empty() && (k.back() == ' ' || k.back() == '\t')) k.remove_suffix(1);
         std::string_view val = sv.substr(eq + 1);
-        const size_t comma = val.find(',');
-        if (comma == std::string_view::npos) continue;
-        std::string xs(val.substr(0, comma));
-        std::string ys(val.substr(comma + 1));
-        char* endx = nullptr;
-        char* endy = nullptr;
-        const float fx = std::strtof(xs.c_str(), &endx);
-        const float fy = std::strtof(ys.c_str(), &endy);
-        if (endx == xs.c_str() || endy == ys.c_str()) continue;
-        if (!std::isfinite(fx) || !std::isfinite(fy) ||
-            fx < 0.0f || fy < 0.0f || fx > 16384.0f || fy > 16384.0f) continue;
-        out[std::string(k)] = {fx, fy};
+        while (!val.empty() && (val.front() == ' ' || val.front() == '\t')) val.remove_prefix(1);
+        if (sec == Sec::HudPositions || sec == Sec::HudSizes) {
+            const size_t comma = val.find(',');
+            if (comma == std::string_view::npos) continue;
+            std::string xs(val.substr(0, comma));
+            std::string ys(val.substr(comma + 1));
+            char* endx = nullptr;
+            char* endy = nullptr;
+            const float fx = std::strtof(xs.c_str(), &endx);
+            const float fy = std::strtof(ys.c_str(), &endy);
+            if (endx == xs.c_str() || endy == ys.c_str()) continue;
+            if (!std::isfinite(fx) || !std::isfinite(fy) ||
+                fx < 0.0f || fy < 0.0f || fx > 16384.0f || fy > 16384.0f) continue;
+            if (sec == Sec::HudPositions) {
+                state.positions[std::string(k)] = {fx, fy};
+            } else if (fx >= 120.0f && fy >= 60.0f) {
+                state.sizes[std::string(k)] = {fx, fy};
+            }
+        } else if (sec == Sec::Window) {
+            std::string vs(val);
+            char* endv = nullptr;
+            const float fv = std::strtof(vs.c_str(), &endv);
+            if (endv == vs.c_str() || !std::isfinite(fv) || fv < 0.0f || fv > 16384.0f) continue;
+            const std::string kl = to_lower_ascii(k);
+            if (kl == "x") { wx = fv; has_wx = true; }
+            else if (kl == "y") { wy = fv; has_wy = true; }
+            else if (kl == "w") { ww = fv; has_ww = true; }
+            else if (kl == "h") { wh = fv; has_wh = true; }
+        } else if (sec == Sec::Favorites) {
+            if (val == "1" || to_lower_ascii(val) == "true") {
+                state.favorites.emplace(k);
+            }
+        } else if (sec == Sec::Popouts) {
+            if (val == "1" || to_lower_ascii(val) == "true") {
+                state.popouts.emplace(k);
+            }
+        } else if (sec == Sec::ModDisplay) {
+            const std::string vl = to_lower_ascii(val);
+            if (vl == "solo" || vl == "own" || vl == "window" || vl == "1") {
+                state.solo_owners.emplace(k);
+            }
+        } else if (sec == Sec::ModHotkeys) {
+            const std::string canon = canonical_hotkey_chord(val);
+            if (!canon.empty()) {
+                state.mod_hotkeys[std::string(k)] = canon;
+            }
+        }
     }
-    return out;
+    if (has_wx && has_wy && has_ww && has_wh && ww >= 260.0f && wh >= 180.0f) {
+        state.window = {true, wx, wy, ww, wh};
+    }
+    return state;
 }
-bool save_hud_positions(const std::string& path, const std::map<std::string, std::pair<float, float>>& positions) {
+bool save_hud_state(const std::string& path, const OverlayHudState& state) {
     if (path.empty()) return false;
     try {
         const auto target = std::filesystem::u8path(path);
@@ -724,11 +1120,56 @@ bool save_hud_positions(const std::string& path, const std::map<std::string, std
             std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
             if (!out) return false;
             out << "[HudPositions]\n";
-            for (const auto& [k, pos] : positions) {
+            for (const auto& [k, pos] : state.positions) {
                 if (!std::isfinite(pos.first) || !std::isfinite(pos.second)) continue;
                 char buf[64]{};
                 std::snprintf(buf, sizeof buf, "%.1f,%.1f", pos.first, pos.second);
                 out << k << "=" << buf << "\n";
+            }
+            if (!state.sizes.empty()) {
+                out << "\n[HudSizes]\n";
+                for (const auto& [k, sz] : state.sizes) {
+                    if (!std::isfinite(sz.first) || !std::isfinite(sz.second) ||
+                        sz.first < 120.0f || sz.second < 60.0f) continue;
+                    char buf[64]{};
+                    std::snprintf(buf, sizeof buf, "%.1f,%.1f", sz.first, sz.second);
+                    out << k << "=" << buf << "\n";
+                }
+            }
+            if (state.window.valid && std::isfinite(state.window.x) && std::isfinite(state.window.y) &&
+                std::isfinite(state.window.w) && std::isfinite(state.window.h) &&
+                state.window.w >= 260.0f && state.window.h >= 180.0f) {
+                char bx[32]{}, by[32]{}, bw[32]{}, bh[32]{};
+                std::snprintf(bx, sizeof bx, "%.1f", state.window.x);
+                std::snprintf(by, sizeof by, "%.1f", state.window.y);
+                std::snprintf(bw, sizeof bw, "%.1f", state.window.w);
+                std::snprintf(bh, sizeof bh, "%.1f", state.window.h);
+                out << "\n[Window]\n";
+                out << "X=" << bx << "\nY=" << by << "\nW=" << bw << "\nH=" << bh << "\n";
+            }
+            if (!state.favorites.empty()) {
+                out << "\n[Favorites]\n";
+                for (const auto& fav : state.favorites) {
+                    if (!fav.empty()) out << fav << "=1\n";
+                }
+            }
+            if (!state.popouts.empty()) {
+                out << "\n[Popouts]\n";
+                for (const auto& pop : state.popouts) {
+                    if (!pop.empty()) out << pop << "=1\n";
+                }
+            }
+            if (!state.solo_owners.empty()) {
+                out << "\n[ModDisplay]\n";
+                for (const auto& owner : state.solo_owners) {
+                    if (!owner.empty()) out << owner << "=solo\n";
+                }
+            }
+            if (!state.mod_hotkeys.empty()) {
+                out << "\n[ModHotkeys]\n";
+                for (const auto& [owner, hk] : state.mod_hotkeys) {
+                    if (!owner.empty() && !hk.empty()) out << owner << "=" << hk << "\n";
+                }
             }
             out.flush();
             if (!out) return false;
@@ -757,6 +1198,14 @@ bool save_hud_positions(const std::string& path, const std::map<std::string, std
         return false;
     }
 }
+std::map<std::string, std::pair<float, float>> load_hud_positions(const std::string& path) {
+    return load_hud_state(path).positions;
+}
+bool save_hud_positions(const std::string& path, const std::map<std::string, std::pair<float, float>>& positions) {
+    OverlayHudState st = load_hud_state(path);
+    st.positions = positions;
+    return save_hud_state(path, st);
+}
 bool submit_ui_action(const bsx_interface& api, uint64_t panel_id, uint64_t widget_id,
                       uint32_t kind, bool bool_value, float float_value) {
     const auto* s = ui_service(api);
@@ -778,6 +1227,10 @@ bool submit_ui_action_v3(const bsx_interface& api, uint64_t panel_id, uint64_t w
                          uint32_t kind, bool bool_value, float float_value,
                          int32_t int_value, const char* text_utf8,
                          const float* color_rgba4) {
+    if (const auto* s6 = ui_service_v6(api)) {
+        return s6->submit_action(s6->context, panel_id, widget_id, kind,
+                                 bool_value ? 1 : 0, float_value, int_value, text_utf8, color_rgba4) == 1;
+    }
     if (const auto* s5 = ui_service_v5(api)) {
         return s5->submit_action(s5->context, panel_id, widget_id, kind,
                                  bool_value ? 1 : 0, float_value, int_value, text_utf8, color_rgba4) == 1;
@@ -1101,7 +1554,7 @@ Model snapshot(const bsx_interface& api, const Config& config, const std::string
     }
     m.settings_available = settings_service(api) != nullptr;
     m.textures_available = textures_service(api) != nullptr;
-    auto copy_v3_widget = [](const bsx_lua_ui_widget_v3& sw, bsx_lua_ui_widget_v5& dw) {
+    auto copy_v3_widget = [](const bsx_lua_ui_widget_v3& sw, bsx_lua_ui_widget_v6& dw) {
         dw.widget_id = sw.widget_id;
         dw.kind = sw.kind;
         dw.bool_value = sw.bool_value;
@@ -1114,12 +1567,52 @@ Model snapshot(const bsx_interface& api, const Config& config, const std::string
         std::memcpy(dw.text_value, sw.text_value, (std::min)(sizeof(dw.text_value), sizeof(sw.text_value)));
         std::memcpy(dw.items_nul, sw.items_nul, (std::min)(sizeof(dw.items_nul), sizeof(sw.items_nul)));
     };
-    if (const auto* lua_ui5 = ui_service_v5(api)) {
+    auto copy_v5_widget = [](const bsx_lua_ui_widget_v5& sw, bsx_lua_ui_widget_v6& dw) {
+        dw.widget_id = sw.widget_id;
+        dw.kind = sw.kind;
+        dw.bool_value = sw.bool_value;
+        dw.float_value = sw.float_value;
+        dw.min_value = sw.min_value;
+        dw.max_value = sw.max_value;
+        dw.int_value = sw.int_value;
+        for (int ci = 0; ci < 4; ++ci) dw.color[ci] = sw.color[ci];
+        std::memcpy(dw.label, sw.label, (std::min)(sizeof(dw.label), sizeof(sw.label)));
+        std::memcpy(dw.text_value, sw.text_value, (std::min)(sizeof(dw.text_value), sizeof(sw.text_value)));
+        std::memcpy(dw.items_nul, sw.items_nul, (std::min)(sizeof(dw.items_nul), sizeof(sw.items_nul)));
+        dw.list_version = sw.list_version;
+        dw.list_count = sw.list_count;
+    };
+    if (const auto* lua_ui6 = ui_service_v6(api)) {
+        thread_local std::vector<bsx_lua_ui_panel_v6> panels(BSX_LUA_UI_V6_MAX_PANELS);
+        if (panels.size() < BSX_LUA_UI_V6_MAX_PANELS) panels.resize(BSX_LUA_UI_V6_MAX_PANELS);
+        const auto active = lua_ui6->snapshot(lua_ui6->context, panels.data(), panels.size());
+        const auto count = (std::min)(active, panels.size());
+        m.script_panels.assign(panels.begin(), panels.begin() + static_cast<std::ptrdiff_t>(count));
+    } else if (const auto* lua_ui5 = ui_service_v5(api)) {
         thread_local std::vector<bsx_lua_ui_panel_v5> panels(BSX_LUA_UI_V5_MAX_PANELS);
         if (panels.size() < BSX_LUA_UI_V5_MAX_PANELS) panels.resize(BSX_LUA_UI_V5_MAX_PANELS);
         const auto active = lua_ui5->snapshot(lua_ui5->context, panels.data(), panels.size());
         const auto count = (std::min)(active, panels.size());
-        m.script_panels.assign(panels.begin(), panels.begin() + static_cast<std::ptrdiff_t>(count));
+        m.script_panels.resize(count);
+        for (size_t i = 0; i < count; ++i) {
+            const auto& sp = panels[i];
+            auto& dp = m.script_panels[i];
+            std::memset(&dp, 0, sizeof(dp));
+            dp.panel_id = sp.panel_id;
+            std::memcpy(dp.owner, sp.owner, (std::min)(sizeof(dp.owner), sizeof(sp.owner)));
+            std::memcpy(dp.title, sp.title, (std::min)(sizeof(dp.title), sizeof(sp.title)));
+            dp.theme_mask = sp.theme_mask & 0x3Fu;
+            for (int ci = 0; ci < 4; ++ci) {
+                dp.theme_accent[ci] = sp.theme_accent[ci];
+                dp.theme_child_bg[ci] = sp.theme_child_bg[ci];
+                dp.theme_frame_bg[ci] = sp.theme_frame_bg[ci];
+                dp.theme_text[ci] = sp.theme_text[ci];
+                dp.theme_border[ci] = sp.theme_border[ci];
+                dp.theme_header[ci] = sp.theme_header[ci];
+            }
+            dp.widget_count = (std::min)(sp.widget_count, uint32_t(BSX_LUA_UI_V5_MAX_WIDGETS));
+            for (uint32_t j = 0; j < dp.widget_count; ++j) copy_v5_widget(sp.widgets[j], dp.widgets[j]);
+        }
     } else if (const auto* lua_ui4 = ui_service_v4(api)) {
         std::vector<bsx_lua_ui_panel_v4> panels(BSX_LUA_UI_V4_MAX_PANELS);
         const auto active = lua_ui4->snapshot(lua_ui4->context, panels.data(), panels.size());

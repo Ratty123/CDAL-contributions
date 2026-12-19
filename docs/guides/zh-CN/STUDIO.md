@@ -1,4 +1,4 @@
-<!-- translated from STUDIO.md @ 64a42977 -->
+<!-- translated from STUDIO.md @ 5f72ad9d -->
 # CDAL Companion（原 CDAL Studio）
 
 > 本页为自动翻译，以[英文版](../STUDIO.md)为准；发现错误请在 CDAL Discord 的 #porting-help 中反馈。所链接的页面为英文，标明中文的除外。
@@ -68,7 +68,7 @@ CDAL Companion 默认打开此视图。通过顶栏的**模组作者工具**和�
 2. **移植** 是去掉细节的“映射”：你的模组用到的游戏地址中有多少在 CDAL 里，每个 **已从游戏中消失** 或 **尚未收录到 CDAL** 的地址及其文件和行号，用于尚未收录的地址的 **查找并申请 ID**，以及 **下一步：移植**。
 3. **检查** 只显示需要你处理的行；通过的行会折叠成一行，带有 **显示它们**。下面的 **构建** 和 **放入游戏** 会构建移植结果并复制到 `bin64`（[构建并放入游戏](#构建并放入游戏)）。
 4. **登记** 从源码中的 `require()` 调用读取功能，以 `cdal::Feature` 为功能命名（移植前则从“移植”的计划中读取），显示在当前游戏版本上的状态，并提供 **复制登记码并打开 Discord**：这一行登记码会放到剪贴板，用于 #mod-status。**使用 GitHub 表单** 是另一种方式（[登记模组](ENROLL.md)，中文）。可选的 Discord 用户 ID 在 **更多选项** 下；悬停在上面可以看到如何找到你的 ID。
-5. **Lua 脚本器**（在“工具”下）在基础模式下也能打开 BSX Lua 编辑器、可视化流程构造器和调优包编辑器。生成的 hook 需要获得 Changes 授权。如果 hook 不可用，请查看脚本日志。重新编译已有流程即可加入这项检查。
+5. **Lua 脚本器**（在“工具”下）在基础模式下也能打开 BSX Lua 编辑器、可视化流程、可视化 UI 构造器（`ui.json`）和调优包编辑器。生成的 hook 需要 Changes 授权；若不可用请查看日志，并重新编译旧流程。
 6. **上次游戏运行**（在“工具”下）在基础模式下也能从 `bin64` 本地查看最新或归档的 CDAL 会话、崩溃或卡死报告、已禁用功能、重复 ASI、外部挂钩与记录末尾。
 
 **高级模式** 显示下文的所有内容：全部五个步骤、ID 浏览器、实时日志、检查器、扫描统计、带 **添加 ID** 的功能卡片、计划、按功能划分的 C++、扫描报告、**把计划保存到模组文件夹**、登记 JSON，以及在每个游戏版本上的状态。用侧边栏底部或“设置”中的 **高级模式** 打开它；Studio 会记住这个选择。两种模式的扫描方式相同。
@@ -107,7 +107,7 @@ Studio 会检查你的电脑，不需要问你任何问题：
 - **新建模组。** 选择一种类型，输入名称，然后按 **创建项目**：
   - **C++ 模组（.asi）：** CMake 项目，带有进程检查、工作线程、`cdal::init()`、每个功能一个 `require()`，以及一个归你的模组所有的 hook。它链接 `cdal.lib`，不附带 `cdal.dll`。
   - **BSX 插件（C）：** 一个列出自己所用 ID 的 BSX 插件，BSX 会在加载它之前检查这些 ID（还提供使用 `BSX.Overlay.UI/1` 和 `BSX.World/1` 的 **HUD** 模板）。
-  - **BSX Lua 脚本：** 一个 `script.json`、`main.lua` 和 `settings.ini`（`basic`、`panel`、`gameplay`、`tweak_pack` 或 `visual_flow` 模板）。不需要编译器。
+  - **BSX Lua 脚本：** `script.json`、`main.lua`、`settings.ini`（`basic`、`panel`、`gameplay`、`tweak_pack`、`visual_flow` 或 `custom_ui` 模板）。不需要编译器。
 
   每个项目还带有一个 README 和一个给你的 AI 智能体用的 AGENTS.md。Studio 不会写入已经有文件的文件夹。
 
@@ -227,7 +227,7 @@ Lua 脚本会检查 `script.json`、同步的 `uses`/`needs_ids` 组合包（含
   - 它只读取上次查看之后新增的行，所以长时间游戏也几乎没有开销。超过 2 MB 的日志会从最后 2 MB 开始打开。
   - 游戏重新启动时，日志会从头开始：Studio 会注意到，清空列表并记录重启次数。
   - 当你在列表底部时，列表会跟随新行。向上滚动可以阅读，**跳到最新的行** 会把你带回来。
-- **Lua 脚本器。** 对于手写脚本，Studio 会检查 [API 10 技能](../BSX_ABILITIES.md)及其所需的授权。 通过 **起始模板**（无代码 **调优包**、**可视化流程**、Lua）、**可运行示例**（包括 [Crimson Frame](../../../bsx/lua/cookbook/crimson_frame/README.md)）、**自定义功能**（模块化功能包 + **Helper Kit**）或 **AI Assist** 创建模组，在 CodeMirror 6 中编辑 `BSX/scripts/`（所有模式均可 `Ctrl+S` 保存，含高亮、补全、悬停、诊断），浏览 **完整 API**（**实机已验**、**预览**、**已知问题**徽章，包含 `bsx.i18n`/交互事件）、**示例片段** 与 **指南**，使用 `tweaks.json` v7（**调整项** + **实时预览**）与 `flow.json`（**可视化流程**、2D HUD 画布、镜头/HUD/血迹/物理动作、实时游戏选择器 -> `main.lua`，API 9；禁止覆盖手写 `main.lua`），管理脚本（**导入 .zip**、**启用**/**禁用**、**批准**/**撤销**、**启动游戏**），**热重载**、**游戏控制台**（`[Lua] DevMode=1`）、**VS Code**、离线测试（`bsx-lua-run --mock-world`）以及 **导出 .zip**（`bin64/BSX/scripts/…`、`INSTALL.txt`、Nexus 文本）。
+- **Lua 脚本器。** 检查 [API 10 技能](../BSX_ABILITIES.md)及其所需授权。通过 **起始模板**（**调优包**、**可视化流程**、**自定义 UI**、Lua）、**可运行示例**（[Crimson Frame](../../../bsx/lua/cookbook/crimson_frame/README.md)）、**自定义功能** 或 **AI Assist** 创建模组；在 CodeMirror 6 中编辑 `BSX/scripts/`（`Ctrl+S`、补全、悬停、诊断）；浏览 **完整 API**（`bsx.i18n`、`bsx.custom_ui`、交互事件）、**示例片段** 与 **指南**；编辑 `tweaks.json` v7（**调整项** + **实时预览**）、`flow.json`（**可视化流程** -> `main.lua`，API 9；保护手写 `main.lua`）或 `ui.json`（用于 `bsx.ui/1` 抽屉、圆环、轮盘与 DevBridge 一键 **Push Live to Game** 的 **UI 构造器**）；管理脚本（**导入 .zip**、**启用**/**禁用**、**批准**/**撤销**、**启动游戏**）、**热重载**、**游戏控制台**（`[Lua] DevMode=1`）、**VS Code**、`bsx-lua-run --mock-world` 与 **导出 .zip**。
 - **检查器。** 开启 `[Lua] DevMode=1` 后（此处可一键开启，`[Lua] SnapshotProvider=1` 默认开启，同时通过 MCP `inspect_game` / `search_items` 只读开放），可查看实时玩家与世界状态、**UI 状态**（`world_map_open`、`main_menu_open`、`menu_open`）、XYZ 坐标、附近角色（`SnapshotProvider=1`）、实时 **事件监视**、全部实时 **数据表** 的分页搜索（含 `items`、`recipes`、**Wwise 音频**、**观测音频** 等，`-> 调优` / `-> 流程`）、共享 Lua `game.hooks` 覆盖（`BSX/lua_overrides.ini`）以及 C++ `.asi` 重叠（`CDAL/hooks.log`）。
 - **上次游戏运行。** 从 `bin64` 本地查看 `CDAL\session.json`、`CDAL\runs\*` 归档、崩溃/卡死/退出报告（含 `Signature:` 与疑似组件）、已禁用功能（含 `error_code`）、已挂钩组件、重复 ASI、外部挂钩、归档二进制文件，以及 `hooks.log` / `bsx.log` 末尾并复制摘要。
 - **设置。** 高级模式、语言（[TRANSLATING.md](../../maintainers/TRANSLATING.md)）、游戏与 SDK 文件夹、作者名、ID 目录、主题、**界面缩放**（`75%–125%`）、**脚本字号**、**复制 MCP 配置** 和 Studio 日志。
@@ -296,12 +296,13 @@ cdal-studio fetch <GitHub link> --dir <folder>   download a mod's source; prints
 cdal-studio hooks --owner "My Mod"         read CDAL\hooks.log, with what to do under each refusal
 cdal-studio last-run [--game <bin64>] [--run <id>]   read the latest or archived CDAL session, notes, off features and logs
 cdal-studio bsx-config --set Lua.DevMode=1             read or update BSX, BSX Lua and Overlay INI switches
+cdal-studio custom-ui status|push <ui.json>            inspect or live-push a bsx.ui/1 layout via DevBridge
 cdal-studio mcp [--game <bin64>] [--sdk <folder>] [--allow-deploy]   Model Context Protocol stdio server
 ```
 
 在任何命令后加上 `--json` 可得到 JSON 输出，加上 `--catalog <folder>` 可使用更新的 `docs/reference/ids.json`。单个 ID 的 JSON 还会按构建给出 `why_none`。`cdal-studio help` 会列出所有选项。
 
-各命令的作用：`doctor` 查找游戏并检查 CDAL、它的数据、ASI 加载器和 BSX；`ids` 搜索 ID，给出 ID 编号时会完整显示该 ID；`scan` 是移植扫描（与 `port-scan` 的报告相同）；`setup` 就是“替我设置”：创建副本、完成设置并列出剩余内容；`todo` 列出副本中剩余待移植的内容，仍有未完成项时以 1 退出；`check` 运行 “Done means” 检查，失败时以 1 退出；`build` 构建（Release，x64）并把 `.asi` 复制到游戏的 `bin64`；`enroll` 生成登记文件（`--code`：用于 Discord 的一行登记码）；`inspect` 读取构建好的模组：它的特征码及其 ID、hook 库和源码链接；`fetch` 下载模组源码并输出要移植的文件夹；`hooks` 读取 `CDAL\hooks.log`，并在每次拒绝下面说明该怎么做；`last-run` 读取最新或归档会话、报告、已禁用功能与记录；`bsx-config` 读取或更新 BSX、BSX Lua 与 Overlay 的 INI 开关；`mcp` 启动 Model Context Protocol 的 stdio 服务器。
+各命令的作用：`doctor` 查找游戏并检查 CDAL、它的数据、ASI 加载器和 BSX；`ids` 搜索 ID，给出 ID 编号时会完整显示该 ID；`scan` 是移植扫描（与 `port-scan` 的报告相同）；`setup` 就是“替我设置”：创建副本、完成设置并列出剩余内容；`todo` 列出副本中剩余待移植的内容，仍有未完成项时以 1 退出；`check` 运行 “Done means” 检查，失败时以 1 退出；`build` 构建（Release，x64）并把 `.asi` 复制到游戏的 `bin64`；`enroll` 生成登记文件（`--code`：用于 Discord 的一行登记码）；`inspect` 读取构建好的模组：它的特征码及其 ID、hook 库和源码链接；`fetch` 下载模组源码并输出要移植的文件夹；`hooks` 读取 `CDAL\hooks.log`，并在每次拒绝下面说明该怎么做；`last-run` 读取最新或归档会话、报告、已禁用功能与记录；`bsx-config` 读取或更新 BSX、BSX Lua 与 Overlay 的 INI 开关；`custom-ui` 通过 DevBridge 查询或实时推送 `bsx.ui/1` 界面布局；`mcp` 启动 Model Context Protocol 的 stdio 服务器。
 
 ## 维护者须知
 

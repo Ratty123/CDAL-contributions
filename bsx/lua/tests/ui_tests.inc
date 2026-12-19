@@ -1143,4 +1143,179 @@ void ui_test(const fs::path& root) {
         CHECK(p5[0].widgets[0].bool_value == 0);
         CHECK(p5[1].widgets[0].bool_value == 1 && p5[1].widgets[0].int_value == 0);
     }
+    {
+        // UI/6: wrapped text (with overflow via copy_list_items), separator_text, spacing/indent/unindent,
+        // begin_disabled/end_disabled, begin_form/form_row/end_form, hidden labels, expanded theme slots
+        // and push_color targets, sized/resizable/title-bar HUD metadata, and UI/5 downgrade filtering.
+        const auto dir = root / "ui6_platform";
+        std::filesystem::remove_all(dir);
+        script(dir, "u6", R"lua(
+            local p = bsx.ui.hud("UI6 HUD", {
+                pinned = true,
+                alpha = 0.85,
+                x = 24,
+                y = 32,
+                width = 360,
+                height = 420,
+                resizable = true,
+                title_bar = false
+            })
+            assert(p:set_theme({
+                accent = "#C84B52",
+                header = "#3E1B20",
+                child_bg = "#141318",
+                frame_bg = "#201E27",
+                border = "#5A333D",
+                text = "#F2EFF6",
+                window_bg = "#101015",
+                title_bg = "#2D1318",
+                checkmark = "#FF6B72",
+                slider_grab = "#D14650",
+                tab = "#28171C"
+            }) == true)
+
+            local long_txt = string.rep("Long wrapped paragraph ", 10) .. "\nSecond line"
+            local tw1 = p:text_wrapped(long_txt)
+            local tw2 = p:text_wrapped("Colored wrap", "#00FFAAFF")
+            assert(tw1 > 0 and tw2 > 0)
+            assert(not pcall(p.text_wrapped, p, string.rep("x", 513)))
+            assert(p:set_text(tw2, "Updated\nwrap") == true)
+            assert(p:set_value(tw2, { r = 0.5, g = 0.75, b = 1.0, a = 1.0 }) == true)
+
+            p:separator_text("Layout")
+            p:spacing()
+            p:indent(18)
+            p:unindent()
+            assert(not pcall(p.indent, p, -1))
+            assert(not pcall(p.unindent, p, 999))
+
+            local dis = p:begin_disabled(true)
+            assert(p:set_value(dis, false) == true)
+            p:end_disabled()
+
+            p:begin_form(140)
+            p:form_row("Gain")
+            local s_empty = p:slider("", 0, 10, 5, function() end)
+            p:form_row("Drag")
+            local d_hash = p:drag_float("##drag", 1.0, 0.1, 0, 5, function() end)
+            p:form_row("Mode")
+            local c_hash = p:combo("##mode", { "One", "Two" }, 1, function() end)
+            p:form_row("Text")
+            local i_empty = p:input_text("", "abc", function() end)
+            p:form_row("Tint")
+            local col_hash = p:color("##tint", "#FF0000FF")
+            p:end_form()
+            assert(s_empty > 0 and d_hash > 0 and c_hash > 0 and i_empty > 0 and col_hash > 0)
+            assert(not pcall(p.begin_form, p, -10))
+            assert(not pcall(p.button, p, "", function() end))
+
+            p:push_color("window_bg", "#111111FF")
+            p:push_color("title_bg", "#222222FF")
+            p:push_color("checkmark", "#333333FF")
+            p:push_color("slider_grab", "#444444FF")
+            p:push_color("slider_grab_active", "#555555FF")
+            p:push_color("tab", "#666666FF")
+            p:push_color("tab_hovered", "#777777FF")
+            p:push_color("tab_active", "#888888FF")
+            p:pop_color(8)
+
+            -- Mixed v5 + v6 push/pop so UI/5 conversion keeps only the v5 push and emits pop(1).
+            p:push_color("button", "#AA0000FF")
+            p:push_color("checkmark", "#00AA00FF")
+            p:pop_color(2)
+
+            -- Update only size/title_bar via table form and verify resizable bit is preserved.
+            assert(p:set_hud(true, { width = 400, title_bar = true }) == true)
+            bsx.log("UI6_INIT_OK")
+        )lua", R"({"name":"UI6Mod","version":"1","lua_api":4,"uses":["ui"]})");
+
+        Fake fake;
+        Host host(fake.api, dir);
+        CHECK(host.start());
+        fake.frame(1);
+        on(host, 1);
+        CHECK(fake.logged("UI6_INIT_OK"));
+
+        auto* ui6 = host.ui_v6_service();
+        auto* ui5 = host.ui_v5_service();
+        CHECK(ui6 && ui6->struct_size >= sizeof(*ui6) && ui6->api_version == BSX_LUA_UI_V6_VERSION);
+        CHECK(ui5 && ui5->struct_size >= sizeof(*ui5) && ui5->api_version == BSX_LUA_UI_V5_VERSION);
+
+        std::vector<bsx_lua_ui_panel_v6> p6(BSX_LUA_UI_V6_MAX_PANELS);
+        CHECK(ui6->snapshot(ui6->context, p6.data(), p6.size()) == 1);
+        const auto& up = p6[0];
+        const uint32_t expected_mask =
+            BSX_LUA_UI_THEME_ACCENT | BSX_LUA_UI_THEME_CHILD_BG |
+            BSX_LUA_UI_THEME_FRAME_BG | BSX_LUA_UI_THEME_TEXT |
+            BSX_LUA_UI_THEME_BORDER | BSX_LUA_UI_THEME_HEADER |
+            BSX_LUA_UI_THEME_WINDOW_BG | BSX_LUA_UI_THEME_TITLE_BG |
+            BSX_LUA_UI_THEME_CHECK_MARK | BSX_LUA_UI_THEME_SLIDER_GRAB |
+            BSX_LUA_UI_THEME_TAB;
+        CHECK(up.theme_mask == expected_mask);
+        CHECK(up.hud_width == 400.0f && up.hud_height == 420.0f);
+        CHECK(up.hud_flags == BSX_LUA_UI_HUD_FLAG_RESIZABLE);
+
+        bool saw_wrap = false, saw_sep = false, saw_spacing = false, saw_indent = false, saw_unindent = false;
+        bool saw_dis = false, saw_end_dis = false, saw_form = false, saw_row = false, saw_end_form = false;
+        uint32_t color_target_bits = 0;
+        int hidden_count = 0;
+        uint64_t wrap1_id = 0;
+        for (uint32_t i = 0; i < up.widget_count; ++i) {
+            const auto& w = up.widgets[i];
+            if (w.kind == BSX_LUA_UI_TEXT_WRAPPED && !saw_wrap) { saw_wrap = true; wrap1_id = w.widget_id; CHECK(w.bool_value == 0); }
+            if (w.kind == BSX_LUA_UI_TEXT_WRAPPED && w.widget_id != wrap1_id) { CHECK(w.bool_value == 1 && w.color[0] == 0.5f); }
+            if (w.kind == BSX_LUA_UI_SEPARATOR_TEXT) saw_sep = (std::string(w.label) == "Layout");
+            if (w.kind == BSX_LUA_UI_SPACING) saw_spacing = true;
+            if (w.kind == BSX_LUA_UI_INDENT) saw_indent = (w.float_value == 18.0f);
+            if (w.kind == BSX_LUA_UI_UNINDENT) saw_unindent = (w.float_value == 0.0f);
+            if (w.kind == BSX_LUA_UI_BEGIN_DISABLED) saw_dis = (w.bool_value == 0);
+            if (w.kind == BSX_LUA_UI_END_DISABLED) saw_end_dis = true;
+            if (w.kind == BSX_LUA_UI_BEGIN_FORM) saw_form = (w.float_value == 140.0f);
+            if (w.kind == BSX_LUA_UI_FORM_ROW) saw_row = true;
+            if (w.kind == BSX_LUA_UI_END_FORM) saw_end_form = true;
+            if (w.kind == BSX_LUA_UI_PUSH_STYLE_COLOR && w.int_value >= BSX_LUA_UI_COLOR_WINDOW_BG &&
+                w.int_value <= BSX_LUA_UI_COLOR_TAB_ACTIVE) {
+                color_target_bits |= (1u << (w.int_value - BSX_LUA_UI_COLOR_WINDOW_BG));
+            }
+            if (w.flags & BSX_LUA_UI_WIDGET_FLAG_HIDE_LABEL) ++hidden_count;
+        }
+        CHECK(saw_wrap && saw_sep && saw_spacing && saw_indent && saw_unindent);
+        CHECK(saw_dis && saw_end_dis && saw_form && saw_row && saw_end_form);
+        CHECK(hidden_count == 5);
+        CHECK(color_target_bits == 0xFFu);
+
+        uint32_t lv = 0;
+        size_t need = 0;
+        CHECK(ui6->copy_list_items(ui6->context, up.panel_id, wrap1_id, &lv, nullptr, 0, &need) == 1);
+        CHECK(lv == 1 && need > 200);
+        std::string wbuf(need, '\0');
+        CHECK(ui6->copy_list_items(ui6->context, up.panel_id, wrap1_id, &lv, wbuf.data(), wbuf.size(), &need) == 1);
+        CHECK(wbuf.find("\nSecond line") != std::string::npos);
+
+        // UI/5 snapshot filters out v6-only widget kinds and masks v6 theme bits.
+        std::vector<bsx_lua_ui_panel_v5> p5(BSX_LUA_UI_V5_MAX_PANELS);
+        CHECK(ui5->snapshot(ui5->context, p5.data(), p5.size()) == 1);
+        const uint32_t v5_mask =
+            BSX_LUA_UI_THEME_ACCENT | BSX_LUA_UI_THEME_CHILD_BG |
+            BSX_LUA_UI_THEME_FRAME_BG | BSX_LUA_UI_THEME_TEXT |
+            BSX_LUA_UI_THEME_BORDER | BSX_LUA_UI_THEME_HEADER;
+        CHECK(p5[0].theme_mask == v5_mask);
+        int v5_pushes = 0, v5_pops = 0, v5_pop_count = 0;
+        bool v5_saw_btn_push = false;
+        for (uint32_t i = 0; i < p5[0].widget_count; ++i) {
+            const auto& w5 = p5[0].widgets[i];
+            CHECK(w5.kind <= BSX_LUA_UI_POP_STYLE_COLOR);
+            if (w5.kind == BSX_LUA_UI_PUSH_STYLE_COLOR) {
+                CHECK(w5.int_value >= 0 && w5.int_value <= BSX_LUA_UI_COLOR_BORDER);
+                ++v5_pushes;
+                if (w5.int_value == BSX_LUA_UI_COLOR_BUTTON) v5_saw_btn_push = true;
+            } else if (w5.kind == BSX_LUA_UI_POP_STYLE_COLOR) {
+                ++v5_pops;
+                v5_pop_count += w5.int_value;
+            }
+        }
+        CHECK(v5_pushes == 1 && v5_saw_btn_push && v5_pops == 1 && v5_pop_count == 1);
+        // UI/5 copy_list_items must not expose v6-only TEXT_WRAPPED overflow.
+        CHECK(ui5->copy_list_items(ui5->context, up.panel_id, wrap1_id, &lv, nullptr, 0, &need) == 0);
+    }
 }

@@ -29,7 +29,7 @@ namespace bsx::lua {
 namespace {
 constexpr const wchar_t* kPipeName = L"\\\\.\\pipe\\BSX.Lua.DevBridge.v1";
 constexpr DWORD kMaxInstances = 4;
-constexpr std::size_t kMaxRequestBytes = 64 * 1024;
+constexpr std::size_t kMaxRequestBytes = 384 * 1024;
 constexpr auto kFrameWaitTimeout = std::chrono::milliseconds(2500);
 
 std::string json_escape(std::string_view s) {
@@ -202,6 +202,11 @@ struct BridgeRequest {
     std::string channel;
     std::string script_id;
     std::string tweaks_json;
+    std::string owner;
+    std::string doc_id;
+    std::string ui_json;
+    std::string state_json;
+    std::string show_surface;
     uint64_t since_seq = 0;
     uint32_t limit = 50;
     uint32_t cursor = 0;
@@ -289,9 +294,10 @@ bool parse_request(std::string_view line, BridgeRequest& out, std::string& err) 
         }
         ++i;
         skip_ws(line, i);
-        if (key == "op" || key == "folder" || key == "code" || key == "query" ||
+        if (key == "op" || key == "cmd" || key == "folder" || key == "code" || key == "query" ||
             key == "table" || key == "filter" || key == "channel" || key == "script_id" ||
-            key == "tweaks_json" || key == "json") {
+            key == "tweaks_json" || key == "json" || key == "owner" || key == "doc_id" ||
+            key == "show_surface") {
             std::string val;
             if (i < line.size() && line[i] == 'n' && line.compare(i, 4, "null") == 0) {
                 i += 4;
@@ -301,6 +307,7 @@ bool parse_request(std::string_view line, BridgeRequest& out, std::string& err) 
                 return false;
             }
             if (key == "op") out.op = std::move(val);
+            else if (key == "cmd") { if (out.op.empty()) out.op = std::move(val); }
             else if (key == "folder") out.folder = std::move(val);
             else if (key == "code") out.code = std::move(val);
             else if (key == "query") out.query = std::move(val);
@@ -308,7 +315,50 @@ bool parse_request(std::string_view line, BridgeRequest& out, std::string& err) 
             else if (key == "filter") out.filter = std::move(val);
             else if (key == "channel") out.channel = std::move(val);
             else if (key == "script_id") out.script_id = std::move(val);
+            else if (key == "owner") out.owner = std::move(val);
+            else if (key == "doc_id") out.doc_id = std::move(val);
+            else if (key == "show_surface") out.show_surface = std::move(val);
             else out.tweaks_json = std::move(val);
+        } else if (key == "ui_json") {
+            if (i < line.size() && line[i] == 'n' && line.compare(i, 4, "null") == 0) {
+                i += 4;
+                out.ui_json.clear();
+            } else if (i < line.size() && line[i] == '"') {
+                if (!parse_json_string(line, i, out.ui_json)) {
+                    err = "expected string or object value for ui_json";
+                    return false;
+                }
+            } else if (i < line.size() && line[i] == '{') {
+                const std::size_t obj_start = i;
+                if (!skip_json_value(line, i)) {
+                    err = "invalid ui_json object";
+                    return false;
+                }
+                out.ui_json = std::string(line.substr(obj_start, i - obj_start));
+            } else {
+                err = "expected string or object value for ui_json";
+                return false;
+            }
+        } else if (key == "state" || key == "state_json") {
+            if (i < line.size() && line[i] == 'n' && line.compare(i, 4, "null") == 0) {
+                i += 4;
+                out.state_json.clear();
+            } else if (i < line.size() && line[i] == '"') {
+                if (!parse_json_string(line, i, out.state_json)) {
+                    err = "expected string or object value for " + key;
+                    return false;
+                }
+            } else if (i < line.size() && line[i] == '{') {
+                const std::size_t obj_start = i;
+                if (!skip_json_value(line, i)) {
+                    err = "invalid " + key + " object";
+                    return false;
+                }
+                out.state_json = std::string(line.substr(obj_start, i - obj_start));
+            } else {
+                err = "expected string or object value for " + key;
+                return false;
+            }
         } else if (key == "tweaks" && i < line.size() && line[i] == '{') {
             const std::size_t obj_start = i;
             if (!skip_json_value(line, i)) {
@@ -555,7 +605,8 @@ private:
         if (req.op != "status" && req.op != "reload" && req.op != "eval" &&
             req.op != "inspect" && req.op != "item_search" && req.op != "table_search" &&
             req.op != "event_spy" && req.op != "tweaks_preview" && req.op != "tweaks_revert" &&
-            req.op != "hooks_override" && req.op != "approve_script") {
+            req.op != "hooks_override" && req.op != "approve_script" &&
+            req.op != "custom_ui_push" && req.op != "custom_ui_state" && req.op != "custom_ui_status") {
             return error_json("unknown op: " + req.op);
         }
         if (req.op == "eval") {
@@ -1052,6 +1103,124 @@ private:
             return "{\"ok\":true,\"folder\":\"" + json_escape(req.folder) +
                    "\",\"restart_required\":" + (restart ? "true" : "false") + "}";
         }
+        if (req.op == "custom_ui_status") {
+            const auto* svc = query_custom_ui_service(rt);
+            if (!svc) {
+                return "{\"ok\":true,\"available\":false,\"docs\":[]}";
+            }
+            std::string docs_json = "[]";
+            if (svc->snapshot_docs_json) {
+                constexpr std::size_t kMaxSnapBytes = 512u * 1024u;
+                size_t need = svc->snapshot_docs_json(svc->context, nullptr, 0);
+                if (need > 1 && need <= kMaxSnapBytes) {
+                    std::string buf(need, '\0');
+                    size_t got = svc->snapshot_docs_json(svc->context, buf.data(), buf.size());
+                    if (got > buf.size() && got <= kMaxSnapBytes) {
+                        buf.assign(got, '\0');
+                        got = svc->snapshot_docs_json(svc->context, buf.data(), buf.size());
+                    }
+                    if (got > 1 && got <= buf.size()) {
+                        buf.resize(std::strlen(buf.c_str()));
+                        std::size_t trim = 0;
+                        skip_ws(buf, trim);
+                        if (trim < buf.size() && (buf[trim] == '[' || buf[trim] == '{')) {
+                            docs_json = std::move(buf);
+                        }
+                    }
+                }
+            }
+            return "{\"ok\":true,\"available\":true,\"docs\":" + docs_json + "}";
+        }
+        if (req.op == "custom_ui_push") {
+            const auto* svc = query_custom_ui_service(rt);
+            if (!svc) {
+                return error_json("BSX.CustomUI/1 unavailable (enable BSX Overlay)");
+            }
+            const std::string owner = req.owner.empty() ? std::string("__studio_preview__") : req.owner;
+            if (!valid_custom_ui_id(owner)) {
+                return error_json("invalid owner");
+            }
+            if (!valid_custom_ui_id(req.doc_id)) {
+                return error_json("invalid or missing doc_id");
+            }
+            if (req.ui_json.empty() || req.ui_json.size() > BSX_CUSTOM_UI_MAX_JSON_BYTES ||
+                req.ui_json.find('\0') != std::string::npos) {
+                return error_json("ui_json must be 1..262144 non-null bytes");
+            }
+            std::string asset_root;
+            if (owner != "__studio_preview__" && safe_relative_path(owner) &&
+                owner.find_first_of("/\\") == std::string::npos) {
+                try {
+                    const auto candidate = rt.root / std::filesystem::u8path(owner);
+                    std::error_code ec;
+                    if (std::filesystem::is_directory(candidate, ec)) {
+                        const Directory checked(candidate);
+                        asset_root = checked.path().u8string();
+                    }
+                } catch (...) {
+                    asset_root.clear();
+                }
+            }
+            char err_buf[256]{};
+            const int rc = svc->mount_json(svc->context, owner.c_str(), req.doc_id.c_str(),
+                                           req.ui_json.c_str(), asset_root.c_str(),
+                                           nullptr, nullptr, err_buf, sizeof err_buf);
+            if (rc == 0) {
+                return error_json(err_buf[0] ? std::string_view(err_buf) : std::string_view("mount_json failed"));
+            }
+            {
+                std::lock_guard<std::mutex> lock(rt.custom_ui_preview_mutex);
+                rt.custom_ui_preview_owners.insert(owner);
+            }
+            for (auto& sp : rt.scripts) {
+                if (sp && sp->folder == owner) sp->custom_ui_used = true;
+            }
+            if (!req.state_json.empty()) {
+                if (req.state_json.size() > BSX_CUSTOM_UI_MAX_JSON_BYTES ||
+                    req.state_json.find('\0') != std::string::npos) {
+                    return error_json("state must be 1..262144 non-null bytes");
+                }
+                if (svc->set_state_json(svc->context, owner.c_str(), req.doc_id.c_str(),
+                                        req.state_json.c_str()) == 0) {
+                    return error_json("failed to apply custom UI state");
+                }
+            }
+            bool surface_shown = false;
+            if (!req.show_surface.empty()) {
+                if (!valid_custom_ui_id(req.show_surface)) {
+                    return error_json("invalid show_surface");
+                }
+                surface_shown = svc->set_surface_visible(
+                    svc->context, owner.c_str(), req.doc_id.c_str(),
+                    req.show_surface.c_str(), 1u) != 0;
+            }
+            return "{\"ok\":true,\"owner\":\"" + json_escape(owner) +
+                   "\",\"doc_id\":\"" + json_escape(req.doc_id) +
+                   "\",\"surface_shown\":" + (surface_shown ? "true" : "false") + "}";
+        }
+        if (req.op == "custom_ui_state") {
+            const auto* svc = query_custom_ui_service(rt);
+            if (!svc) {
+                return error_json("BSX.CustomUI/1 unavailable (enable BSX Overlay)");
+            }
+            const std::string owner = req.owner.empty() ? std::string("__studio_preview__") : req.owner;
+            if (!valid_custom_ui_id(owner)) {
+                return error_json("invalid owner");
+            }
+            if (!valid_custom_ui_id(req.doc_id)) {
+                return error_json("invalid or missing doc_id");
+            }
+            if (req.state_json.empty() || req.state_json.size() > BSX_CUSTOM_UI_MAX_JSON_BYTES ||
+                req.state_json.find('\0') != std::string::npos) {
+                return error_json("state must be 1..262144 non-null bytes");
+            }
+            if (svc->set_state_json(svc->context, owner.c_str(), req.doc_id.c_str(),
+                                    req.state_json.c_str()) == 0) {
+                return error_json("failed to update custom UI state");
+            }
+            return "{\"ok\":true,\"owner\":\"" + json_escape(owner) +
+                   "\",\"doc_id\":\"" + json_escape(req.doc_id) + "\"}";
+        }
         // req.op == "eval"
         std::string source = req.code;
         if (!source.empty() && source[0] == '=') {
@@ -1141,7 +1310,7 @@ private:
                 }
                 if (read_ok && got > 0) {
                     if (rx.size() + got > kMaxRequestBytes) {
-                        write_all(pipe, error_json("request exceeds 64 KiB") + "\n");
+                        write_all(pipe, error_json("request exceeds 384 KiB") + "\n");
                         break;
                     }
                     rx.append(buf, got);

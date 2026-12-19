@@ -287,6 +287,10 @@ void split_listbox_entry(std::string_view entry, std::string_view& label_out, st
     }
 }
 
+bool is_hidden_label(std::string_view sv) noexcept {
+    return sv.empty() || (sv.size() >= 2 && sv[0] == '#' && sv[1] == '#');
+}
+
 int parse_style_color_target(std::string_view name) noexcept {
     if (name == "text") return BSX_LUA_UI_COLOR_TEXT;
     if (name == "button") return BSX_LUA_UI_COLOR_BUTTON;
@@ -299,6 +303,14 @@ int parse_style_color_target(std::string_view name) noexcept {
     if (name == "header_hovered") return BSX_LUA_UI_COLOR_HEADER_HOVERED;
     if (name == "header_active") return BSX_LUA_UI_COLOR_HEADER_ACTIVE;
     if (name == "border") return BSX_LUA_UI_COLOR_BORDER;
+    if (name == "window_bg") return BSX_LUA_UI_COLOR_WINDOW_BG;
+    if (name == "title_bg") return BSX_LUA_UI_COLOR_TITLE_BG_ACTIVE;
+    if (name == "checkmark") return BSX_LUA_UI_COLOR_CHECK_MARK;
+    if (name == "slider_grab") return BSX_LUA_UI_COLOR_SLIDER_GRAB;
+    if (name == "slider_grab_active") return BSX_LUA_UI_COLOR_SLIDER_GRAB_ACTIVE;
+    if (name == "tab") return BSX_LUA_UI_COLOR_TAB;
+    if (name == "tab_hovered") return BSX_LUA_UI_COLOR_TAB_HOVERED;
+    if (name == "tab_active") return BSX_LUA_UI_COLOR_TAB_ACTIVE;
     return -1;
 }
 
@@ -335,6 +347,7 @@ struct NewWidgetSpec {
     float float_value = 0.0f, min_value = 0.0f, max_value = 1.0f;
     int32_t int_value = 0;
     int32_t item_count = 0;
+    uint32_t flags = 0;
     float color[4]{1.0f, 1.0f, 1.0f, 1.0f};
     int callback_ref = LUA_NOREF;
     const char* label = nullptr;
@@ -452,6 +465,14 @@ struct HudConfigSpec {
     float y = -1.0f;
     float w = -1.0f; // < 0 keeps existing; 0 selects auto-resize
     float h = -1.0f;
+    bool has_width = false;
+    float width = 0.0f;
+    bool has_height = false;
+    float height = 0.0f;
+    bool has_resizable = false;
+    bool resizable = false;
+    bool has_title_bar = false;
+    bool title_bar = true;
 };
 
 struct PanelThemeSpec {
@@ -462,6 +483,11 @@ struct PanelThemeSpec {
     float text[4]{1.0f, 1.0f, 1.0f, 1.0f};
     float border[4]{1.0f, 1.0f, 1.0f, 1.0f};
     float header[4]{1.0f, 1.0f, 1.0f, 1.0f};
+    float window_bg[4]{1.0f, 1.0f, 1.0f, 1.0f};
+    float title_bg[4]{1.0f, 1.0f, 1.0f, 1.0f};
+    float check_mark[4]{1.0f, 1.0f, 1.0f, 1.0f};
+    float slider_grab[4]{1.0f, 1.0f, 1.0f, 1.0f};
+    float tab[4]{1.0f, 1.0f, 1.0f, 1.0f};
 };
 
 __declspec(noinline) const char* create_panel_locked(Script& s, const CleanText& title,
@@ -492,6 +518,12 @@ __declspec(noinline) const char* create_panel_locked(Script& s, const CleanText&
     panel.hud_y = hud.y;
     panel.hud_w = hud.w >= 0.0f ? hud.w : 0.0f;
     panel.hud_h = hud.h >= 0.0f ? hud.h : 0.0f;
+    panel.hud_width = hud.has_width ? hud.width : 0.0f;
+    panel.hud_height = hud.has_height ? hud.height : 0.0f;
+    uint32_t hflags = 0;
+    if (hud.has_resizable && hud.resizable) hflags |= BSX_LUA_UI_HUD_FLAG_RESIZABLE;
+    if (hud.has_title_bar && !hud.title_bar) hflags |= BSX_LUA_UI_HUD_FLAG_NO_TITLE_BAR;
+    panel.hud_flags = hflags;
     s.owner.ui_panels.push_back(std::move(panel));
     return nullptr;
 }
@@ -518,6 +550,16 @@ __declspec(noinline) bool set_hud_locked(Script& s, const UiPanelRef& ref, const
     if (hud.y >= -1.0f) p->hud_y = hud.y;
     if (hud.w >= 0.0f) p->hud_w = hud.w;
     if (hud.h >= 0.0f) p->hud_h = hud.h;
+    if (hud.has_width) p->hud_width = hud.width;
+    if (hud.has_height) p->hud_height = hud.height;
+    if (hud.has_resizable) {
+        if (hud.resizable) p->hud_flags |= BSX_LUA_UI_HUD_FLAG_RESIZABLE;
+        else p->hud_flags &= ~BSX_LUA_UI_HUD_FLAG_RESIZABLE;
+    }
+    if (hud.has_title_bar) {
+        if (!hud.title_bar) p->hud_flags |= BSX_LUA_UI_HUD_FLAG_NO_TITLE_BAR;
+        else p->hud_flags &= ~BSX_LUA_UI_HUD_FLAG_NO_TITLE_BAR;
+    }
     return true;
 }
 
@@ -548,6 +590,11 @@ __declspec(noinline) bool set_theme_locked(Script& s, const UiPanelRef& ref, con
         p->theme_text[i] = theme.text[i];
         p->theme_border[i] = theme.border[i];
         p->theme_header[i] = theme.header[i];
+        p->theme_window_bg[i] = theme.window_bg[i];
+        p->theme_title_bg[i] = theme.title_bg[i];
+        p->theme_check_mark[i] = theme.check_mark[i];
+        p->theme_slider_grab[i] = theme.slider_grab[i];
+        p->theme_tab[i] = theme.tab[i];
     }
     return true;
 }
@@ -582,6 +629,7 @@ __declspec(noinline) const char* add_widget_locked(Script& s, const UiPanelRef& 
     w.max_value = spec.max_value;
     w.int_value = spec.int_value;
     w.item_count = spec.item_count;
+    w.flags = spec.flags;
     for (int i = 0; i < 4; ++i) w.color[i] = spec.color[i];
     w.callback_ref = spec.callback_ref;
     if (spec.label && spec.label_len) w.label.assign(spec.label, spec.label_len);
@@ -821,10 +869,17 @@ __declspec(noinline) const char* set_text_locked(
             w.kind == BSX_LUA_UI_END_CHILD ||
             w.kind == BSX_LUA_UI_SET_WIDTH ||
             w.kind == BSX_LUA_UI_PUSH_STYLE_COLOR ||
-            w.kind == BSX_LUA_UI_POP_STYLE_COLOR) {
+            w.kind == BSX_LUA_UI_POP_STYLE_COLOR ||
+            w.kind == BSX_LUA_UI_SPACING ||
+            w.kind == BSX_LUA_UI_INDENT ||
+            w.kind == BSX_LUA_UI_UNINDENT ||
+            w.kind == BSX_LUA_UI_BEGIN_DISABLED ||
+            w.kind == BSX_LUA_UI_END_DISABLED ||
+            w.kind == BSX_LUA_UI_BEGIN_FORM ||
+            w.kind == BSX_LUA_UI_END_FORM) {
             return nullptr;
         }
-        if (w.kind == BSX_LUA_UI_TOOLTIP) {
+        if (w.kind == BSX_LUA_UI_TOOLTIP || w.kind == BSX_LUA_UI_TEXT_WRAPPED) {
             std::string full;
             full.reserve(raw_len);
             bool has_nl = false;
@@ -835,7 +890,7 @@ __declspec(noinline) const char* set_text_locked(
                 else if (ch >= 32) full.push_back(static_cast<char>(ch));
                 else full.push_back(' ');
             }
-            if (full.empty()) return nullptr;
+            if (w.kind == BSX_LUA_UI_TOOLTIP && full.empty()) return nullptr;
             const std::size_t p_len = utf8_clamp_len(full.data(), full.size(), ui_max_text_bytes);
             w.label.resize(p_len);
             for (std::size_t i = 0; i < p_len; ++i) {
@@ -900,7 +955,7 @@ __declspec(noinline) const char* set_value_locked(
     if (!p) return nullptr;
     for (auto& w : p->widgets) {
         if (w.widget_id != widget_id) continue;
-        if (w.kind == BSX_LUA_UI_CHECKBOX) {
+        if (w.kind == BSX_LUA_UI_CHECKBOX || w.kind == BSX_LUA_UI_BEGIN_DISABLED) {
             if (!have_bool) return "checkbox value must be boolean";
             w.bool_value = bval;
             updated_out = true;
@@ -941,9 +996,10 @@ __declspec(noinline) const char* set_value_locked(
             w.text_value.assign(str_val.data, str_val.len);
             updated_out = true;
         } else if (w.kind == BSX_LUA_UI_COLOR_PICKER || w.kind == BSX_LUA_UI_COLORED_TEXT ||
-                   w.kind == BSX_LUA_UI_PUSH_STYLE_COLOR) {
+                   w.kind == BSX_LUA_UI_PUSH_STYLE_COLOR || w.kind == BSX_LUA_UI_TEXT_WRAPPED) {
             if (!have_color) return "color value must be #RRGGBBAA string or {r,g,b,a} table";
             for (int i = 0; i < 4; ++i) w.color[i] = color_val[i];
+            if (w.kind == BSX_LUA_UI_TEXT_WRAPPED) w.bool_value = true;
             updated_out = true;
         }
         if (updated_out) {
@@ -1141,7 +1197,7 @@ int panel_slider(lua_State* L) {
     const auto ref = *check_panel_ref(L);
     auto& s = self(L);
     if (s.stopping) return luaL_error(L, "script is stopping");
-    const auto label = clean_ui_string(L, 2, ui_max_text_bytes, true);
+    const auto label = clean_ui_string(L, 2, ui_max_text_bytes, false);
     const double dmin = luaL_checknumber(L, 3);
     const double dmax = luaL_checknumber(L, 4);
     const double dval = luaL_checknumber(L, 5);
@@ -1164,6 +1220,7 @@ int panel_slider(lua_State* L) {
     spec.max_value = fmax;
     spec.label = label.data;
     spec.label_len = label.len;
+    if (is_hidden_label(label.view())) spec.flags |= BSX_LUA_UI_WIDGET_FLAG_HIDE_LABEL;
     spec.callback_ref = cb_ref;
     uint64_t id = 0;
     const char* err = add_widget_locked(s, ref, spec, id);
@@ -1217,7 +1274,7 @@ int panel_combo(lua_State* L) {
     const auto ref = *check_panel_ref(L);
     auto& s = self(L);
     if (s.stopping) return luaL_error(L, "script is stopping");
-    const auto label = clean_ui_string(L, 2, ui_max_text_bytes, true);
+    const auto label = clean_ui_string(L, 2, ui_max_text_bytes, false);
     const auto items = clean_ui_items(L, 3);
     const double didx = luaL_checknumber(L, 4);
     if (!std::isfinite(didx) || std::floor(didx) != didx ||
@@ -1233,6 +1290,7 @@ int panel_combo(lua_State* L) {
     spec.item_count = items.count;
     spec.label = label.data;
     spec.label_len = label.len;
+    if (is_hidden_label(label.view())) spec.flags |= BSX_LUA_UI_WIDGET_FLAG_HIDE_LABEL;
     spec.items_nul = items.data;
     spec.items_len = items.len + 1;
     if (items.needs_overflow) {
@@ -1254,7 +1312,7 @@ int panel_input_text(lua_State* L) {
     const auto ref = *check_panel_ref(L);
     auto& s = self(L);
     if (s.stopping) return luaL_error(L, "script is stopping");
-    const auto label = clean_ui_string(L, 2, ui_max_text_bytes, true);
+    const auto label = clean_ui_string(L, 2, ui_max_text_bytes, false);
     const auto initial = clean_ui_string(L, 3, ui_max_text_bytes, false);
     luaL_checktype(L, 4, LUA_TFUNCTION);
     bool live = false;
@@ -1282,6 +1340,7 @@ int panel_input_text(lua_State* L) {
     spec.bool_value = live;
     spec.label = label.data;
     spec.label_len = label.len;
+    if (is_hidden_label(label.view())) spec.flags |= BSX_LUA_UI_WIDGET_FLAG_HIDE_LABEL;
     spec.text_value = initial.data;
     spec.text_len = initial.len;
     spec.callback_ref = cb_ref;
@@ -1363,11 +1422,12 @@ int panel_color(lua_State* L) {
     const auto ref = *check_panel_ref(L);
     auto& s = self(L);
     if (s.stopping) return luaL_error(L, "script is stopping");
-    const auto label = clean_ui_string(L, 2, ui_max_text_bytes, true);
+    const auto label = clean_ui_string(L, 2, ui_max_text_bytes, false);
     NewWidgetSpec spec{};
     spec.kind = BSX_LUA_UI_COLOR_PICKER;
     spec.label = label.data;
     spec.label_len = label.len;
+    if (is_hidden_label(label.view())) spec.flags |= BSX_LUA_UI_WIDGET_FLAG_HIDE_LABEL;
     parse_ui_color_rgba(L, 3, spec.color);
     int cb_ref = LUA_NOREF;
     if (lua_gettop(L) >= 4 && !lua_isnil(L, 4)) {
@@ -1499,7 +1559,7 @@ int panel_drag_float(lua_State* L) {
     const auto ref = *check_panel_ref(L);
     auto& s = self(L);
     if (s.stopping) return luaL_error(L, "script is stopping");
-    const auto label = clean_ui_string(L, 2, ui_max_text_bytes, true);
+    const auto label = clean_ui_string(L, 2, ui_max_text_bytes, false);
     const double dval = luaL_checknumber(L, 3);
     if (!std::isfinite(dval)) return luaL_error(L, "drag_float requires finite initial value");
     double dspeed = 0.1;
@@ -1548,6 +1608,7 @@ int panel_drag_float(lua_State* L) {
     spec.color[0] = static_cast<float>(dspeed);
     spec.label = label.data;
     spec.label_len = label.len;
+    if (is_hidden_label(label.view())) spec.flags |= BSX_LUA_UI_WIDGET_FLAG_HIDE_LABEL;
     spec.callback_ref = cb_ref;
     uint64_t id = 0;
     const char* err = add_widget_locked(s, ref, spec, id);
@@ -1762,6 +1823,200 @@ int panel_end_child(lua_State* L) {
     return 1;
 }
 
+int panel_text_wrapped(lua_State* L) {
+    const auto ref = *check_panel_ref(L);
+    auto& s = self(L);
+    if (s.stopping) return luaL_error(L, "script is stopping");
+    const auto txt = clean_ui_long_string(L, 2, ui_max_overflow_text_bytes, false, true);
+    NewWidgetSpec spec{};
+    spec.kind = BSX_LUA_UI_TEXT_WRAPPED;
+    spec.label = txt.prefix;
+    spec.label_len = txt.prefix_len;
+    if (txt.needs_overflow) {
+        spec.overflow_single = txt.data;
+        spec.overflow_single_len = txt.len;
+    }
+    if (lua_gettop(L) >= 3 && !lua_isnil(L, 3)) {
+        spec.bool_value = true;
+        if (lua_type(L, 3) == LUA_TNUMBER) {
+            double vals[4]{1.0, 1.0, 1.0, 1.0};
+            bool over1 = false;
+            for (int i = 0; i < 4; ++i) {
+                const int idx = 3 + i;
+                if (idx > lua_gettop(L) || lua_isnil(L, idx)) {
+                    if (i < 3) return luaL_error(L, "text_wrapped color requires r, g, b numbers or color table/hex");
+                    vals[3] = over1 ? 255.0 : 1.0;
+                    continue;
+                }
+                const double v = luaL_checknumber(L, idx);
+                if (!std::isfinite(v) || v < 0.0 || v > 255.0)
+                    return luaL_error(L, "color component must be in [0, 1] or [0, 255]");
+                vals[i] = v;
+                if (v > 1.0) over1 = true;
+            }
+            const double scale = over1 ? (1.0 / 255.0) : 1.0;
+            for (int i = 0; i < 4; ++i) spec.color[i] = clamp01(static_cast<float>(vals[i] * scale));
+        } else {
+            parse_ui_color_rgba(L, 3, spec.color);
+        }
+    }
+    uint64_t id = 0;
+    const char* err = add_widget_locked(s, ref, spec, id);
+    if (err) return luaL_error(L, "%s", err);
+    lua_pushnumber(L, static_cast<double>(id));
+    return 1;
+}
+
+int panel_separator_text(lua_State* L) {
+    const auto ref = *check_panel_ref(L);
+    auto& s = self(L);
+    if (s.stopping) return luaL_error(L, "script is stopping");
+    const auto label = clean_ui_string(L, 2, ui_max_text_bytes, true);
+    NewWidgetSpec spec{};
+    spec.kind = BSX_LUA_UI_SEPARATOR_TEXT;
+    spec.label = label.data;
+    spec.label_len = label.len;
+    uint64_t id = 0;
+    const char* err = add_widget_locked(s, ref, spec, id);
+    if (err) return luaL_error(L, "%s", err);
+    lua_pushnumber(L, static_cast<double>(id));
+    return 1;
+}
+
+int panel_spacing(lua_State* L) {
+    const auto ref = *check_panel_ref(L);
+    auto& s = self(L);
+    if (s.stopping) return luaL_error(L, "script is stopping");
+    NewWidgetSpec spec{};
+    spec.kind = BSX_LUA_UI_SPACING;
+    uint64_t id = 0;
+    const char* err = add_widget_locked(s, ref, spec, id);
+    if (err) return luaL_error(L, "%s", err);
+    lua_pushnumber(L, static_cast<double>(id));
+    return 1;
+}
+
+int panel_indent(lua_State* L) {
+    const auto ref = *check_panel_ref(L);
+    auto& s = self(L);
+    if (s.stopping) return luaL_error(L, "script is stopping");
+    double px = 0.0;
+    if (lua_gettop(L) >= 2 && !lua_isnil(L, 2)) {
+        px = luaL_checknumber(L, 2);
+        if (!std::isfinite(px) || px < 0.0 || px > 512.0)
+            return luaL_error(L, "indent width must be in [0, 512]");
+    }
+    NewWidgetSpec spec{};
+    spec.kind = BSX_LUA_UI_INDENT;
+    spec.float_value = static_cast<float>(px);
+    uint64_t id = 0;
+    const char* err = add_widget_locked(s, ref, spec, id);
+    if (err) return luaL_error(L, "%s", err);
+    lua_pushnumber(L, static_cast<double>(id));
+    return 1;
+}
+
+int panel_unindent(lua_State* L) {
+    const auto ref = *check_panel_ref(L);
+    auto& s = self(L);
+    if (s.stopping) return luaL_error(L, "script is stopping");
+    double px = 0.0;
+    if (lua_gettop(L) >= 2 && !lua_isnil(L, 2)) {
+        px = luaL_checknumber(L, 2);
+        if (!std::isfinite(px) || px < 0.0 || px > 512.0)
+            return luaL_error(L, "unindent width must be in [0, 512]");
+    }
+    NewWidgetSpec spec{};
+    spec.kind = BSX_LUA_UI_UNINDENT;
+    spec.float_value = static_cast<float>(px);
+    uint64_t id = 0;
+    const char* err = add_widget_locked(s, ref, spec, id);
+    if (err) return luaL_error(L, "%s", err);
+    lua_pushnumber(L, static_cast<double>(id));
+    return 1;
+}
+
+int panel_begin_disabled(lua_State* L) {
+    const auto ref = *check_panel_ref(L);
+    auto& s = self(L);
+    if (s.stopping) return luaL_error(L, "script is stopping");
+    bool disabled = true;
+    if (lua_gettop(L) >= 2 && !lua_isnil(L, 2)) {
+        luaL_checktype(L, 2, LUA_TBOOLEAN);
+        disabled = lua_toboolean(L, 2) != 0;
+    }
+    NewWidgetSpec spec{};
+    spec.kind = BSX_LUA_UI_BEGIN_DISABLED;
+    spec.bool_value = disabled;
+    uint64_t id = 0;
+    const char* err = add_widget_locked(s, ref, spec, id);
+    if (err) return luaL_error(L, "%s", err);
+    lua_pushnumber(L, static_cast<double>(id));
+    return 1;
+}
+
+int panel_end_disabled(lua_State* L) {
+    const auto ref = *check_panel_ref(L);
+    auto& s = self(L);
+    if (s.stopping) return luaL_error(L, "script is stopping");
+    NewWidgetSpec spec{};
+    spec.kind = BSX_LUA_UI_END_DISABLED;
+    uint64_t id = 0;
+    const char* err = add_widget_locked(s, ref, spec, id);
+    if (err) return luaL_error(L, "%s", err);
+    lua_pushnumber(L, static_cast<double>(id));
+    return 1;
+}
+
+int panel_begin_form(lua_State* L) {
+    const auto ref = *check_panel_ref(L);
+    auto& s = self(L);
+    if (s.stopping) return luaL_error(L, "script is stopping");
+    double label_width = 0.0;
+    if (lua_gettop(L) >= 2 && !lua_isnil(L, 2)) {
+        label_width = luaL_checknumber(L, 2);
+        if (!std::isfinite(label_width) || label_width < 0.0 || label_width > 600.0)
+            return luaL_error(L, "begin_form label_width must be in [0, 600]");
+    }
+    NewWidgetSpec spec{};
+    spec.kind = BSX_LUA_UI_BEGIN_FORM;
+    spec.float_value = static_cast<float>(label_width);
+    uint64_t id = 0;
+    const char* err = add_widget_locked(s, ref, spec, id);
+    if (err) return luaL_error(L, "%s", err);
+    lua_pushnumber(L, static_cast<double>(id));
+    return 1;
+}
+
+int panel_form_row(lua_State* L) {
+    const auto ref = *check_panel_ref(L);
+    auto& s = self(L);
+    if (s.stopping) return luaL_error(L, "script is stopping");
+    const auto label = clean_ui_string(L, 2, ui_max_text_bytes, false);
+    NewWidgetSpec spec{};
+    spec.kind = BSX_LUA_UI_FORM_ROW;
+    spec.label = label.data;
+    spec.label_len = label.len;
+    uint64_t id = 0;
+    const char* err = add_widget_locked(s, ref, spec, id);
+    if (err) return luaL_error(L, "%s", err);
+    lua_pushnumber(L, static_cast<double>(id));
+    return 1;
+}
+
+int panel_end_form(lua_State* L) {
+    const auto ref = *check_panel_ref(L);
+    auto& s = self(L);
+    if (s.stopping) return luaL_error(L, "script is stopping");
+    NewWidgetSpec spec{};
+    spec.kind = BSX_LUA_UI_END_FORM;
+    uint64_t id = 0;
+    const char* err = add_widget_locked(s, ref, spec, id);
+    if (err) return luaL_error(L, "%s", err);
+    lua_pushnumber(L, static_cast<double>(id));
+    return 1;
+}
+
 int panel_set_text(lua_State* L) {
     const auto ref = *check_panel_ref(L);
     auto& s = self(L);
@@ -1968,6 +2223,11 @@ int panel_set_theme(lua_State* L) {
         read_field("text", BSX_LUA_UI_THEME_TEXT, theme.text);
         read_field("border", BSX_LUA_UI_THEME_BORDER, theme.border);
         read_field("header", BSX_LUA_UI_THEME_HEADER, theme.header);
+        read_field("window_bg", BSX_LUA_UI_THEME_WINDOW_BG, theme.window_bg);
+        read_field("title_bg", BSX_LUA_UI_THEME_TITLE_BG, theme.title_bg);
+        read_field("checkmark", BSX_LUA_UI_THEME_CHECK_MARK, theme.check_mark);
+        read_field("slider_grab", BSX_LUA_UI_THEME_SLIDER_GRAB, theme.slider_grab);
+        read_field("tab", BSX_LUA_UI_THEME_TAB, theme.tab);
     }
     lua_pushboolean(L, set_theme_locked(s, ref, theme) ? 1 : 0);
     return 1;
@@ -2069,6 +2329,51 @@ int panel_active(lua_State* L) {
     return 1;
 }
 
+void parse_hud_v6_fields(lua_State* L, int table_idx, HudConfigSpec& hud) {
+    lua_getfield(L, table_idx, "width");
+    if (!lua_isnil(L, -1)) {
+        const double w = luaL_checknumber(L, -1);
+        if (!std::isfinite(w) || w < 0.0 || w > 16384.0) {
+            lua_pop(L, 1);
+            luaL_error(L, "HUD width must be in [0, 16384]");
+        }
+        hud.has_width = true;
+        hud.width = static_cast<float>(w);
+    }
+    lua_pop(L, 1);
+    lua_getfield(L, table_idx, "height");
+    if (!lua_isnil(L, -1)) {
+        const double h = luaL_checknumber(L, -1);
+        if (!std::isfinite(h) || h < 0.0 || h > 16384.0) {
+            lua_pop(L, 1);
+            luaL_error(L, "HUD height must be in [0, 16384]");
+        }
+        hud.has_height = true;
+        hud.height = static_cast<float>(h);
+    }
+    lua_pop(L, 1);
+    lua_getfield(L, table_idx, "resizable");
+    if (!lua_isnil(L, -1)) {
+        if (!lua_isboolean(L, -1)) {
+            lua_pop(L, 1);
+            luaL_error(L, "HUD resizable must be boolean");
+        }
+        hud.has_resizable = true;
+        hud.resizable = lua_toboolean(L, -1) != 0;
+    }
+    lua_pop(L, 1);
+    lua_getfield(L, table_idx, "title_bar");
+    if (!lua_isnil(L, -1)) {
+        if (!lua_isboolean(L, -1)) {
+            lua_pop(L, 1);
+            luaL_error(L, "HUD title_bar must be boolean");
+        }
+        hud.has_title_bar = true;
+        hud.title_bar = lua_toboolean(L, -1) != 0;
+    }
+    lua_pop(L, 1);
+}
+
 int panel_set_hud(lua_State* L) {
     const auto ref = *check_panel_ref(L);
     auto& s = self(L);
@@ -2080,23 +2385,61 @@ int panel_set_hud(lua_State* L) {
     hud.alpha = -1.0f; // keep previous unless supplied
     hud.x = -2.0f;
     hud.y = -2.0f;
-    if (lua_gettop(L) >= 3 && !lua_isnil(L, 3)) {
-        const double a = luaL_checknumber(L, 3);
-        if (!std::isfinite(a) || a < 0.0 || a > 1.0)
-            return luaL_error(L, "HUD alpha must be in [0, 1]");
-        hud.alpha = static_cast<float>(a);
-    }
-    if (lua_gettop(L) >= 4 && !lua_isnil(L, 4)) {
-        const double x = luaL_checknumber(L, 4);
-        if (!std::isfinite(x) || x < -1.0 || x > 16384.0)
-            return luaL_error(L, "HUD x position out of range");
-        hud.x = static_cast<float>(x);
-    }
-    if (lua_gettop(L) >= 5 && !lua_isnil(L, 5)) {
-        const double y = luaL_checknumber(L, 5);
-        if (!std::isfinite(y) || y < -1.0 || y > 16384.0)
-            return luaL_error(L, "HUD y position out of range");
-        hud.y = static_cast<float>(y);
+    if (lua_gettop(L) >= 3 && lua_istable(L, 3)) {
+        lua_getfield(L, 3, "alpha");
+        if (!lua_isnil(L, -1)) {
+            const double a = luaL_checknumber(L, -1);
+            if (!std::isfinite(a) || a < 0.0 || a > 1.0) {
+                lua_pop(L, 1);
+                return luaL_error(L, "HUD alpha must be in [0, 1]");
+            }
+            hud.alpha = static_cast<float>(a);
+        }
+        lua_pop(L, 1);
+        lua_getfield(L, 3, "x");
+        if (!lua_isnil(L, -1)) {
+            const double x = luaL_checknumber(L, -1);
+            if (!std::isfinite(x) || x < -1.0 || x > 16384.0) {
+                lua_pop(L, 1);
+                return luaL_error(L, "HUD x position out of range");
+            }
+            hud.x = static_cast<float>(x);
+        }
+        lua_pop(L, 1);
+        lua_getfield(L, 3, "y");
+        if (!lua_isnil(L, -1)) {
+            const double y = luaL_checknumber(L, -1);
+            if (!std::isfinite(y) || y < -1.0 || y > 16384.0) {
+                lua_pop(L, 1);
+                return luaL_error(L, "HUD y position out of range");
+            }
+            hud.y = static_cast<float>(y);
+        }
+        lua_pop(L, 1);
+        parse_hud_v6_fields(L, 3, hud);
+    } else {
+        if (lua_gettop(L) >= 3 && !lua_isnil(L, 3)) {
+            const double a = luaL_checknumber(L, 3);
+            if (!std::isfinite(a) || a < 0.0 || a > 1.0)
+                return luaL_error(L, "HUD alpha must be in [0, 1]");
+            hud.alpha = static_cast<float>(a);
+        }
+        if (lua_gettop(L) >= 4 && !lua_isnil(L, 4)) {
+            const double x = luaL_checknumber(L, 4);
+            if (!std::isfinite(x) || x < -1.0 || x > 16384.0)
+                return luaL_error(L, "HUD x position out of range");
+            hud.x = static_cast<float>(x);
+        }
+        if (lua_gettop(L) >= 5 && !lua_isnil(L, 5)) {
+            const double y = luaL_checknumber(L, 5);
+            if (!std::isfinite(y) || y < -1.0 || y > 16384.0)
+                return luaL_error(L, "HUD y position out of range");
+            hud.y = static_cast<float>(y);
+        }
+        if (lua_gettop(L) >= 6 && !lua_isnil(L, 6)) {
+            luaL_checktype(L, 6, LUA_TTABLE);
+            parse_hud_v6_fields(L, 6, hud);
+        }
     }
     lua_pushboolean(L, set_hud_locked(s, ref, hud) ? 1 : 0);
     return 1;
@@ -2144,6 +2487,16 @@ void register_panel_type(lua_State* L) {
             {"colored_text", panel_colored_text},
             {"begin_child", panel_begin_child},
             {"end_child", panel_end_child},
+            {"text_wrapped", panel_text_wrapped},
+            {"separator_text", panel_separator_text},
+            {"spacing", panel_spacing},
+            {"indent", panel_indent},
+            {"unindent", panel_unindent},
+            {"begin_disabled", panel_begin_disabled},
+            {"end_disabled", panel_end_disabled},
+            {"begin_form", panel_begin_form},
+            {"form_row", panel_form_row},
+            {"end_form", panel_end_form},
             {"listbox", panel_listbox},
             {"set_next_width", panel_set_next_width},
             {"push_color", panel_push_color},
@@ -2249,6 +2602,7 @@ int ui_hud_create(lua_State* L) {
             hud.h = static_cast<float>(h);
         }
         lua_pop(L, 1);
+        parse_hud_v6_fields(L, 2, hud);
     }
     if (!has_alpha && hud.solo) hud.alpha = 0.94f;
     uint64_t id = 0;
@@ -4242,6 +4596,10 @@ void Runtime::init_ui_service() {
         },
         ui_v3_api.submit_action
     };
+    static constexpr uint32_t kV5ThemeMask =
+        BSX_LUA_UI_THEME_ACCENT | BSX_LUA_UI_THEME_CHILD_BG |
+        BSX_LUA_UI_THEME_FRAME_BG | BSX_LUA_UI_THEME_TEXT |
+        BSX_LUA_UI_THEME_BORDER | BSX_LUA_UI_THEME_HEADER;
     ui_v5_api = {
         sizeof(ui_v5_api), BSX_LUA_UI_V5_VERSION, this,
         [](void* context, bsx_lua_ui_panel_v5* out, size_t capacity) -> size_t {
@@ -4258,7 +4616,7 @@ void Runtime::init_ui_service() {
                         dst.panel_id = src.panel_id;
                         copy_cstr(dst.owner, src.owner);
                         copy_cstr(dst.title, src.title);
-                        dst.theme_mask = src.theme_mask;
+                        dst.theme_mask = src.theme_mask & kV5ThemeMask;
                         for (int ci = 0; ci < 4; ++ci) {
                             dst.theme_accent[ci] = src.theme_accent[ci];
                             dst.theme_child_bg[ci] = src.theme_child_bg[ci];
@@ -4281,8 +4639,29 @@ void Runtime::init_ui_service() {
                             hw.color[0] = src.hud_w;
                             hw.color[1] = src.hud_h;
                         }
+                        uint8_t color_skip_stack[BSX_LUA_UI_V5_MAX_WIDGETS]{};
+                        std::size_t color_depth = 0;
                         for (std::size_t j = 0; j < src.widgets.size() && out_idx < BSX_LUA_UI_V5_MAX_WIDGETS; ++j) {
                             const auto& ws = src.widgets[j];
+                            if (ws.kind > BSX_LUA_UI_POP_STYLE_COLOR) continue;
+                            int32_t emit_int_value = ws.int_value;
+                            if (ws.kind == BSX_LUA_UI_PUSH_STYLE_COLOR) {
+                                const bool skip = (ws.int_value < 0 || ws.int_value > BSX_LUA_UI_COLOR_BORDER);
+                                if (color_depth < BSX_LUA_UI_V5_MAX_WIDGETS) {
+                                    color_skip_stack[color_depth++] = skip ? 1u : 0u;
+                                }
+                                if (skip) continue;
+                            } else if (ws.kind == BSX_LUA_UI_POP_STYLE_COLOR) {
+                                int32_t req = ws.int_value > 0 ? ws.int_value : 1;
+                                int32_t emit_pop = 0;
+                                while (req > 0 && color_depth > 0) {
+                                    if (color_skip_stack[--color_depth] == 0u) ++emit_pop;
+                                    --req;
+                                }
+                                emit_pop += req;
+                                if (emit_pop <= 0) continue;
+                                emit_int_value = emit_pop;
+                            }
                             auto& wd = dst.widgets[out_idx++];
                             wd.widget_id = ws.widget_id;
                             wd.kind = ws.kind;
@@ -4290,7 +4669,7 @@ void Runtime::init_ui_service() {
                             wd.float_value = ws.float_value;
                             wd.min_value = ws.min_value;
                             wd.max_value = ws.max_value;
-                            wd.int_value = ws.int_value;
+                            wd.int_value = emit_int_value;
                             wd.list_version = ws.list_version;
                             wd.list_count = static_cast<uint32_t>(ws.list_items.size());
                             for (int ci = 0; ci < 4; ++ci) wd.color[ci] = ws.color[ci];
@@ -4324,6 +4703,129 @@ void Runtime::init_ui_service() {
                             ((w.kind == BSX_LUA_UI_TOOLTIP || w.kind == BSX_LUA_UI_COMBO ||
                               w.kind == BSX_LUA_UI_BEGIN_TABLE || w.kind == BSX_LUA_UI_TEXT ||
                               w.kind == BSX_LUA_UI_COLORED_TEXT) && !w.list_items.empty());
+                        if (w.widget_id != widget_id || !supports_list) continue;
+                        if (out_version) *out_version = w.list_version;
+                        std::size_t needed = w.list_items.empty() ? 2u : 1u;
+                        for (const auto& entry : w.list_items) needed += entry.size() + 1u;
+                        if (out_bytes) *out_bytes = needed;
+                        if (!out_utf8 || out_capacity == 0) return 1;
+                        if (out_capacity < needed) return 0;
+                        if (w.list_items.empty()) {
+                            out_utf8[0] = 0;
+                            out_utf8[1] = 0;
+                            return 1;
+                        }
+                        std::size_t pos = 0;
+                        for (const auto& entry : w.list_items) {
+                            if (!entry.empty()) {
+                                std::memcpy(out_utf8 + pos, entry.data(), entry.size());
+                                pos += entry.size();
+                            }
+                            out_utf8[pos++] = 0;
+                        }
+                        out_utf8[pos++] = 0;
+                        return 1;
+                    }
+                    return 0;
+                }
+                return 0;
+            } catch (...) { return 0; }
+        }
+    };
+    ui_v6_api = {
+        sizeof(ui_v6_api), BSX_LUA_UI_V6_VERSION, this,
+        [](void* context, bsx_lua_ui_panel_v6* out, size_t capacity) -> size_t {
+            try {
+                if (!context) return 0;
+                auto& r = *static_cast<Runtime*>(context);
+                std::lock_guard<std::mutex> lock(r.ui_mutex);
+                if (out && capacity) {
+                    const auto n = (std::min)(capacity, r.ui_panels.size());
+                    for (std::size_t i = 0; i < n; ++i) {
+                        const auto& src = r.ui_panels[i];
+                        auto& dst = out[i];
+                        std::memset(&dst, 0, sizeof(dst));
+                        dst.panel_id = src.panel_id;
+                        copy_cstr(dst.owner, src.owner);
+                        copy_cstr(dst.title, src.title);
+                        dst.theme_mask = src.theme_mask;
+                        for (int ci = 0; ci < 4; ++ci) {
+                            dst.theme_accent[ci] = src.theme_accent[ci];
+                            dst.theme_child_bg[ci] = src.theme_child_bg[ci];
+                            dst.theme_frame_bg[ci] = src.theme_frame_bg[ci];
+                            dst.theme_text[ci] = src.theme_text[ci];
+                            dst.theme_border[ci] = src.theme_border[ci];
+                            dst.theme_header[ci] = src.theme_header[ci];
+                            dst.theme_window_bg[ci] = src.theme_window_bg[ci];
+                            dst.theme_title_bg[ci] = src.theme_title_bg[ci];
+                            dst.theme_check_mark[ci] = src.theme_check_mark[ci];
+                            dst.theme_slider_grab[ci] = src.theme_slider_grab[ci];
+                            dst.theme_tab[ci] = src.theme_tab[ci];
+                        }
+                        dst.hud_width = src.hud_width;
+                        dst.hud_height = src.hud_height;
+                        dst.hud_flags = src.hud_flags;
+                        dst.reserved_v6 = 0;
+                        uint32_t out_idx = 0;
+                        if (src.has_hud_config && out_idx < BSX_LUA_UI_V6_MAX_WIDGETS) {
+                            auto& hw = dst.widgets[out_idx++];
+                            hw.widget_id = 0;
+                            hw.kind = BSX_LUA_UI_HUD_CONFIG;
+                            hw.bool_value = src.is_hud ? 1 : 0;
+                            hw.float_value = src.hud_alpha;
+                            hw.min_value = src.hud_x;
+                            hw.max_value = src.hud_y;
+                            hw.int_value = (src.hud_solo ? BSX_LUA_UI_HUD_FLAG_SOLO : 0) |
+                                           (src.hud_hide_when_closed ? BSX_LUA_UI_HUD_FLAG_HIDE_WHEN_CLOSED : 0);
+                            hw.color[0] = src.hud_w;
+                            hw.color[1] = src.hud_h;
+                        }
+                        for (std::size_t j = 0; j < src.widgets.size() && out_idx < BSX_LUA_UI_V6_MAX_WIDGETS; ++j) {
+                            const auto& ws = src.widgets[j];
+                            auto& wd = dst.widgets[out_idx++];
+                            wd.widget_id = ws.widget_id;
+                            wd.kind = ws.kind;
+                            wd.bool_value = ws.bool_value ? 1 : 0;
+                            wd.float_value = ws.float_value;
+                            wd.min_value = ws.min_value;
+                            wd.max_value = ws.max_value;
+                            wd.int_value = ws.int_value;
+                            wd.list_version = ws.list_version;
+                            wd.list_count = static_cast<uint32_t>(ws.list_items.size());
+                            wd.flags = ws.flags;
+                            wd.reserved_v6 = 0;
+                            for (int ci = 0; ci < 4; ++ci) wd.color[ci] = ws.color[ci];
+                            copy_cstr(wd.label, ws.label);
+                            copy_cstr(wd.text_value, ws.text_value);
+                            if (!ws.items_nul.empty()) {
+                                const auto copy_bytes = (std::min)(ws.items_nul.size(), sizeof(wd.items_nul) - 1);
+                                std::memcpy(wd.items_nul, ws.items_nul.data(), copy_bytes);
+                            }
+                        }
+                        dst.widget_count = out_idx;
+                    }
+                }
+                return r.ui_panels.size();
+            } catch (...) { return 0; }
+        },
+        ui_v3_api.submit_action,
+        [](void* context, uint64_t panel_id, uint64_t widget_id, uint32_t* out_version,
+           char* out_utf8, size_t out_capacity, size_t* out_bytes) -> int {
+            try {
+                if (out_version) *out_version = 0;
+                if (out_bytes) *out_bytes = 0;
+                if (!context || !panel_id || !widget_id) return 0;
+                auto& r = *static_cast<Runtime*>(context);
+                std::lock_guard<std::mutex> lock(r.ui_mutex);
+                for (const auto& p : r.ui_panels) {
+                    if (p.panel_id != panel_id) continue;
+                    if (!p.script || p.script->stopping || p.script->generation != p.generation) return 0;
+                    for (const auto& w : p.widgets) {
+                        const bool supports_list = (w.kind == BSX_LUA_UI_LISTBOX) ||
+                            ((w.kind == BSX_LUA_UI_TOOLTIP || w.kind == BSX_LUA_UI_COMBO ||
+                              w.kind == BSX_LUA_UI_BEGIN_TABLE || w.kind == BSX_LUA_UI_TEXT ||
+                              w.kind == BSX_LUA_UI_COLORED_TEXT ||
+                              w.kind == BSX_LUA_UI_TEXT_WRAPPED) && !w.list_items.empty());
                         if (w.widget_id != widget_id || !supports_list) continue;
                         if (out_version) *out_version = w.list_version;
                         std::size_t needed = w.list_items.empty() ? 2u : 1u;

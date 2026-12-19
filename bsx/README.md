@@ -332,6 +332,8 @@ Press F10 by default (`Insert` or F1-F12 can be
 configured in `BSX.Overlay.dll.ini`) or set `[Overlay] StartOpen=1`. The window
 lists BSX/CDAL versions, database build, loaded/disabled plugins and their reasons
 and `set_status` text, Lua script states, and the last configured lines of `bsx.log`.
+`[Overlay] Backend=auto|detached|dx12|reshade` defaults to `auto`, which prefers the Detached DirectComposition window (loading `d3d11.dll` and `dcomp.dll` from `System32`, with zero swap-chain hooks and falling back to `reshade` then `dx12`).
+It also supports `Theme`, `UiScale`, `OverlayAlpha`, `ShowDevTabs`, `Esc`-to-close, favorites/pop-out drawers, and append-only `BSX.Lua.UI/6` panels ([overlay guide](overlay/README.md), [Lua guide](lua/README.md)).
 
 Load schedules DXGI discovery without blocking game startup. If the overlay
 times out, check `bsx.log` for the last step reached and whether the first `FRAME`

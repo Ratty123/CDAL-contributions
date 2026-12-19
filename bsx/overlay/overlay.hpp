@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-CDAL-BSX-Source-Available-1.0
 #pragma once
 #include "model.hpp"
+#include "custom_ui_schema.hpp"
 #include "locale.hpp"
 #include "startup.hpp"
 #include "frame_generation.hpp"
@@ -13,6 +14,7 @@
 #include <chrono>
 #include <mutex>
 #include <map>
+#include <set>
 #include <thread>
 #include <utility>
 
@@ -65,6 +67,16 @@ struct WidgetsV1 {
     bool (*input_text_live)(const char*, char*, size_t) = nullptr;
     bool (*begin_combo)(const char*, const char*) = nullptr;
     void (*end_combo)() = nullptr;
+    void (*set_keyboard_focus_here)() = nullptr;
+    bool (*slider_int)(const char* label, int* v, int vmin, int vmax, const char* fmt) = nullptr;
+    void (*text_wrapped)(const char* text) = nullptr;
+    void (*separator_text)(const char* label) = nullptr;
+    void (*spacing)() = nullptr;
+    void (*indent)(float width) = nullptr;
+    void (*unindent)(float width) = nullptr;
+    void (*begin_disabled)(bool disabled) = nullptr;
+    void (*end_disabled)() = nullptr;
+    bool (*begin_form)(const char* str_id, float label_width) = nullptr;
 };
 struct Renderer;
 struct UiCommand {
@@ -76,7 +88,10 @@ struct UiCommand {
         begin_table, table_row, table_cell, end_table, colored_text,
         begin_child, end_child,
         selectable, set_next_item_width, table_setup_column, table_headers_row,
-        push_style_color, pop_style_color, begin_combo, end_combo, reset_header
+        push_style_color, pop_style_color, begin_combo, end_combo, reset_header,
+        set_keyboard_focus_here, slider_int,
+        text_wrapped, separator_text, spacing, indent, unindent,
+        begin_disabled, end_disabled, begin_form, form_row, end_form
     } kind;
     std::string label;
     int id = 0;
@@ -142,9 +157,28 @@ struct App {
     std::string log_clear_anchor;
     std::string selected_mod_owner;
     bool mods_stacked_view = false;
-    int selected_status_subtab = 0; // 0 = Scripts, 1 = Plugins, 2 = Conflicts & Load Order, 3 = Overlay
+    int selected_status_subtab = 0; // 0 = Scripts, 1 = Plugins, 2 = Conflicts & Load Order, 3 = Overlay (legacy)
+    int selected_tools_subtab = 0;  // 0 = Scripts, 1 = Plugins, 2 = Conflicts, 3 = Console, 4 = Log, 5 = All
     bool structured_ui = false;
-    int active_tab = 0; // 0 = All, 1 = Mods, 2 = Status, 3 = Console, 4 = Log
+    int active_tab = 1; // 0 = All, 1 = Mods, 2 = Tools/Status, 3 = Console, 4 = Log, 5 = Settings, 6 = Hotkeys
+    std::set<std::string> favorite_mods;
+    std::set<std::string> popout_owners;
+    std::set<std::string> solo_owners;
+    std::set<std::string> open_solo_owners;
+    std::map<std::string, std::string> mod_hotkeys;
+    std::map<std::string, uint64_t> mod_hotkey_tokens;
+    std::vector<std::unique_ptr<std::string>> mod_hotkey_owners;
+    bool mod_hotkeys_dirty = true;
+    char hotkeys_filter[96]{};
+    std::string mod_hotkey_notice;
+    bool focus_mods_search = false;
+    WindowGeometry window_geometry;
+    bool reset_layout_requested = false;
+    std::string layout_notice;
+    std::string backend_notice;
+    float current_ui_scale = 1.0f;
+    float last_viewport_w = 1920.0f;
+    float last_viewport_h = 1080.0f;
     std::map<std::pair<uint64_t, uint64_t>, std::array<char, BSX_LUA_UI_MAX_TEXT>> widget_inputs;
     std::map<std::pair<uint64_t, uint64_t>, std::string> widget_inputs_synced;
     std::map<std::pair<uint64_t, uint64_t>, ListBoxCache> listbox_cache;
@@ -157,8 +191,29 @@ struct App {
     std::atomic<bool> open{false}, keep_visible{false}, play_through{false};
     std::atomic<bool> off{false}, has_hud{false}, has_pinned_hud{false}, has_solo_hud{false}, solo_show_main{false};
     std::atomic<bool> has_toasts{false}, has_draws{false};
+    std::atomic<bool> has_interactive_solo{false}, close_solo_requested{false};
     bool is_interactive() const noexcept {
-        return open.load(std::memory_order_relaxed) && !play_through.load(std::memory_order_relaxed);
+        return (open.load(std::memory_order_relaxed) && !play_through.load(std::memory_order_relaxed)) ||
+               has_interactive_solo.load(std::memory_order_relaxed) ||
+               custom_ui.has_interactive_surface();
+    }
+    void sync_surface_flags() noexcept {
+        const bool solo_open = !open_solo_owners.empty();
+        has_interactive_solo.store(solo_open, std::memory_order_relaxed);
+        bool any_pop = solo_open;
+        if (!any_pop && !popout_owners.empty()) {
+            for (const auto& sp : model.script_panels) {
+                if (popout_owners.count(sp.owner)) { any_pop = true; break; }
+            }
+            if (!any_pop) {
+                for (const auto& np : model.native_panels) {
+                    if (popout_owners.count(np.owner)) { any_pop = true; break; }
+                }
+            }
+        }
+        has_hud.store(model_has_hud(model) || any_pop, std::memory_order_relaxed);
+        has_pinned_hud.store(model_has_pinned_hud(model) || any_pop, std::memory_order_relaxed);
+        has_solo_hud.store(model_has_solo_hud(model), std::memory_order_relaxed);
     }
     std::atomic<bool> ui_hovered{false};
     // ImGui's unavailable sentinel lets Lua use the OS cursor until the first sample.
@@ -184,20 +239,35 @@ struct App {
     std::chrono::steady_clock::time_point refreshed{}, toasts_refreshed{};
     std::atomic<Renderer*> renderer{nullptr};
     bool reshade = false;
+    bool detached = false;
+    std::atomic<OverlayBackend> active_backend{OverlayBackend::Auto};
     std::vector<UiCommand> ui_commands;
     std::map<std::string, bool> expanded;
     std::map<std::string, std::pair<float, float>> hud_positions;
+    std::map<std::string, std::pair<float, float>> hud_sizes;
     bool hud_positions_dirty = false;
     std::chrono::steady_clock::time_point hud_positions_saved{};
     std::string hud_ini_path;
     std::string overlay_ini_path;
     bool capturing_hotkey = false, capture_is_overlay_toggle = false, capture_is_native = false;
+    std::string capture_mod_hotkey_owner;
     uint64_t capture_panel_id = 0, capture_widget_id = 0;
     std::string pending_toggle_key_name, toggle_key_notice;
     std::atomic<bool> pending_keep_visible_save{false}, pending_pinned_alpha_save{false};
+    std::atomic<bool> pending_theme_save{false}, pending_ui_scale_save{false};
+    std::atomic<bool> pending_overlay_alpha_save{false}, pending_show_dev_tabs_save{false};
+    std::atomic<bool> pending_backend_save{false};
+    std::atomic<bool> style_dirty{false};
     bool console_enter = false, console_run = false;
     NativeUiStore native_ui;
     void init_native_ui();
+    CustomUiStore custom_ui;
+    void init_custom_ui();
+    struct CustomHotkeyBinding {
+        std::string owner, doc_id, surface_id;
+        uint64_t token = 0;
+    };
+    std::vector<std::unique_ptr<CustomHotkeyBinding>> custom_hotkey_bindings;
     void log(const char*);
     void disable(const char*);
     void frame();
@@ -208,9 +278,25 @@ std::string filter_console_text(std::string_view console_text, std::string_view 
 void push_console_history(App&, std::string_view cmd);
 bool step_console_history(App&, int direction, char* buf, size_t cap);
 void contents(App&, const WidgetsV1&);
+struct HudWindowSpec {
+    const char* title = nullptr;
+    float alpha = 0.45f;
+    float x = -1.0f, y = -1.0f;
+    float w = 0.0f, h = 0.0f;
+    bool interactive = false;
+    bool resizable = false;
+    bool no_title_bar = false;
+    bool* open_flag = nullptr;
+};
+void draw_hud_panels(App&, const WidgetsV1&,
+                     bool (*begin_window)(const char* title, float alpha, float x, float y, bool interactive, float* out_x, float* out_y),
+                     void (*end_window)());
 void draw_hud_panels(App&, const WidgetsV1&,
                      bool (*begin_window)(const char* title, float alpha, float x, float y, float w, float h, bool interactive, float* out_x, float* out_y),
                      void (*end_window)());
+void draw_hud_panels_v2(App&, const WidgetsV1&,
+                        bool (*begin_window)(const HudWindowSpec&, float* out_x, float* out_y, float* out_w, float* out_h),
+                        void (*end_window)());
 void draw_toasts(App&,
                  bool (*begin_toast)(const char* id, float alpha, float right_x, float y, float* out_h),
                  void (*text_line)(uint32_t level, const char* text),
@@ -230,6 +316,33 @@ struct ForegroundDrawApi {
 void draw_script_primitives(const App&, const ForegroundDrawApi&);
 void record_ui(App&); // game thread builds the ReShade widget command snapshot
 void replay_ui(App&, const WidgetsV1&); // ReShade only renders and records input
+inline bool should_esc_close_overlay(bool menu_interactive, bool want_text_input,
+                                     bool popup_open, bool capturing_hotkey,
+                                     bool esc_pressed) noexcept {
+    return menu_interactive && !want_text_input && !popup_open && !capturing_hotkey && esc_pressed;
+}
+inline void apply_esc_close(App& a) noexcept {
+    if (a.open.load(std::memory_order_relaxed) && !a.play_through.load(std::memory_order_relaxed)) {
+        if (a.keep_visible.load(std::memory_order_relaxed)) {
+            a.play_through.store(true, std::memory_order_relaxed);
+        } else {
+            a.open.store(false, std::memory_order_relaxed);
+            a.play_through.store(false, std::memory_order_relaxed);
+        }
+    } else if (!a.open_solo_owners.empty() || a.has_interactive_solo.load(std::memory_order_relaxed)) {
+        a.open_solo_owners.clear();
+        a.sync_surface_flags();
+    } else if (a.custom_ui.has_interactive_surface()) {
+        a.custom_ui.close_closable_interactive_surfaces();
+    }
+    a.clear_input.store(true, std::memory_order_relaxed);
+    a.capturing_hotkey = false;
+    a.capture_is_overlay_toggle = false;
+    a.capture_mod_hotkey_owner.clear();
+}
+bool start_detached_renderer(App&, HMODULE);
+void detached_renderer_frame(App&);
+void detached_renderer_notify_user_open(App&);
 bool start_renderer(App&, HMODULE);
 void discover_renderer(App&); // worker only; drains copied creation metadata
 void start_frame_generation(App&);

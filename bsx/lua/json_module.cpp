@@ -45,6 +45,7 @@ void append_utf8(std::string& out, uint32_t cp) {
 struct JsonWriter {
     std::string out;
     bool pretty = false;
+    int max_depth = json_max_depth;
     std::vector<const void*> seen;
     std::size_t total_key_bytes = 0;
     std::size_t total_keys = 0;
@@ -132,7 +133,7 @@ struct JsonWriter {
             return write_string({s, n});
         }
         case LUA_TTABLE: {
-            if (depth >= json_max_depth) {
+            if (depth >= max_depth) {
                 err = "JSON nesting depth exceeded";
                 return false;
             }
@@ -240,6 +241,7 @@ struct JsonReader {
     const char* data = nullptr;
     std::size_t size = 0;
     std::size_t pos = 0;
+    int max_depth = json_max_depth;
     std::string err;
 
     void skip_ws() noexcept {
@@ -318,7 +320,7 @@ struct JsonReader {
     }
 
     bool parse_value(lua_State* L, int depth) {
-        if (depth > json_max_depth) { err = "JSON nesting depth exceeded"; return false; }
+        if (depth > max_depth) { err = "JSON nesting depth exceeded"; return false; }
         skip_ws();
         if (pos >= size) { err = "unexpected end of JSON"; return false; }
         const char c = data[pos];
@@ -473,7 +475,7 @@ int json_decode(lua_State* L) {
     std::size_t n = 0;
     const char* s = lua_tolstring(L, 1, &n);
     if (n > json_max_bytes) return json_fail(L, "JSON input exceeds 256 KiB limit");
-    JsonReader reader{s, n, 0, {}};
+    JsonReader reader{s, n, 0, json_max_depth, {}};
     if (!reader.parse_value(L, 0)) {
         return json_fail(L, reader.err.empty() ? "invalid JSON" : reader.err.c_str());
     }
@@ -485,6 +487,42 @@ int json_decode(lua_State* L) {
     return 1;
 }
 } // namespace
+
+bool encode_lua_to_json(lua_State* L, int idx, std::string& out, std::string& err,
+                        bool pretty, int max_depth) {
+    out.clear();
+    err.clear();
+    JsonWriter writer;
+    writer.pretty = pretty;
+    writer.max_depth = max_depth > 0 ? max_depth : json_max_depth;
+    if (!writer.write_value(L, idx, 0)) {
+        err = writer.err.empty() ? "JSON encode failed" : std::move(writer.err);
+        return false;
+    }
+    out = std::move(writer.out);
+    return true;
+}
+
+bool decode_json_to_lua(lua_State* L, std::string_view json, std::string& err,
+                        int max_depth) {
+    err.clear();
+    if (json.size() > json_max_bytes) {
+        err = "JSON input exceeds 256 KiB limit";
+        return false;
+    }
+    JsonReader reader{json.data(), json.size(), 0, max_depth > 0 ? max_depth : json_max_depth, {}};
+    if (!reader.parse_value(L, 0)) {
+        err = reader.err.empty() ? "invalid JSON" : std::move(reader.err);
+        return false;
+    }
+    reader.skip_ws();
+    if (reader.pos != reader.size) {
+        lua_pop(L, 1);
+        err = "trailing characters after JSON";
+        return false;
+    }
+    return true;
+}
 
 void setup_json_module(lua_State* L) {
     // Expects bsx table at top of stack.

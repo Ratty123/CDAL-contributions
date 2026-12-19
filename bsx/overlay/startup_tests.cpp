@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-CDAL-BSX-Source-Available-1.0
 #include "overlay.hpp"
+#include "detached_renderer.hpp"
 #include <cdal/cdal.h>
 #include <iostream>
 #include <stdexcept>
@@ -18,7 +19,7 @@ HANDLE entered = nullptr, release_discovery = nullptr, returned = nullptr, statu
 std::string mode;
 std::mutex messages_mutex;
 std::string messages;
-std::atomic<unsigned> caller_calls{0}, renderer_calls{0}, frame_calls{0}, gate_reads{0};
+std::atomic<unsigned> caller_calls{0}, detached_calls{0}, reshade_calls{0}, renderer_calls{0}, framegen_calls{0}, frame_calls{0}, gate_reads{0};
 void check_thread() { if (GetCurrentThreadId() == load_thread) ++caller_calls; }
 void message(const char* text) {
     check_thread(); std::lock_guard<std::mutex> lock(messages_mutex);
@@ -37,15 +38,43 @@ bsx_hotkeys_service_v1 hotkeys{sizeof hotkeys, 1,
 }
 namespace bsx::overlay {
 void start_frame_generation(App&) {
-    check_thread(); CHECK(renderer_calls != 0);
+    check_thread(); ++framegen_calls; CHECK(renderer_calls != 0);
     // Optional observation may fail after graphics discovery is already active.
     if (mode == "success") throw std::runtime_error("fake optional observer failure");
 }
+bool start_detached_renderer(App& a, HMODULE) {
+    check_thread(); ++detached_calls;
+    if (mode == "detached_timeout") {
+        SetEvent(entered);
+        WaitForSingleObject(release_discovery, INFINITE);
+        SetEvent(returned);
+        return false;
+    }
+    if (mode == "detached_auto" || mode == "detached_explicit") {
+        SetEvent(entered);
+        WaitForSingleObject(release_discovery, INFINITE);
+        SetEvent(returned);
+        if (a.startup.complete()) {
+            a.api.set_status(a.api.self, "on: fake detached DirectComposition overlay");
+            return true;
+        }
+        return false;
+    }
+    // Simulate unavailable DWM/DComp so Backend=auto falls back to ReShade -> DX12
+    // (and Backend=detached fails cleanly without falling back).
+    return false;
+}
+void detached_renderer_frame(App&) {}
+void detached_renderer_notify_user_open(App&) {}
+void detached_renderer_shutdown(App&) {}
+bool detached_renderer_active(const App&) noexcept {
+    return mode == "detached_auto" || mode == "detached_explicit";
+}
 bool start_reshade(App&, HMODULE) {
-    check_thread(); SetEvent(entered);
+    check_thread(); ++reshade_calls; SetEvent(entered);
     WaitForSingleObject(release_discovery, INFINITE); // fake wedged external call
     SetEvent(returned);
-    return mode == "reshade" || mode == "timeout" || mode == "no_frame";
+    return mode == "reshade" || mode == "explicit_reshade" || mode == "timeout" || mode == "no_frame";
 }
 bool start_renderer(App& a, HMODULE) {
     check_thread(); ++renderer_calls;
@@ -82,6 +111,25 @@ int main(int argc, char** argv) {
         };
         api.subscribe = [](bsx_plugin*, uint32_t, bsx_event_fn, void*) { check_thread(); return BSX_OK; };
         api.unsubscribe = [](bsx_plugin*, uint32_t, bsx_event_fn) { check_thread(); return BSX_OK; };
+        if (mode == "detached_explicit" || mode == "detached_explicit_fail" || mode == "detached_timeout" ||
+            mode == "explicit_dx12" || mode == "explicit_reshade" || mode == "explicit_reshade_missing") {
+            api.config_string = [](bsx_plugin*, const char* section, const char* key, const char* fallback, char* out, size_t cap) -> size_t {
+                check_thread();
+                const char* val = fallback ? fallback : "";
+                if (section && key && std::strcmp(section, "Overlay") == 0 && std::strcmp(key, "Backend") == 0) {
+                    if (mode == "detached_explicit" || mode == "detached_explicit_fail" || mode == "detached_timeout") val = "detached";
+                    else if (mode == "explicit_dx12") val = "dx12";
+                    else if (mode == "explicit_reshade" || mode == "explicit_reshade_missing") val = "reshade";
+                }
+                const size_t len = std::strlen(val);
+                if (out && cap > 0) {
+                    const size_t n = len < cap - 1 ? len : cap - 1;
+                    if (n) std::memcpy(out, val, n);
+                    out[n] = '\0';
+                }
+                return len;
+            };
+        }
         if (mode != "disabled_missing_api") api.config_int = [](bsx_plugin*, const char* section, const char* key, int32_t fallback) -> int32_t {
             if (std::strcmp(key, "Enabled") != 0) { check_thread(); return fallback; }
             CHECK(GetCurrentThreadId() == load_thread);
@@ -98,7 +146,7 @@ int main(int argc, char** argv) {
         CHECK(Startup::Clock::now() - begin < std::chrono::milliseconds(500));
         if (mode.find("disabled_") == 0) {
             CHECK(app == nullptr); // no App means start_async could not be entered
-            CHECK(caller_calls == 1 && renderer_calls == 0 && frame_calls == 0 && !toggle);
+            CHECK(caller_calls == 1 && detached_calls == 0 && reshade_calls == 0 && renderer_calls == 0 && frame_calls == 0 && !toggle);
             CHECK(gate_reads == (mode == "disabled_missing_api" ? 0u : 1u));
             CHECK(logged("off: experimental overlay disabled") && logged("[Overlay] Enabled=1") &&
                   logged("BSX/plugins/BSX.Overlay.dll.ini"));
@@ -109,29 +157,48 @@ int main(int argc, char** argv) {
             frame_callback(BSX_EVENT_FRAME, nullptr, nullptr);
             toggle_callback(BSX_EVENT_KEY, nullptr, nullptr);
             CHECK(!app && frame_calls == 0);
-            CHECK(!GetModuleHandleW(L"dxgi.dll") && !GetModuleHandleW(L"d3d12.dll") && !GetModuleHandleW(L"D3D12Core.dll"));
-            std::cout << "PASS " << mode << ": one off log; no App, worker, subscription, hotkey, ReShade, graphics or framegen setup\n";
+            CHECK(!GetModuleHandleW(L"dxgi.dll") && !GetModuleHandleW(L"d3d12.dll") &&
+                  !GetModuleHandleW(L"D3D12Core.dll") && !GetModuleHandleW(L"dcomp.dll"));
+            std::cout << "PASS " << mode << ": one off log; no App, worker, subscription, hotkey, detached, ReShade, graphics or framegen setup\n";
             return 0;
         }
         CHECK(gate_reads == 1);
         if (mode == "no_keys") {
             CHECK(WaitForSingleObject(status_event, 5000) == WAIT_OBJECT_0);
-            CHECK(app->off && logged("shared hotkeys unavailable") && caller_calls == 0 && renderer_calls == 0);
+            CHECK(app->off && logged("shared hotkeys unavailable") && caller_calls == 0 && detached_calls == 0 && renderer_calls == 0);
             std::cout << "PASS startup refuses missing shared hotkeys\n"; return 0;
+        }
+        if (mode == "detached_explicit_fail") {
+            CHECK(WaitForSingleObject(status_event, 5000) == WAIT_OBJECT_0);
+            CHECK(app->off && !app->startup.ready() && logged("detached DirectComposition backend unavailable"));
+            CHECK(detached_calls == 1 && reshade_calls == 0 && renderer_calls == 0 && framegen_calls == 0 && caller_calls == 0);
+            std::cout << "PASS startup detached_explicit_fail: honors Backend=detached without falling back\n";
+            return 0;
+        }
+        if (mode == "explicit_dx12") {
+            const auto until = Startup::Clock::now() + std::chrono::seconds(5);
+            while (app->startup.pending() && Startup::Clock::now() < until) Sleep(10);
+            CHECK(app->startup.ready() && !app->off);
+            CHECK(detached_calls == 0 && reshade_calls == 0 && renderer_calls == 1 && caller_calls == 0);
+            while (framegen_calls == 0 && Startup::Clock::now() < until) Sleep(1);
+            CHECK(framegen_calls == 1);
+            std::cout << "PASS startup explicit_dx12: skips detached and ReShade\n";
+            return 0;
         }
         CHECK(WaitForSingleObject(entered, 5000) == WAIT_OBJECT_0);
         CHECK(caller_calls == 0 && renderer_calls == 0 && app->startup.pending());
         // This would block indefinitely if FRAME tried to join discovery or
         // take a lock held by it. No render/model work is permitted while pending.
         const bool no_frame = mode == "no_frame";
-        const bool blocked = mode == "timeout" || no_frame;
+        const bool blocked = mode == "timeout" || no_frame || mode == "detached_timeout";
         if (!no_frame) frame_callback(BSX_EVENT_FRAME, nullptr, nullptr);
         CHECK(frame_calls == 0);
         if (blocked) {
             CHECK(WaitForSingleObject(status_event, 5000) == WAIT_OBJECT_0);
             CHECK(app->off && !app->startup.ready() && logged("discovery timeout"));
             CHECK(logged(no_frame ? "before first FRAME" : "after first FRAME"));
-            CHECK(logged("checking ReShade add-on API"));
+            if (mode == "detached_timeout") CHECK(logged("waiting for game window (detached DirectComposition)"));
+            else CHECK(logged("checking ReShade add-on API"));
         }
         SetEvent(release_discovery);
         CHECK(WaitForSingleObject(returned, 5000) == WAIT_OBJECT_0);
@@ -139,9 +206,10 @@ int main(int argc, char** argv) {
         const auto until = Startup::Clock::now() + std::chrono::seconds(5);
         while (app->startup.pending() && Startup::Clock::now() < until) Sleep(10);
         CHECK(!app->startup.pending());
-        if (blocked || mode == "no_dxgi") {
+        if (blocked || mode == "no_dxgi" || mode == "explicit_reshade_missing") {
             while ((!app->off || !logged("discovery timeout")) && Startup::Clock::now() < until) Sleep(10);
             CHECK(app->off && !app->startup.complete() && logged("discovery timeout"));
+            if (mode == "explicit_reshade_missing") CHECK(detached_calls == 0 && renderer_calls == 0);
             frame_callback(BSX_EVENT_FRAME, nullptr, nullptr);
             CHECK(!app->startup.ready() && frame_calls == 0);
         } else if (mode == "failure") {
@@ -162,8 +230,18 @@ int main(int argc, char** argv) {
             pointer_service->mouse_state(pointer_service->context, &x, &y, &buttons);
             CHECK(!buttons && !pointer_service->is_ui_hovered(pointer_service->context));
         }
+        if (mode == "detached_auto" || mode == "detached_explicit") {
+            CHECK(detached_calls == 1 && reshade_calls == 0 && renderer_calls == 0 && framegen_calls == 0);
+        }
+        if (mode == "detached_timeout") {
+            CHECK(detached_calls == 1 && reshade_calls == 0 && renderer_calls == 0 && framegen_calls == 0);
+        }
+        if (mode == "explicit_reshade") {
+            CHECK(detached_calls == 0 && reshade_calls == 1 && renderer_calls == 0 && framegen_calls == 0);
+        }
         if (blocked || mode == "reshade") CHECK(renderer_calls == 0);
         if (mode == "success") {
+            CHECK(detached_calls == 1 && logged("falling back to ReShade/DX12 discovery"));
             while (!logged("framegen observer") && Startup::Clock::now() < until) Sleep(1);
             CHECK(!app->off && logged("framegen observer"));
             HANDLE locked = CreateEventW(nullptr, TRUE, FALSE, nullptr);

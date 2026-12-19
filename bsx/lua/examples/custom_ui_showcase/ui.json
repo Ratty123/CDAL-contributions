@@ -1,0 +1,326 @@
+{
+  "schema": "bsx.ui/1",
+  "id": "custom_ui_showcase",
+  "title": "CDAL Custom UI Showcase",
+  "theme": {
+    "preset": "cdal_dark",
+    "bg": "#0D1015F5",
+    "bg_gradient_end": "#11151BF7",
+    "surface": "#171B22F5",
+    "accent": "#F04B60FF",
+    "accent_secondary": "#D7263DFF",
+    "text": "#F1F2F4FF",
+    "text_muted": "#A0A7B2FF",
+    "border": "#2A2F38FF",
+    "border_width": 1,
+    "radius": 4,
+    "shadow_alpha": 0,
+    "shadow_size": 0,
+    "padding": 14,
+    "spacing": 10,
+    "font_size": 14
+  },
+  "fonts": [],
+  "surfaces": [
+    {
+      "id": "studio_drawer",
+      "kind": "drawer",
+      "title": "CDAL Custom UI Controls",
+      "anchor": "center_left",
+      "x": 28,
+      "y": 0,
+      "w": 360,
+      "h": 580,
+      "draggable": true,
+      "resizable": true,
+      "interactive": true,
+      "closable": true,
+      "show_title_bar": true,
+      "hotkey": "ctrl+alt+u",
+      "animation": {
+        "enter": "slide_left",
+        "duration_ms": 220
+      },
+      "children": [
+        {
+          "id": "drawer_root",
+          "kind": "column",
+          "spacing": 10,
+          "children": [
+            {
+              "id": "header_row",
+              "kind": "row",
+              "spacing": 8,
+              "children": [
+                {
+                  "id": "hdr_title",
+                  "kind": "heading",
+                  "text": "CDAL Custom UI",
+                  "level": 2,
+                  "flex": 1
+                },
+                {
+                  "id": "hdr_badge",
+                  "kind": "badge",
+                  "label": "bsx.ui/1",
+                  "variant": "accent"
+                }
+              ]
+            },
+            {
+              "id": "hdr_sub",
+              "kind": "label",
+              "text": "Safe read-only demo state. Press Ctrl+Alt+R for the radial wheel."
+            },
+            {
+              "id": "hdr_div",
+              "kind": "divider"
+            },
+            {
+              "id": "card_toggles",
+              "kind": "card",
+              "title": "HUD & Preset",
+              "padding": 10,
+              "spacing": 8,
+              "children": [
+                {
+                  "id": "toggle_hud",
+                  "kind": "toggle",
+                  "label": "Show Telemetry Ring HUD",
+                  "bind": "hud_enabled",
+                  "default_value": true
+                },
+                {
+                  "id": "toggle_pulse",
+                  "kind": "toggle",
+                  "label": "Animate Ring Charge",
+                  "bind": "animate_ring",
+                  "default_value": true
+                },
+                {
+                  "id": "mode_select",
+                  "kind": "segmented",
+                  "label": "Preset Profile",
+                  "options": ["Balanced", "Cinematic", "Tactical"],
+                  "bind": "mode",
+                  "default_value": "Balanced"
+                }
+              ]
+            },
+            {
+              "id": "card_tuning",
+              "kind": "card",
+              "title": "Sliders & Color",
+              "padding": 10,
+              "spacing": 8,
+              "children": [
+                {
+                  "id": "slider_charge",
+                  "kind": "slider",
+                  "label": "Ring Charge",
+                  "min": 0.0,
+                  "max": 1.0,
+                  "step": 0.01,
+                  "format": "%.2f",
+                  "bind": "ring_charge",
+                  "default_value": 0.72
+                },
+                {
+                  "id": "slider_glow",
+                  "kind": "slider",
+                  "label": "Accent Glow",
+                  "min": 0.0,
+                  "max": 1.0,
+                  "step": 0.05,
+                  "format": "%.2f",
+                  "bind": "glow_strength",
+                  "default_value": 0.65
+                },
+                {
+                  "id": "accent_color",
+                  "kind": "color",
+                  "label": "Highlight Tint",
+                  "bind": "highlight_color",
+                  "default_value": "#F04B60FF"
+                }
+              ]
+            },
+            {
+              "id": "card_pad",
+              "kind": "card",
+              "title": "2D Focal Vector",
+              "padding": 10,
+              "spacing": 8,
+              "children": [
+                {
+                  "id": "offset_pad",
+                  "kind": "xy_pad",
+                  "label": "Focal Offset (X / Y)",
+                  "h": 116,
+                  "bind_x": "pad_x",
+                  "bind_y": "pad_y",
+                  "min_x": -1.0,
+                  "max_x": 1.0,
+                  "min_y": -1.0,
+                  "max_y": 1.0,
+                  "default_x": 0.0,
+                  "default_y": 0.0
+                }
+              ]
+            },
+            {
+              "id": "footer_actions",
+              "kind": "row",
+              "spacing": 8,
+              "children": [
+                {
+                  "id": "btn_wheel",
+                  "kind": "button",
+                  "label": "Toggle Wheel",
+                  "variant": "primary",
+                  "action": "toggle_wheel",
+                  "flex": 1
+                },
+                {
+                  "id": "btn_reset",
+                  "kind": "button",
+                  "label": "Reset Demo",
+                  "variant": "ghost",
+                  "action": "reset_state",
+                  "flex": 1
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "telemetry_ring_hud",
+      "kind": "hud",
+      "title": "Charge Telemetry",
+      "anchor": "bottom_right",
+      "x": -28,
+      "y": -28,
+      "w": 180,
+      "h": 196,
+      "draggable": true,
+      "resizable": false,
+      "interactive": false,
+      "closable": false,
+      "show_title_bar": false,
+      "visible_when": "state.hud_enabled",
+      "animation": {
+        "enter": "fade",
+        "duration_ms": 180
+      },
+      "children": [
+        {
+          "id": "hud_col",
+          "kind": "column",
+          "spacing": 8,
+          "children": [
+            {
+              "id": "charge_ring",
+              "kind": "ring",
+              "label": "Charge",
+              "radius": 54,
+              "thickness": 10,
+              "start_angle": -90,
+              "end_angle": 270,
+              "track_color": "#232831FF",
+              "fill_color": "#F04B60FF",
+              "fill_gradient_end": "#D7263DFF",
+              "glow": true,
+              "show_value": true,
+              "bind": "ring_charge",
+              "value": 0.72
+            },
+            {
+              "id": "glow_bar",
+              "kind": "bar",
+              "label": "Glow",
+              "ticks": 4,
+              "bind": "glow_strength",
+              "value": 0.65
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "quick_wheel",
+      "kind": "radial",
+      "title": "Quick Actions",
+      "anchor": "center",
+      "x": 0,
+      "y": 0,
+      "w": 320,
+      "h": 320,
+      "draggable": false,
+      "resizable": false,
+      "interactive": true,
+      "closable": true,
+      "show_title_bar": false,
+      "hotkey": "ctrl+alt+r",
+      "animation": {
+        "enter": "scale",
+        "duration_ms": 160
+      },
+      "children": [
+        {
+          "id": "action_wheel",
+          "kind": "radial_menu",
+          "inner_radius": 48,
+          "outer_radius": 136,
+          "gap_deg": 4,
+          "center_label": "Quick Actions",
+          "items": [
+            {
+              "id": "mode_balanced",
+              "label": "Balanced",
+              "sublabel": "Default profile",
+              "color": "#F04B60FF",
+              "action": "mode_balanced"
+            },
+            {
+              "id": "mode_cinematic",
+              "label": "Cinematic",
+              "sublabel": "Warm accent",
+              "color": "#D9825BFF",
+              "action": "mode_cinematic"
+            },
+            {
+              "id": "mode_tactical",
+              "label": "Tactical",
+              "sublabel": "Crisp readout",
+              "color": "#5CA4A9FF",
+              "action": "mode_tactical"
+            },
+            {
+              "id": "toggle_drawer",
+              "label": "Controls",
+              "sublabel": "Toggle drawer",
+              "color": "#8E7DBEFF",
+              "action": "toggle_drawer"
+            },
+            {
+              "id": "toggle_hud",
+              "label": "Ring HUD",
+              "sublabel": "Show / hide",
+              "color": "#7EB77FFF",
+              "action": "toggle_hud"
+            },
+            {
+              "id": "reset_state",
+              "label": "Reset",
+              "sublabel": "Restore defaults",
+              "color": "#C85A5AFF",
+              "action": "reset_state"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -549,6 +549,7 @@ void Script::stop(bool unload) {
     }
     cleanup_bus(*this);
     cleanup_ui(*this);
+    cleanup_custom_ui(*this);
     cleanup_audio(*this);
     cleanup_tweens(*this);
     cleanup_gameplay_tweaks(*this);
@@ -684,6 +685,8 @@ bool Script::is_handle_active(HandleRef::Kind kind, uint64_t id) const noexcept 
         return is_tween_handle_active(*this, id);
     case HandleRef::cb_audio:
         return is_audio_handle_active(*this, id);
+    case HandleRef::cb_custom_ui:
+        return is_custom_ui_handle_active(*this, id);
     }
     return false;
 }
@@ -758,6 +761,8 @@ bool Script::cancel_handle(HandleRef::Kind kind, uint64_t id) {
         return cancel_tween_handle(*this, id);
     case HandleRef::cb_audio:
         return cancel_audio_handle(*this, id);
+    case HandleRef::cb_custom_ui:
+        return cancel_custom_ui_handle(*this, id);
     }
     return false;
 }
@@ -1296,6 +1301,7 @@ Runtime::~Runtime() {
         dev_bridge->stop();
         dev_bridge.reset();
     }
+    cleanup_custom_ui_previews(*this);
     revert_tweaks_preview(*this);
     if (limits.server_commands && requirements.reset_server_queue)
         requirements.reset_server_queue(requirements.user);
@@ -1644,7 +1650,8 @@ void Runtime::load(Script& s) {
     CrashGuard host_ctx(requirements.set_crash_context, s.folder.c_str(), "load");
     try {
         if (s.L || !s.callbacks.empty() || !s.timers.empty() ||
-            !s.hud_element_overrides.empty() || !s.hud_class_overrides.empty()) s.stop(false);
+            !s.hud_element_overrides.empty() || !s.hud_class_overrides.empty() ||
+            !s.custom_ui_docs.empty() || !s.custom_ui_handlers.empty()) s.stop(false);
         static std::atomic<uint64_t> next_spawn_owner{1};
         s.spawn_owner = next_spawn_owner.fetch_add(1, std::memory_order_relaxed);
         s.spawned_actors = s.spawned_props = false;
@@ -2513,6 +2520,7 @@ void Runtime::frame(const Event& event) {
     poll_locale_events(*this);
     deliver_bus_events(*this);
     deliver_ui_actions(*this);
+    deliver_custom_ui_events(*this);
     tick_audio(*this);
     tick_tweens(*this);
     if (requirements.vfx_tick) requirements.vfx_tick(requirements.user, frame_dt_sec);
@@ -7579,6 +7587,7 @@ void Runtime::set_script_paused(Script& s, bool pause) {
         s.vfx_handles.clear();
         cleanup_audio(s);
         cleanup_script_photo(s);
+        unmount_script_custom_ui_surfaces(s);
         {
             std::lock_guard<std::mutex> lock(ui_mutex);
             ui_draws.erase(std::remove_if(ui_draws.begin(), ui_draws.end(),
@@ -8172,6 +8181,7 @@ bsx_lua_ui_service_v2* Host::ui_v2_service() { return &impl_->ui_v2_api; }
 bsx_lua_ui_service_v3* Host::ui_v3_service() { return &impl_->ui_v3_api; }
 bsx_lua_ui_service_v4* Host::ui_v4_service() { return &impl_->ui_v4_api; }
 bsx_lua_ui_service_v5* Host::ui_v5_service() { return &impl_->ui_v5_api; }
+bsx_lua_ui_service_v6* Host::ui_v6_service() { return &impl_->ui_v6_api; }
 bsx_lua_toast_service_v1* Host::toast_service() { return &impl_->toast_api; }
 bsx_lua_draw_service_v1* Host::draw_service() { return &impl_->draw_api; }
 bsx_lua_draw_service_v2* Host::draw_v2_service() { return &impl_->draw_v2_api; }

@@ -461,6 +461,18 @@ export interface DevBridgeEventSpyOutcome {
   connected: boolean; ok: boolean; dev_mode: boolean; latest_seq: number;
   events: EventSpyEntry[]; error: string | null;
 }
+export interface DevBridgeCustomUiPushOutcome {
+  connected: boolean; ok: boolean; owner: string; doc_id: string;
+  surface_shown: boolean; error: string | null;
+}
+export interface DevBridgeCustomUiStateOutcome {
+  connected: boolean; ok: boolean; owner: string; doc_id: string;
+  error: string | null;
+}
+export interface DevBridgeCustomUiStatusOutcome {
+  connected: boolean; ok: boolean; available: boolean;
+  docs: unknown; error: string | null;
+}
 export interface AsiHookOverlap {
   site: string; id?: number | null; kind: string; owners: string[]; detail: string; advice?: string | null;
 }
@@ -617,6 +629,31 @@ export const api = {
       limit: limit ?? null,
       filter: filter ?? null,
     }),
+  bsxCustomUiPush: (args: {
+    owner?: string | null;
+    docId: string;
+    uiJson: string;
+    state?: Record<string, unknown> | null;
+    showSurface?: string | null;
+  }) =>
+    call<DevBridgeCustomUiPushOutcome>("bsx_custom_ui_push", {
+      owner: args.owner ?? null,
+      docId: args.docId,
+      uiJson: args.uiJson,
+      state: args.state ?? null,
+      showSurface: args.showSurface ?? null,
+    }),
+  bsxCustomUiState: (args: {
+    owner?: string | null;
+    docId: string;
+    state: Record<string, unknown>;
+  }) =>
+    call<DevBridgeCustomUiStateOutcome>("bsx_custom_ui_state", {
+      owner: args.owner ?? null,
+      docId: args.docId,
+      state: args.state,
+    }),
+  bsxCustomUiStatus: () => call<DevBridgeCustomUiStatusOutcome>("bsx_custom_ui_status"),
   launchGame: () => call<void>("launch_game"),
   asiHookOverlaps: (bin64: string) => call<AsiHookOverlapsReport>("asi_hook_overlaps", { bin64 }),
   enrollFromSource: (folder: string, name: string, author: string) => call<Enrollment>("enroll_from_source", { folder, name, author }),

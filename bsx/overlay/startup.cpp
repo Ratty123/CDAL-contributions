@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-CDAL-BSX-Source-Available-1.0
 #include "overlay.hpp"
+#include "detached_renderer.hpp"
 #include <cstdio>
 
 namespace bsx::overlay {
@@ -10,6 +11,7 @@ const char* describe(Startup::Step step) {
     case Step::queued: return "worker not started";
     case Step::pinning: return "pinning overlay module";
     case Step::subscribing: return "reading configuration/subscribing FRAME";
+    case Step::detached_window: return "waiting for game window (detached DirectComposition)";
     case Step::reshade: return "checking ReShade add-on API";
     case Step::dxgi: return "waiting for dxgi.dll";
     case Step::exports: return "installing DXGI export observers";
@@ -68,25 +70,69 @@ void discover(void* context) {
         a.disable("off: shared hotkeys unavailable; requires BSX API 3 and [BSX] Keys=1"); return;
     }
     if (!a.startup.pending()) return;
-    a.startup.advance(Startup::Step::reshade);
-    a.reshade = start_reshade(a, module);
-    if (!a.startup.pending()) return;
-    if (a.reshade) {
-        if (a.startup.complete()) {
-            if (a.config.start_open) a.open = true;
-            a.api.set_status(a.api.self, "on: ReShade overlay callback");
+    const DetachedBackendChoice backend = read_detached_backend_choice(a.api);
+    if (backend == DetachedBackendChoice::Auto || backend == DetachedBackendChoice::Detached) {
+        a.startup.advance(Startup::Step::detached_window);
+        if (start_detached_renderer(a, module)) {
+            a.detached = true;
+            a.active_backend.store(OverlayBackend::Detached, std::memory_order_relaxed);
+            return;
         }
-        return;
+        if (!a.startup.pending() || a.off) return;
+        if (backend == DetachedBackendChoice::Detached) {
+            a.disable("off: detached DirectComposition backend unavailable; set [Overlay] Backend=auto, dx12 or reshade to fall back");
+            return;
+        }
+        a.log("Overlay: detached DirectComposition backend unavailable; falling back to ReShade/DX12 discovery.");
+    }
+    if (backend == DetachedBackendChoice::Auto || backend == DetachedBackendChoice::Reshade) {
+        a.startup.advance(Startup::Step::reshade);
+        a.reshade = start_reshade(a, module);
+        if (!a.startup.pending()) return;
+        if (a.reshade) {
+            a.detached = false;
+            a.active_backend.store(OverlayBackend::ReShade, std::memory_order_relaxed);
+            if (a.startup.complete()) {
+                if (a.config.start_open) a.open = true;
+                a.api.set_status(a.api.self, "on: ReShade overlay callback");
+            }
+            return;
+        }
+        if (backend == DetachedBackendChoice::Reshade) {
+            char status[128]{};
+            std::snprintf(status, sizeof status, "pending: waiting for ReShade add-on API (%lld s for first FRAME, then %lld s)",
+                          a.startup.before_frame.count() / 1000, a.startup.after_frame.count() / 1000);
+            a.api.set_status(a.api.self, status);
+            while (a.startup.pending()) {
+                if (GetModuleHandleW(L"dxgi.dll") || GetModuleHandleW(L"d3d12.dll")) {
+                    a.reshade = start_reshade(a, module);
+                    if (!a.startup.pending()) return;
+                    if (a.reshade) {
+                        a.detached = false;
+                        a.active_backend.store(OverlayBackend::ReShade, std::memory_order_relaxed);
+                        if (a.startup.complete()) {
+                            if (a.config.start_open) a.open = true;
+                            a.api.set_status(a.api.self, "on: ReShade overlay callback");
+                        }
+                        return;
+                    }
+                }
+                Sleep(10);
+            }
+            return;
+        }
     }
     char status[128]{};
     std::snprintf(status, sizeof status, "pending: asynchronous DXGI discovery (%lld s for first FRAME, then %lld s)",
                   a.startup.before_frame.count() / 1000, a.startup.after_frame.count() / 1000);
     a.api.set_status(a.api.self, status);
     while (a.startup.pending()) {
-        if (GetModuleHandleW(L"dxgi.dll")) {
+        if (backend == DetachedBackendChoice::Auto && GetModuleHandleW(L"dxgi.dll")) {
             a.reshade = start_reshade(a, module);
             if (!a.startup.pending()) return;
             if (a.reshade) {
+                a.detached = false;
+                a.active_backend.store(OverlayBackend::ReShade, std::memory_order_relaxed);
                 if (a.startup.complete()) {
                     if (a.config.start_open) a.open = true;
                     a.api.set_status(a.api.self, "on: ReShade overlay callback");
@@ -97,6 +143,8 @@ void discover(void* context) {
         // False without off means DXGI has not been loaded by the game yet.
         // Do not LoadLibrary it or create a factory/device/window on our behalf.
         if (start_renderer(a, module)) {
+            a.detached = false;
+            a.active_backend.store(OverlayBackend::Dx12, std::memory_order_relaxed);
             // Creation callbacks copy chain method/address tokens and retain
             // only the supplied queue object. Let a later game FRAME precede
             // worker-side queue QI/hook installation, then require a normal

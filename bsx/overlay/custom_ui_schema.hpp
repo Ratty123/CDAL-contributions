@@ -1,0 +1,510 @@
+// SPDX-License-Identifier: LicenseRef-CDAL-BSX-Source-Available-1.0
+#pragma once
+#include <bsx/custom_ui.h>
+#include <atomic>
+#include <cstdint>
+#include <deque>
+#include <filesystem>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace bsx::overlay {
+
+// Bounded JSON value DOM (no external JSON dependency).
+struct JsonValue {
+    enum class Type : uint8_t { Null, Bool, Number, String, Array, Object };
+
+    Type type = Type::Null;
+    bool bool_val = false;
+    double num_val = 0.0;
+    std::string str_val;
+    std::vector<JsonValue> arr_val;
+    std::vector<std::pair<std::string, JsonValue>> obj_val;
+
+    static JsonValue make_null() { return {}; }
+    static JsonValue make_bool(bool b) {
+        JsonValue v;
+        v.type = Type::Bool;
+        v.bool_val = b;
+        return v;
+    }
+    static JsonValue make_number(double d) {
+        JsonValue v;
+        v.type = Type::Number;
+        v.num_val = d;
+        return v;
+    }
+    static JsonValue make_string(std::string s) {
+        JsonValue v;
+        v.type = Type::String;
+        v.str_val = std::move(s);
+        return v;
+    }
+    static JsonValue make_array() {
+        JsonValue v;
+        v.type = Type::Array;
+        return v;
+    }
+    static JsonValue make_object() {
+        JsonValue v;
+        v.type = Type::Object;
+        return v;
+    }
+
+    bool is_null() const noexcept { return type == Type::Null; }
+    bool is_bool() const noexcept { return type == Type::Bool; }
+    bool is_number() const noexcept { return type == Type::Number; }
+    bool is_string() const noexcept { return type == Type::String; }
+    bool is_array() const noexcept { return type == Type::Array; }
+    bool is_object() const noexcept { return type == Type::Object; }
+
+    const JsonValue* find(std::string_view key) const noexcept;
+    JsonValue* find_mut(std::string_view key) noexcept;
+    void set(std::string key, JsonValue value);
+    bool as_bool(bool fallback = false) const noexcept;
+    double as_number(double fallback = 0.0) const noexcept;
+    std::string as_string(std::string_view fallback = "") const;
+    bool truthy() const noexcept;
+};
+
+bool parse_json(std::string_view input, JsonValue& out, std::string& err,
+                size_t max_bytes = BSX_CUSTOM_UI_MAX_JSON_BYTES,
+                size_t max_depth = 32,
+                size_t max_nodes = 8192);
+
+std::string escape_json_string(std::string_view s);
+std::string serialize_json(const JsonValue& v);
+
+struct UiColor {
+    float r = 1.0f;
+    float g = 1.0f;
+    float b = 1.0f;
+    float a = 1.0f;
+    bool set = false;
+
+    static UiColor rgba(float r_, float g_, float b_, float a_ = 1.0f) noexcept {
+        return {r_, g_, b_, a_, true};
+    }
+    uint32_t to_u32(float alpha_mul = 1.0f) const noexcept;
+};
+
+bool parse_ui_color(const JsonValue& v, UiColor& out);
+bool parse_ui_color_string(std::string_view s, UiColor& out);
+
+struct UiNineSlice {
+    std::string image;
+    float l = 0.0f;
+    float t = 0.0f;
+    float r = 0.0f;
+    float b = 0.0f;
+    UiColor tint = UiColor::rgba(1.0f, 1.0f, 1.0f, 1.0f);
+    bool active = false;
+};
+
+struct UiTheme {
+    std::string preset = "crimson_dark";
+    UiColor bg;
+    UiColor bg_gradient_end;
+    UiColor surface;
+    UiColor accent;
+    UiColor accent_secondary;
+    UiColor text;
+    UiColor text_muted;
+    UiColor border;
+    float border_width = 1.0f;
+    float radius = 8.0f;
+    float shadow_alpha = 0.45f;
+    float shadow_size = 14.0f;
+    float padding = 12.0f;
+    float spacing = 8.0f;
+    std::string font = "default";
+    float font_size = 15.0f;
+    UiNineSlice nine_slice;
+};
+
+struct UiStyleOverride {
+    UiColor bg;
+    UiColor bg_gradient_end;
+    UiColor surface;
+    UiColor accent;
+    UiColor accent_secondary;
+    UiColor text;
+    UiColor text_muted;
+    UiColor border;
+    std::optional<float> border_width;
+    std::optional<float> radius;
+    std::optional<float> shadow_alpha;
+    std::optional<float> shadow_size;
+    std::optional<float> padding;
+    std::optional<float> spacing;
+    std::optional<std::string> font;
+    std::optional<float> font_size;
+    std::optional<float> width;
+    std::optional<float> height;
+    std::optional<float> min_width;
+    std::optional<float> min_height;
+    std::optional<float> opacity;
+    std::optional<std::string> bg_gradient_dir; // "vertical" | "horizontal"
+    std::optional<std::string> text_align;      // "left" | "center" | "right"
+    std::optional<UiNineSlice> nine_slice;
+};
+
+UiTheme resolve_theme_preset(std::string_view preset);
+UiTheme merge_ui_style(const UiTheme& base, const UiStyleOverride& ov);
+
+struct UiFontDef {
+    std::string id;
+    std::string file;
+    float size = 16.0f;
+};
+
+enum class UiSurfaceKind : uint8_t { Window = 0, Drawer, Hud, Radial, Card };
+
+enum class UiAnchor : uint8_t {
+    TopLeft = 0,
+    TopCenter,
+    TopRight,
+    CenterLeft,
+    Center,
+    CenterRight,
+    BottomLeft,
+    BottomCenter,
+    BottomRight
+};
+
+enum class UiEnterAnim : uint8_t { None = 0, Fade, SlideRight, SlideLeft, Scale };
+
+struct UiAnimation {
+    UiEnterAnim enter = UiEnterAnim::Fade;
+    float duration_ms = 180.0f;
+};
+
+enum class UiNodeKind : uint8_t {
+    // Layout
+    Column = 0,
+    Row,
+    Grid,
+    Stack,
+    Card,
+    Tabs,
+    Tab,
+    Section,
+    Scroll,
+    Spacer,
+    Divider,
+    // Controls
+    Label,
+    Heading,
+    Badge,
+    Button,
+    Toggle,
+    Slider,
+    Segmented,
+    Dropdown,
+    Color,
+    Input,
+    Hotkey,
+    XyPad,
+    // Rings / Radials / Visuals
+    Ring,
+    Bar,
+    RadialMenu,
+    Image,
+    Shape
+};
+
+struct UiRadialItem {
+    std::string id;
+    std::string label;
+    std::string sublabel;
+    UiColor color;
+    std::string action;
+};
+
+struct UiNode {
+    std::string id;
+    UiNodeKind kind = UiNodeKind::Label;
+    std::string text;
+    std::string label;
+    std::string title;
+    std::string sublabel;
+    std::string placeholder;
+    std::string format;
+    std::string tooltip;
+    std::string bind;
+    std::string bind_x;
+    std::string bind_y;
+    std::string action;
+    std::string visible_when;
+    std::string disabled_when;
+    std::string variant = "secondary";
+    std::string image_path;
+    UiNineSlice nine_slice;
+    std::string shape_kind = "rect";
+    bool filled = true;
+    bool show_value = true;
+    bool glow = false;
+    bool default_open = true;
+    int columns = 2;
+    int ticks = 0;
+    float x = 0.0f;
+    float y = 0.0f;
+    float w = 0.0f;
+    float h = 0.0f;
+    bool has_x = false;
+    bool has_y = false;
+    bool has_w = false;
+    bool has_h = false;
+    float min_val = 0.0f;
+    float max_val = 1.0f;
+    float step = 0.0f;
+    float value = 0.0f;
+    float min_x = 0.0f;
+    float max_x = 1.0f;
+    float min_y = 0.0f;
+    float max_y = 1.0f;
+    float start_angle = -90.0f;
+    float end_angle = 270.0f;
+    float thickness = 8.0f;
+    float radius = 48.0f;
+    float inner_radius = 44.0f;
+    float outer_radius = 128.0f;
+    float gap_deg = 3.0f;
+    float x2 = 0.0f;
+    float y2 = 0.0f;
+    UiColor track_color;
+    UiColor fill_color;
+    UiColor fill_gradient_end;
+    UiColor stroke_color;
+    std::vector<std::string> options;
+    std::vector<UiRadialItem> radial_items;
+    std::vector<std::pair<float, float>> points;
+    UiStyleOverride style;
+    std::vector<UiNode> children;
+};
+
+struct UiSurface {
+    std::string id;
+    UiSurfaceKind kind = UiSurfaceKind::Window;
+    std::string title;
+    UiAnchor anchor = UiAnchor::TopLeft;
+    float x = 0.0f;
+    float y = 0.0f;
+    float w = 360.0f;
+    float h = 0.0f;
+    bool has_w = false;
+    bool has_h = false;
+    float x_pct = 0.0f;
+    float y_pct = 0.0f;
+    bool has_x_pct = false;
+    bool has_y_pct = false;
+    bool draggable = true;
+    bool resizable = false;
+    bool interactive = true;
+    bool closable = true;
+    bool show_title_bar = true;
+    bool default_visible = true;
+    std::string hotkey;
+    std::string visible_when;
+    UiAnimation animation;
+    UiStyleOverride style;
+    std::vector<UiNode> children;
+};
+
+struct CustomUiDoc {
+    std::string owner;
+    std::string doc_id;
+    std::string id;
+    std::string title;
+    std::string asset_root;
+    UiTheme theme;
+    std::vector<UiFontDef> fonts;
+    std::vector<UiSurface> surfaces;
+    JsonValue initial_state = JsonValue::make_object();
+};
+
+bool parse_custom_ui_doc(std::string_view json_utf8,
+                         std::string_view owner,
+                         std::string_view doc_id,
+                         std::string_view asset_root,
+                         CustomUiDoc& out,
+                         std::string& err);
+
+// Safe condition evaluator for visible_when / disabled_when expressions.
+// Supports state.<path>, !, comparisons (== != < <= > >=), &&, ||, (), bool/number/string/null literals.
+bool eval_ui_condition(std::string_view expr, const JsonValue& state, bool empty_default, bool* out_valid = nullptr);
+
+// Resolve nested dotted state path (e.g. "state.player.hp" or "player.hp") inside state object.
+const JsonValue* resolve_state_path(const JsonValue& state, std::string_view path) noexcept;
+void set_state_path(JsonValue& state, std::string_view path, JsonValue value);
+
+// Safe asset path confinement strictly inside asset_root_utf8.
+enum class AssetKind : uint8_t { Any = 0, Font, Image };
+bool resolve_confined_asset_path(std::string_view asset_root_utf8,
+                                 std::string_view rel_path_utf8,
+                                 AssetKind kind,
+                                 std::filesystem::path& out_path,
+                                 std::string* out_err = nullptr);
+
+// Pure layout & geometry math helpers (shared between renderer and offline tests).
+struct UiRect {
+    float x = 0.0f;
+    float y = 0.0f;
+    float w = 0.0f;
+    float h = 0.0f;
+};
+
+UiRect compute_anchor_rect(UiAnchor anchor,
+                           float x, float y,
+                           bool has_x_pct, float x_pct,
+                           bool has_y_pct, float y_pct,
+                           float w, float h,
+                           float vw, float vh,
+                           float scale) noexcept;
+
+struct NineSliceQuad {
+    float x0 = 0.0f, y0 = 0.0f, x1 = 0.0f, y1 = 0.0f;
+    float u0 = 0.0f, v0 = 0.0f, u1 = 0.0f, v1 = 0.0f;
+};
+
+std::vector<NineSliceQuad> compute_nine_slice_quads(float x0, float y0, float x1, float y1,
+                                                    float tex_w, float tex_h,
+                                                    float l, float t, float r, float b);
+
+int hit_test_radial_sector(float mouse_x, float mouse_y,
+                           float cx, float cy,
+                           float inner_r, float outer_r,
+                           size_t item_count,
+                           float start_angle_deg = -90.0f) noexcept;
+
+// Thread-safe mounted document, state, and event store implementing BSX.CustomUI/1.
+struct CustomUiEvent {
+    std::string owner;
+    std::string doc_id;
+    std::string surface_id;
+    std::string node_id;
+    std::string event_kind;
+    std::string payload_json;
+};
+
+struct CustomUiRenderDoc {
+    std::shared_ptr<const CustomUiDoc> doc;
+    JsonValue state;
+    std::map<std::string, bool> surface_visible;
+    std::map<std::string, std::pair<float, float>> surface_drag_offsets;
+};
+
+struct CustomUiSurfaceSummary {
+    std::string owner;
+    std::string doc_id;
+    std::string doc_title;
+    std::string surface_id;
+    std::string surface_title;
+    UiSurfaceKind kind = UiSurfaceKind::Window;
+    bool visible = false;
+    bool interactive = true;
+    std::string hotkey;
+};
+
+struct CustomUiFontRequest {
+    std::string key;
+    std::filesystem::path path;
+    float size_px = 16.0f;
+};
+
+struct CustomUiSurfaceHotkey {
+    std::string owner;
+    std::string doc_id;
+    std::string surface_id;
+    std::string chord;
+};
+
+class CustomUiStore {
+public:
+    using DeferFn = bool (*)(void* user) noexcept;
+
+    CustomUiStore();
+    bsx_custom_ui_service_v1* service() noexcept { return &api_; }
+    void set_defer(DeferFn fn, void* user) noexcept;
+
+    bool mount_json(const char* owner, const char* doc_id,
+                    const char* json_utf8, const char* asset_root_utf8,
+                    bsx_custom_ui_event_fn cb, void* user,
+                    std::string* err_out = nullptr);
+    bool unmount(const char* owner, const char* doc_id);
+    int unmount_owner(const char* owner);
+    bool set_state_json(const char* owner, const char* doc_id, const char* state_json_utf8);
+    bool set_surface_visible(const char* owner, const char* doc_id, const char* surface_id, bool visible);
+    int get_surface_visible(const char* owner, const char* doc_id, const char* surface_id) const;
+    bool toggle_surface_visible(const char* owner, const char* doc_id, const char* surface_id, bool* out_became_interactive = nullptr);
+    size_t poll_events_json(const char* owner, char* out_json, size_t cap);
+    size_t snapshot_docs_json(char* out_json, size_t cap) const;
+
+    // Renderer interaction mutations (thread-safe).
+    void apply_bound_value(const std::string& owner, const std::string& doc_id,
+                           const std::string& surface_id, const std::string& node_id,
+                           const std::string& bind_path, const JsonValue& value,
+                           const std::string& event_kind = "change");
+    void apply_xy_value(const std::string& owner, const std::string& doc_id,
+                        const std::string& surface_id, const std::string& node_id,
+                        const std::string& bind_x, const std::string& bind_y,
+                        float vx, float vy);
+    void emit_event(const std::string& owner, const std::string& doc_id,
+                    const std::string& surface_id, const std::string& node_id,
+                    const std::string& event_kind, const std::string& payload_json);
+    void set_surface_drag_offset(const std::string& owner, const std::string& doc_id,
+                                 const std::string& surface_id, float dx, float dy);
+    void close_closable_interactive_surfaces();
+
+    // Frame dispatch for registered C callbacks.
+    void dispatch_pending();
+    bool has_pending_callbacks() const noexcept;
+
+    // Fast lock-free queries for DetachedRenderer / DX12 Renderer / App::is_interactive().
+    bool has_visible_surface() const noexcept { return has_visible_.load(std::memory_order_relaxed); }
+    bool has_interactive_surface() const noexcept { return has_interactive_.load(std::memory_order_relaxed); }
+    uint64_t font_generation() const noexcept { return font_generation_.load(std::memory_order_acquire); }
+    bool consume_hotkeys_dirty() noexcept { return hotkeys_dirty_.exchange(false, std::memory_order_acq_rel); }
+
+    std::vector<CustomUiRenderDoc> snapshot_for_render() const;
+    std::vector<CustomUiSurfaceSummary> list_surfaces(std::string_view owner_filter = "") const;
+    std::vector<CustomUiFontRequest> collect_custom_fonts() const;
+    std::vector<CustomUiSurfaceHotkey> collect_surface_hotkeys() const;
+
+private:
+    struct MountedDoc {
+        std::shared_ptr<const CustomUiDoc> doc;
+        JsonValue state = JsonValue::make_object();
+        std::map<std::string, bool> surface_visible;
+        std::map<std::string, std::pair<float, float>> surface_drag_offsets;
+        bsx_custom_ui_event_fn callback = nullptr;
+        void* user = nullptr;
+    };
+
+    MountedDoc* find_doc_locked(std::string_view owner, std::string_view doc_id);
+    const MountedDoc* find_doc_locked(std::string_view owner, std::string_view doc_id) const;
+    void recompute_flags_locked() noexcept;
+    void push_event_locked(const CustomUiEvent& ev, bool has_cb);
+    void schedule_defer_if_needed(DeferFn& out_fn, void*& out_user);
+
+    mutable std::mutex mutex_;
+    std::vector<MountedDoc> docs_;
+    std::deque<CustomUiEvent> poll_queue_;
+    std::deque<CustomUiEvent> callback_queue_;
+    DeferFn defer_fn_ = nullptr;
+    void* defer_user_ = nullptr;
+    std::atomic<bool> defer_queued_{false};
+    std::atomic<bool> has_visible_{false};
+    std::atomic<bool> has_interactive_{false};
+    std::atomic<uint64_t> font_generation_{0};
+    std::atomic<bool> hotkeys_dirty_{false};
+    bsx_custom_ui_service_v1 api_{};
+};
+
+} // namespace bsx::overlay

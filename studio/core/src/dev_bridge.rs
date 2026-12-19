@@ -399,6 +399,53 @@ pub struct DevBridgeEventSpyOutcome {
     pub error: Option<String>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct DevBridgeCustomUiPushOutcome {
+    pub connected: bool,
+    pub ok: bool,
+    #[serde(default)]
+    pub owner: String,
+    #[serde(default)]
+    pub doc_id: String,
+    #[serde(default)]
+    pub surface_shown: bool,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct DevBridgeCustomUiStateOutcome {
+    pub connected: bool,
+    pub ok: bool,
+    #[serde(default)]
+    pub owner: String,
+    #[serde(default)]
+    pub doc_id: String,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DevBridgeCustomUiStatusOutcome {
+    pub connected: bool,
+    pub ok: bool,
+    #[serde(default)]
+    pub available: bool,
+    #[serde(default)]
+    pub docs: serde_json::Value,
+    pub error: Option<String>,
+}
+
+impl Default for DevBridgeCustomUiStatusOutcome {
+    fn default() -> Self {
+        Self {
+            connected: false,
+            ok: false,
+            available: false,
+            docs: serde_json::Value::Array(Vec::new()),
+            error: None,
+        }
+    }
+}
+
 pub fn game_launch_uri() -> &'static str {
     "steam://rungameid/3321460"
 }
@@ -558,6 +605,41 @@ struct WireEventSpy {
     latest_seq: u64,
     #[serde(default)]
     events: Vec<EventSpyEntry>,
+    #[serde(default)]
+    error: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct WireCustomUiPush {
+    ok: bool,
+    #[serde(default)]
+    owner: String,
+    #[serde(default)]
+    doc_id: String,
+    #[serde(default)]
+    surface_shown: bool,
+    #[serde(default)]
+    error: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct WireCustomUiState {
+    ok: bool,
+    #[serde(default)]
+    owner: String,
+    #[serde(default)]
+    doc_id: String,
+    #[serde(default)]
+    error: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct WireCustomUiStatus {
+    ok: bool,
+    #[serde(default)]
+    available: bool,
+    #[serde(default)]
+    docs: Option<serde_json::Value>,
     #[serde(default)]
     error: Option<String>,
 }
@@ -877,6 +959,64 @@ pub fn parse_event_spy_line(line: &str) -> DevBridgeEventSpyOutcome {
     }
 }
 
+pub fn parse_custom_ui_push_line(line: &str) -> DevBridgeCustomUiPushOutcome {
+    match serde_json::from_str::<WireCustomUiPush>(line.trim()) {
+        Ok(w) => DevBridgeCustomUiPushOutcome {
+            connected: true,
+            ok: w.ok,
+            owner: w.owner,
+            doc_id: w.doc_id,
+            surface_shown: w.surface_shown,
+            error: w.error,
+        },
+        Err(e) => DevBridgeCustomUiPushOutcome {
+            connected: false,
+            ok: false,
+            error: Some(format!("invalid bridge response: {e}")),
+            ..Default::default()
+        },
+    }
+}
+
+pub fn parse_custom_ui_state_line(line: &str) -> DevBridgeCustomUiStateOutcome {
+    match serde_json::from_str::<WireCustomUiState>(line.trim()) {
+        Ok(w) => DevBridgeCustomUiStateOutcome {
+            connected: true,
+            ok: w.ok,
+            owner: w.owner,
+            doc_id: w.doc_id,
+            error: w.error,
+        },
+        Err(e) => DevBridgeCustomUiStateOutcome {
+            connected: false,
+            ok: false,
+            error: Some(format!("invalid bridge response: {e}")),
+            ..Default::default()
+        },
+    }
+}
+
+pub fn parse_custom_ui_status_line(line: &str) -> DevBridgeCustomUiStatusOutcome {
+    match serde_json::from_str::<WireCustomUiStatus>(line.trim()) {
+        Ok(w) => DevBridgeCustomUiStatusOutcome {
+            connected: true,
+            ok: w.ok,
+            available: w.available,
+            docs: match w.docs {
+                Some(serde_json::Value::Null) | None => serde_json::Value::Array(Vec::new()),
+                Some(v) => v,
+            },
+            error: w.error,
+        },
+        Err(e) => DevBridgeCustomUiStatusOutcome {
+            connected: false,
+            ok: false,
+            error: Some(format!("invalid bridge response: {e}")),
+            ..Default::default()
+        },
+    }
+}
+
 pub fn inspect() -> DevBridgeInspectOutcome {
     match roundtrip_pipe(PIPE_PATH, r#"{"op":"inspect"}"#) {
         PipeCall::Reply(line) => parse_inspect_line(&line),
@@ -1058,6 +1198,152 @@ pub fn event_spy(since_seq: Option<u64>, limit: Option<u32>, filter: Option<&str
     }
 }
 
+pub const DEFAULT_CUSTOM_UI_OWNER: &str = "__studio_preview__";
+pub const MAX_CUSTOM_UI_JSON_BYTES: usize = 256 * 1024;
+
+fn valid_custom_ui_doc_id(doc_id: &str) -> bool {
+    !doc_id.is_empty()
+        && doc_id.len() <= 64
+        && !doc_id.starts_with('.')
+        && !doc_id.ends_with('.')
+        && !doc_id.contains("..")
+        && doc_id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'))
+}
+
+pub fn build_custom_ui_push_request(
+    owner: Option<&str>,
+    doc_id: &str,
+    ui_json: &str,
+    state: Option<&serde_json::Value>,
+    show_surface: Option<&str>,
+) -> std::result::Result<serde_json::Value, String> {
+    let clean_doc = doc_id.trim();
+    if !valid_custom_ui_doc_id(clean_doc) {
+        return Err("doc_id must be 1..64 ASCII characters [A-Za-z0-9_.-]".to_string());
+    }
+    if ui_json.trim().is_empty() {
+        return Err("ui.json payload is empty".to_string());
+    }
+    if ui_json.len() > MAX_CUSTOM_UI_JSON_BYTES {
+        return Err(format!(
+            "ui.json payload exceeds {} KiB limit",
+            MAX_CUSTOM_UI_JSON_BYTES / 1024
+        ));
+    }
+    let clean_owner = owner
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(DEFAULT_CUSTOM_UI_OWNER);
+    let mut obj = serde_json::Map::new();
+    obj.insert("op".into(), serde_json::json!("custom_ui_push"));
+    obj.insert("owner".into(), serde_json::json!(clean_owner));
+    obj.insert("doc_id".into(), serde_json::json!(clean_doc));
+    obj.insert("ui_json".into(), serde_json::json!(ui_json));
+    if let Some(st) = state.filter(|v| !v.is_null()) {
+        obj.insert("state".into(), st.clone());
+    }
+    if let Some(surf) = show_surface.map(str::trim).filter(|s| !s.is_empty()) {
+        obj.insert("show_surface".into(), serde_json::json!(surf));
+    }
+    Ok(serde_json::Value::Object(obj))
+}
+
+pub fn build_custom_ui_state_request(
+    owner: Option<&str>,
+    doc_id: &str,
+    state: &serde_json::Value,
+) -> std::result::Result<serde_json::Value, String> {
+    let clean_doc = doc_id.trim();
+    if !valid_custom_ui_doc_id(clean_doc) {
+        return Err("doc_id must be 1..64 ASCII characters [A-Za-z0-9_.-]".to_string());
+    }
+    match state {
+        serde_json::Value::Object(_) => {}
+        serde_json::Value::String(s) if !s.trim().is_empty() => {}
+        _ => return Err("state must be a JSON object or non-empty JSON string".to_string()),
+    }
+    let clean_owner = owner
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(DEFAULT_CUSTOM_UI_OWNER);
+    Ok(serde_json::json!({
+        "op": "custom_ui_state",
+        "owner": clean_owner,
+        "doc_id": clean_doc,
+        "state": state,
+    }))
+}
+
+pub fn custom_ui_push(
+    owner: Option<&str>,
+    doc_id: &str,
+    ui_json: &str,
+    state: Option<&serde_json::Value>,
+    show_surface: Option<&str>,
+) -> DevBridgeCustomUiPushOutcome {
+    let payload = match build_custom_ui_push_request(owner, doc_id, ui_json, state, show_surface) {
+        Ok(v) => v,
+        Err(msg) => {
+            return DevBridgeCustomUiPushOutcome {
+                connected: false,
+                ok: false,
+                error: Some(msg),
+                ..Default::default()
+            };
+        }
+    };
+    match roundtrip_pipe(PIPE_PATH, &payload.to_string()) {
+        PipeCall::Reply(line) => parse_custom_ui_push_line(&line),
+        PipeCall::Offline(reason) => DevBridgeCustomUiPushOutcome {
+            connected: false,
+            ok: false,
+            error: Some(reason),
+            ..Default::default()
+        },
+    }
+}
+
+pub fn custom_ui_state(
+    owner: Option<&str>,
+    doc_id: &str,
+    state: &serde_json::Value,
+) -> DevBridgeCustomUiStateOutcome {
+    let payload = match build_custom_ui_state_request(owner, doc_id, state) {
+        Ok(v) => v,
+        Err(msg) => {
+            return DevBridgeCustomUiStateOutcome {
+                connected: false,
+                ok: false,
+                error: Some(msg),
+                ..Default::default()
+            };
+        }
+    };
+    match roundtrip_pipe(PIPE_PATH, &payload.to_string()) {
+        PipeCall::Reply(line) => parse_custom_ui_state_line(&line),
+        PipeCall::Offline(reason) => DevBridgeCustomUiStateOutcome {
+            connected: false,
+            ok: false,
+            error: Some(reason),
+            ..Default::default()
+        },
+    }
+}
+
+pub fn custom_ui_status() -> DevBridgeCustomUiStatusOutcome {
+    match roundtrip_pipe(PIPE_PATH, r#"{"op":"custom_ui_status"}"#) {
+        PipeCall::Reply(line) => parse_custom_ui_status_line(&line),
+        PipeCall::Offline(reason) => DevBridgeCustomUiStatusOutcome {
+            connected: false,
+            ok: false,
+            error: Some(reason),
+            ..Default::default()
+        },
+    }
+}
+
 /// Parses CDAL/hooks.log to detect `.asi` hook chains with multiple owners,
 /// foreign patches, or refused hooks so Studio can show `.asi` interop hints.
 pub fn asi_hook_overlaps(bin64: &std::path::Path) -> AsiHookOverlapsReport {
@@ -1230,5 +1516,72 @@ mod tests {
         assert_eq!(rep.overlaps[0].kind, "chain");
         assert_eq!(rep.overlaps[0].owners, vec!["ModOne".to_string(), "ModTwo".to_string()]);
         assert_eq!(rep.overlaps[1].kind, "refused");
+    }
+
+    #[test]
+    fn serializes_and_parses_custom_ui_bridge_commands() {
+        let state = serde_json::json!({"enabled": true, "intensity": 75});
+        let req = build_custom_ui_push_request(
+            Some("my_hud"),
+            "main",
+            r#"{"schema":"bsx.ui/1","id":"main","surfaces":[]}"#,
+            Some(&state),
+            Some("main_drawer"),
+        )
+        .unwrap();
+        assert_eq!(req["op"], "custom_ui_push");
+        assert_eq!(req["owner"], "my_hud");
+        assert_eq!(req["doc_id"], "main");
+        assert_eq!(req["show_surface"], "main_drawer");
+        assert_eq!(req["state"]["intensity"], 75);
+
+        let default_owner = build_custom_ui_push_request(
+            Some("   "),
+            "preview_doc",
+            r#"{"schema":"bsx.ui/1"}"#,
+            None,
+            None,
+        )
+        .unwrap();
+        assert_eq!(default_owner["owner"], DEFAULT_CUSTOM_UI_OWNER);
+        assert!(default_owner.get("state").is_none());
+        assert!(default_owner.get("show_surface").is_none());
+
+        assert!(build_custom_ui_push_request(None, "../bad", "{}", None, None).is_err());
+        assert!(build_custom_ui_push_request(None, "main", "   ", None, None).is_err());
+
+        let state_req = build_custom_ui_state_request(None, "main", &state).unwrap();
+        assert_eq!(state_req["op"], "custom_ui_state");
+        assert_eq!(state_req["owner"], DEFAULT_CUSTOM_UI_OWNER);
+        assert_eq!(state_req["doc_id"], "main");
+        assert_eq!(state_req["state"]["enabled"], true);
+        assert!(build_custom_ui_state_request(None, "main", &serde_json::json!(42)).is_err());
+
+        let push_ok = parse_custom_ui_push_line(
+            r#"{"ok":true,"owner":"my_hud","doc_id":"main","surface_shown":true}"#,
+        );
+        assert!(push_ok.connected && push_ok.ok && push_ok.surface_shown);
+        assert_eq!(push_ok.owner, "my_hud");
+        assert_eq!(push_ok.doc_id, "main");
+
+        let push_err = parse_custom_ui_push_line(r#"{"ok":false,"error":"BSX.CustomUI/1 unavailable"}"#);
+        assert!(push_err.connected && !push_err.ok);
+        assert_eq!(push_err.error.as_deref(), Some("BSX.CustomUI/1 unavailable"));
+
+        let st_ok = parse_custom_ui_state_line(r#"{"ok":true,"owner":"my_hud","doc_id":"main"}"#);
+        assert!(st_ok.connected && st_ok.ok && st_ok.owner == "my_hud" && st_ok.doc_id == "main");
+
+        let status_on = parse_custom_ui_status_line(
+            r#"{"ok":true,"available":true,"docs":[{"owner":"my_hud","doc_id":"main","surfaces":["main_drawer"]}]}"#,
+        );
+        assert!(status_on.connected && status_on.ok && status_on.available);
+        assert_eq!(status_on.docs.as_array().map(|a| a.len()), Some(1));
+
+        let status_off = parse_custom_ui_status_line(r#"{"ok":true,"available":false,"docs":[]}"#);
+        assert!(status_off.connected && status_off.ok && !status_off.available);
+        assert_eq!(status_off.docs.as_array().map(|a| a.len()), Some(0));
+
+        let bad_json = parse_custom_ui_status_line("not-json");
+        assert!(!bad_json.connected && !bad_json.ok && bad_json.error.is_some());
     }
 }

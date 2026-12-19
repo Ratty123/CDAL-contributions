@@ -106,7 +106,7 @@ int main(int argc, char** argv) {
         CHECK(m.versions.find("API 3") != std::string::npos && m.versions.find("1.0.test") != std::string::npos);
         CHECK(m.plugins.size() == 2 && m.plugins[1].state == "off" && m.plugins[1].reason == "missing dependency");
         CHECK(m.plugins[0].status == "100% ready" && m.scripts.find("read-only") != std::string::npos);
-        App ui_app; ui_app.model = m;
+        App ui_app; ui_app.model = m; ui_app.active_tab = 0;
         const WidgetsV1 widgets{
             [](const char*) { ++replayed_texts; }, [] {}, [](const char*) { return true; },
             [](char* out, size_t size) { strcpy_s(out, size, "return 7"); return true; },
@@ -238,7 +238,7 @@ int main(int argc, char** argv) {
             };
             const auto mv2 = snapshot(api, c, "0.7.8", "1.0.test");
             CHECK(mv2.script_panels.size() == 1 && mv2.script_panels[0].widget_count == 7);
-            App wb; wb.model = mv2; wb.model.script_rows = rows;
+            App wb; wb.model = mv2; wb.model.script_rows = rows; wb.active_tab = 0;
             wb.model.log = "[INFO] boot ok\n[WARN] check build\n[INFO] [BSX.Lua] [world_inspector] loaded\n";
             CHECK(filter_log_text(wb.model.log, 1, "").find("[WARN] check build") != std::string::npos);
             CHECK(filter_log_text(wb.model.log, 1, "").find("boot ok") == std::string::npos);
@@ -427,6 +427,7 @@ int main(int argc, char** argv) {
         // Console history (32 cap, dedup, Up/Down + draft restoration) and Clear anchor.
         {
             App h_app;
+            h_app.active_tab = 0;
             h_app.model = snapshot(api, c, "0.7.8", "1.0.test");
             for (int i = 1; i <= 35; ++i) push_console_history(h_app, "cmd_" + std::to_string(i));
             push_console_history(h_app, "cmd_35"); // consecutive duplicate ignored
@@ -462,10 +463,11 @@ int main(int argc, char** argv) {
             h_app.model.output += "42\n"; // repeating identical line still appears!
             CHECK(filter_console_text(h_app.model.output, h_app.console_clear_anchor) == "42\n");
         }
-        // Tab bar switching (@tab:0..4) and DefaultTab configuration parsing.
+        // Tab bar switching (@tab:0..5) and DefaultTab configuration parsing.
         {
-            CHECK(parse_tab("Mods") == 1 && parse_tab("Status") == 2 && parse_tab("Console") == 3 &&
-                  parse_tab("Log") == 4 && parse_tab("All") == 0 && parse_tab("bogus") == 1);
+            CHECK(parse_tab("Mods") == 1 && parse_tab("Status") == 2 && parse_tab("Tools") == 2 &&
+                  parse_tab("Console") == 3 && parse_tab("Log") == 4 && parse_tab("Settings") == 5 &&
+                  parse_tab("All") == 0 && parse_tab("bogus") == 1);
             auto tab_api = api;
             tab_api.config_string = [](bsx_plugin*, const char*, const char* name, const char*, char* out, size_t cap) {
                 if (std::strcmp(name, "DefaultTab") == 0) return copy("Console", out, cap);
@@ -474,8 +476,9 @@ int main(int argc, char** argv) {
             CHECK(configuration(tab_api).default_tab == 3);
 
             App tab_app;
+            tab_app.config.show_dev_tabs = true;
             tab_app.model = snapshot(api, c, "0.7.8", "1.0.test");
-            auto sp_ptr = std::make_unique<bsx_lua_ui_panel_v5>();
+            auto sp_ptr = std::make_unique<bsx_lua_ui_panel_v6>();
             auto& sp = *sp_ptr;
             sp.panel_id = 5; strcpy_s(sp.owner, "demo"); strcpy_s(sp.title, "DemoPanel");
             tab_app.model.script_panels.push_back(sp);
@@ -552,7 +555,7 @@ int main(int argc, char** argv) {
 
             // BSX_LUA_UI_HOTKEY capture: chord, Esc cancel, Backspace clear.
             App hk_app;
-            auto hp_ptr = std::make_unique<bsx_lua_ui_panel_v5>();
+            auto hp_ptr = std::make_unique<bsx_lua_ui_panel_v6>();
             auto& hp = *hp_ptr;
             hp.panel_id = 88; hp.widget_count = 1;
             strcpy_s(hp.owner, "demo"); strcpy_s(hp.title, "Keys");
@@ -602,7 +605,7 @@ int main(int argc, char** argv) {
             // Overlay toggle key canonical naming, capture rebind, and lossless INI persistence.
             CHECK(toggle_key_name(0x79) == "F10" && toggle_key_name(0x2D) == "Insert" && toggle_key_name(0x41) == "F10");
             App tog_app;
-            tog_app.active_tab = 2; // Status tab
+            tog_app.active_tab = 5; // Settings tab
             tog_app.config.toggle_key = 0x79;
             static bool click_toggle_btn = false;
             WidgetsV1 tog_widgets{
@@ -708,7 +711,7 @@ int main(int argc, char** argv) {
             CHECK(hud_app.model.settings_available);
             CHECK(!model_has_hud(hud_app.model));
 
-            auto hp_ptr = std::make_unique<bsx_lua_ui_panel_v5>();
+            auto hp_ptr = std::make_unique<bsx_lua_ui_panel_v6>();
             auto& hp = *hp_ptr;
             hp.panel_id = 77;
             strcpy_s(hp.owner, "demo");
@@ -782,7 +785,7 @@ int main(int argc, char** argv) {
             // Solo HUD panel: hide_when_closed, initial w/h, paused owner suppression, and @solo_hide_menu.
             {
                 App solo_app;
-                bsx_lua_ui_panel_v5 sp{};
+                bsx_lua_ui_panel_v6 sp{};
                 sp.panel_id = 88;
                 strcpy_s(sp.owner, "crimson_body");
                 strcpy_s(sp.title, "CrimsonBody");
@@ -1142,7 +1145,7 @@ int main(int argc, char** argv) {
             App ui3_app;
             ui3_app.active_tab = 1;
             ui3_app.open = true;
-            auto p_ptr = std::make_unique<bsx_lua_ui_panel_v5>();
+            auto p_ptr = std::make_unique<bsx_lua_ui_panel_v6>();
             auto& p = *p_ptr;
             p.panel_id = 401;
             strcpy_s(p.owner, "kit");
@@ -1452,7 +1455,7 @@ int main(int argc, char** argv) {
             sb.structured_ui = true;
             sb.model.console_available = true;
             sb.model.script_rows = {
-                {"long_mod", "Spellcraft, Weapon VFX & Sound Studio Ultra Deluxe", "on (read-only)", true, false},
+                {"long_mod", "Spellcraft, Weapon VFX & Sound Studio Ultra Deluxe Extended Edition", "on (read-only)", true, false},
                 {"paused_mod", "Paused Helper", "on [paused]", true, true},
                 {"broken_mod", "Broken Mod", "off: failed", false, false},
             };
@@ -1495,9 +1498,9 @@ int main(int argc, char** argv) {
             CHECK(sb.pending_commands.size() == 1 && sb.pending_commands[0] == ":pause-all");
             CHECK(sb_chk_states.size() == 3 && sb_chk_states[0] && !sb_chk_states[1] && !sb_chk_states[2]);
             CHECK(!sb_selectables.empty() && sb_selectables[0].find("...") != std::string::npos &&
-                  sb_selectables[0].size() <= 35);
+                  sb_selectables[0].size() <= 55);
             const bool has_full_tip = std::any_of(sb_tooltips.begin(), sb_tooltips.end(), [](const std::string& t) {
-                return t.find("Spellcraft, Weapon VFX & Sound Studio Ultra Deluxe") != std::string::npos;
+                return t.find("Spellcraft, Weapon VFX & Sound Studio Ultra Deluxe Extended Edition") != std::string::npos;
             });
             CHECK(has_full_tip);
 
@@ -1569,7 +1572,7 @@ int main(int argc, char** argv) {
             tab_app.structured_ui = true;
             tab_app.selected_mod_owner = "tab_mod";
             tab_app.model.script_rows = {{"tab_mod", "Tab Mod", "on", true, false}};
-            bsx_lua_ui_panel_v5 p{};
+            bsx_lua_ui_panel_v6 p{};
             p.panel_id = 501;
             strcpy_s(p.owner, "tab_mod");
             strcpy_s(p.title, "Blood & Arena");
@@ -1706,11 +1709,12 @@ int main(int argc, char** argv) {
                     la.locale.display_index = li;
                     la.locale.active_code = locale_code(li);
                     la.locale.active_native = locale_native_name(li);
-                    for (int tab = 0; tab <= 4; ++tab) {
+                    for (int tab = 0; tab <= 5; ++tab) {
                         la.active_tab = tab;
+                        la.config.show_dev_tabs = false;
                         if (tab == 2 && structured_mode) {
-                            for (int st = 0; st <= 3; ++st) {
-                                la.selected_status_subtab = st;
+                            for (int st = 0; st <= 5; ++st) {
+                                la.selected_tools_subtab = st;
                                 record_ui(la);
                                 replay_ui(la, w);
                             }
@@ -1728,8 +1732,14 @@ int main(int argc, char** argv) {
                     }
                 }
                 CHECK(seen_ids.count("##overlay_language") == 1);
+                CHECK(seen_ids.count("##overlay_backend") == 1);
+                CHECK(seen_ids.count("##overlay_theme") == 1);
+                CHECK(seen_ids.count("##overlay_ui_scale") == 1);
+                CHECK(seen_ids.count("##reset_layout") == 1);
                 CHECK(seen_ids.count("##top_lang") == 1);
                 CHECK(seen_ids.count("##nav_mods") == 1);
+                CHECK(seen_ids.count("##nav_settings") == 1);
+                CHECK(seen_ids.count("##nav_tools") == 1);
                 if (li == 0) baseline_ids = seen_ids;
                 else CHECK(seen_ids == baseline_ids);
             }
@@ -1840,7 +1850,7 @@ int main(int argc, char** argv) {
             lang_ui.end_combo = [] {};
             record_ui(lang_app);
             replay_ui(lang_app, lang_ui);
-            CHECK(lang_app.active_tab == 2 && lang_app.selected_status_subtab == 3);
+            CHECK(lang_app.active_tab == 5);
             lang_ui.button = [](const char*) { return false; };
             record_ui(lang_app);
             replay_ui(lang_app, lang_ui);
@@ -1848,7 +1858,7 @@ int main(int argc, char** argv) {
 
             // 3. HUD dragged position stays pinned across live title translation.
             App hud_tr;
-            bsx_lua_ui_panel_v5 hp{};
+            bsx_lua_ui_panel_v6 hp{};
             hp.panel_id = 777;
             strcpy_s(hp.owner, "demo");
             strcpy_s(hp.title, "Combat HUD");
@@ -1917,7 +1927,7 @@ int main(int argc, char** argv) {
             ov_app.active_tab = 1;
             ov_app.selected_mod_owner = "ov";
             ov_app.model.script_rows = {{"ov", "Overflow Mod", "on", true, false}};
-            bsx_lua_ui_panel_v5 ovp{};
+            bsx_lua_ui_panel_v6 ovp{};
             ovp.panel_id = 900; strcpy_s(ovp.owner, "ov"); strcpy_s(ovp.title, "Ov");
             ovp.widget_count = 6;
             ovp.widgets[0].widget_id = 4; ovp.widgets[0].kind = BSX_LUA_UI_TEXT; ovp.widgets[0].list_count = 1; ovp.widgets[0].list_version = 7; strcpy_s(ovp.widgets[0].label, "short");
@@ -1999,6 +2009,563 @@ int main(int argc, char** argv) {
                 CHECK(!shaped_nul.owned.empty());
                 CHECK(std::string(shaped_nul.c_str()) == "\xEF\xBB\xBB");
                 CHECK(std::string(shaped_nul.c_str() + 4) == "OK");
+            }
+        }
+        // Phase 1 & Phase 3: new [Overlay] config keys, full HUD/window/favorites/popouts persistence,
+        // Esc close state transitions, derived accent slots, FG banner suppression on detached,
+        // favorites pinning, pop-out drawer, search clear, Tools/Settings commands, and Reset Layout.
+        {
+            CHECK(parse_backend("auto") == OverlayBackend::Auto);
+            CHECK(parse_backend("DETACHED") == OverlayBackend::Detached);
+            CHECK(parse_backend("dx12") == OverlayBackend::Dx12);
+            CHECK(parse_backend("ReShade") == OverlayBackend::ReShade);
+            CHECK(parse_backend("unknown") == OverlayBackend::Auto);
+            CHECK(std::strcmp(backend_name(OverlayBackend::Detached), "detached") == 0);
+
+            CHECK(parse_theme("crimson") == OverlayTheme::CrimsonDark);
+            CHECK(parse_theme("SLATE") == OverlayTheme::SlateNeutral);
+            CHECK(parse_theme("high_contrast") == OverlayTheme::HighContrast);
+            CHECK(parse_theme("obsidian_gold") == OverlayTheme::ObsidianGold);
+            CHECK(parse_theme("OBSIDIAN") == OverlayTheme::ObsidianGold);
+            CHECK(parse_theme("bogus") == OverlayTheme::CrimsonDark);
+            CHECK(std::strcmp(theme_name(OverlayTheme::HighContrast), "high_contrast") == 0);
+            CHECK(std::strcmp(theme_name(OverlayTheme::ObsidianGold), "obsidian_gold") == 0);
+            CHECK(parse_tab("hotkeys") == 6 && parse_tab("6") == 6 && parse_tab("settings") == 5);
+
+            // Hotkey chord parsing, canonicalization, and conflict normalization.
+            {
+                uint32_t vk = 0, mods = 0;
+                CHECK(parse_hotkey_chord("ctrl+shift+p", vk, mods) && vk == 'P' &&
+                      mods == (BSX_KEY_MOD_CTRL | BSX_KEY_MOD_SHIFT));
+                CHECK(canonical_hotkey_chord("shift+ctrl+p") == "Ctrl+Shift+P");
+                CHECK(normalize_hotkey_key("Ctrl+Shift+P") == normalize_hotkey_key("shift+ctrl+p"));
+                CHECK(parse_hotkey_chord("mouse4", vk, mods) && vk == 0x05u && mods == 0u);
+                CHECK(canonical_hotkey_chord("mouse4") == "Mouse4");
+                CHECK(parse_hotkey_chord("f9", vk, mods) && vk == 0x78u && mods == 0u);
+                CHECK(canonical_hotkey_chord("f9") == "F9");
+                CHECK(parse_hotkey_chord("alt+grave", vk, mods) && vk == 0xC0u && mods == BSX_KEY_MOD_ALT);
+                CHECK(!parse_hotkey_chord("", vk, mods));
+                CHECK(!parse_hotkey_chord("ctrl+alt", vk, mods));
+                CHECK(!parse_hotkey_chord("not_a_real_key", vk, mods));
+            }
+
+            CHECK(parse_ui_scale("auto") == 0);
+            CHECK(parse_ui_scale("85") == 85 && parse_ui_scale("175") == 175);
+            CHECK(parse_ui_scale("84") == 0 && parse_ui_scale("176") == 0 && parse_ui_scale("abc") == 0);
+            CHECK(ui_scale_ini_value(0) == "auto" && ui_scale_ini_value(125) == "125");
+
+            bsx_interface cfg_api{};
+            cfg_api.config_string = [](bsx_plugin*, const char*, const char* key, const char* def, char* out, size_t cap) {
+                if (std::strcmp(key, "Backend") == 0) return copy("detached", out, cap);
+                if (std::strcmp(key, "Theme") == 0) return copy("slate", out, cap);
+                if (std::strcmp(key, "UiScale") == 0) return copy("125", out, cap);
+                return copy(def, out, cap);
+            };
+            cfg_api.config_int = [](bsx_plugin*, const char*, const char* key, int32_t def) -> int32_t {
+                if (std::strcmp(key, "OverlayAlpha") == 0) return 82;
+                if (std::strcmp(key, "ShowDevTabs") == 0) return 1;
+                return def;
+            };
+            const Config pc = configuration(cfg_api);
+            CHECK(pc.backend == OverlayBackend::Detached);
+            CHECK(pc.theme == OverlayTheme::SlateNeutral);
+            CHECK(pc.ui_scale_pct == 125);
+            CHECK(pc.overlay_alpha == 82);
+            CHECK(pc.show_dev_tabs);
+
+            cfg_api.config_int = [](bsx_plugin*, const char*, const char* key, int32_t def) -> int32_t {
+                if (std::strcmp(key, "OverlayAlpha") == 0) return 20;
+                if (std::strcmp(key, "ShowDevTabs") == 0) return 2;
+                return def;
+            };
+            const Config bad_pc = configuration(cfg_api);
+            CHECK(bad_pc.overlay_alpha == 96 && !bad_pc.show_dev_tabs);
+
+            // Direct INI fallback when an older BSX loader (0.8.0) drops unknown keys and returns defaults.
+            {
+                const auto ini_dir = std::filesystem::u8path(argv[1]) / "ini_fallback";
+                std::filesystem::create_directories(ini_dir);
+                const auto ini_file = ini_dir / "BSX.Overlay.dll.ini";
+                {
+                    std::ofstream out(ini_file, std::ios::binary | std::ios::trunc);
+                    out << "[Overlay]\nEnabled=1\nBackend=dx12\nTheme=obsidian_gold\n"
+                           "UiScale=125\nOverlayAlpha=88\nShowDevTabs=1\nDefaultTab=Hotkeys\n";
+                }
+                const std::string ini_dir_u8 = ini_dir.u8string();
+                bsx_interface old_bsx{};
+                old_bsx.plugin_dir_utf8 = ini_dir_u8.c_str();
+                old_bsx.config_string = [](bsx_plugin*, const char*, const char*, const char* def, char* out, size_t cap) {
+                    return copy(def, out, cap);
+                };
+                old_bsx.config_int = [](bsx_plugin*, const char*, const char*, int32_t def) -> int32_t {
+                    return def;
+                };
+                const Config fb = configuration(old_bsx);
+                CHECK(fb.backend == OverlayBackend::Dx12);
+                CHECK(fb.theme == OverlayTheme::ObsidianGold);
+                CHECK(fb.ui_scale_pct == 125);
+                CHECK(fb.overlay_alpha == 88);
+                CHECK(fb.show_dev_tabs);
+                CHECK(fb.default_tab == 6);
+                CHECK(read_overlay_ini_key(old_bsx, "Backend") == "dx12");
+
+                // Loader-provided values still win over disk fallback.
+                old_bsx.config_string = [](bsx_plugin*, const char*, const char* key, const char* def, char* out, size_t cap) {
+                    if (std::strcmp(key, "Theme") == 0) return copy("slate", out, cap);
+                    return copy(def, out, cap);
+                };
+                const Config fb2 = configuration(old_bsx);
+                CHECK(fb2.theme == OverlayTheme::SlateNeutral);
+                CHECK(fb2.ui_scale_pct == 125);
+            }
+
+            // OverlayHudState round-trip persistence + save_hud_positions preserves other sections.
+            const auto state_root = std::filesystem::u8path(argv[1]);
+            std::filesystem::create_directories(state_root);
+            const auto state_ini = (state_root / "hud_state_full.ini").u8string();
+            OverlayHudState st;
+            st.positions["mod_a.HUD"] = {120.0f, 80.0f};
+            st.window = {true, 200.0f, 150.0f, 1080.0f, 680.0f};
+            st.favorites = {"alpha", "gamma"};
+            st.popouts = {"beta"};
+            st.solo_owners = {"crimson_frame"};
+            st.mod_hotkeys["crimson_frame"] = "Ctrl+Shift+P";
+            st.mod_hotkeys["alpha"] = "F8";
+            CHECK(save_hud_state(state_ini, st));
+            st.positions["mod_a.HUD"] = {300.0f, 200.0f};
+            CHECK(save_hud_positions(state_ini, st.positions));
+            const OverlayHudState loaded = load_hud_state(state_ini);
+            CHECK(loaded.positions.count("mod_a.HUD") == 1 && loaded.positions.at("mod_a.HUD").first == 300.0f);
+            CHECK(loaded.window.valid && loaded.window.x == 200.0f && loaded.window.y == 150.0f &&
+                  loaded.window.w == 1080.0f && loaded.window.h == 680.0f);
+            CHECK(loaded.favorites.count("alpha") == 1 && loaded.favorites.count("gamma") == 1);
+            CHECK(loaded.popouts.count("beta") == 1);
+            CHECK(loaded.solo_owners.count("crimson_frame") == 1);
+            CHECK(loaded.mod_hotkeys.count("crimson_frame") == 1 &&
+                  loaded.mod_hotkeys.at("crimson_frame") == "Ctrl+Shift+P");
+            CHECK(loaded.mod_hotkeys.count("alpha") == 1 && loaded.mod_hotkeys.at("alpha") == "F8");
+
+            // Esc close semantics.
+            CHECK(should_esc_close_overlay(true, false, false, false, true));
+            CHECK(!should_esc_close_overlay(true, true, false, false, true));
+            CHECK(!should_esc_close_overlay(true, false, true, false, true));
+            CHECK(!should_esc_close_overlay(true, false, false, true, true));
+            CHECK(!should_esc_close_overlay(false, false, false, false, true));
+            App esc_app;
+            esc_app.open = true; esc_app.keep_visible = false; esc_app.play_through = false;
+            apply_esc_close(esc_app);
+            CHECK(!esc_app.open.load() && esc_app.clear_input.load());
+            esc_app.open = true; esc_app.keep_visible = true; esc_app.play_through = false; esc_app.clear_input = false;
+            apply_esc_close(esc_app);
+            CHECK(esc_app.open.load() && esc_app.play_through.load() && esc_app.clear_input.load());
+            // Esc closes open standalone Solo drawers when Hub is not interactive.
+            esc_app.open = false; esc_app.keep_visible = false; esc_app.play_through = false; esc_app.clear_input = false;
+            esc_app.open_solo_owners.insert("crimson_frame");
+            esc_app.sync_surface_flags();
+            CHECK(esc_app.is_interactive() && esc_app.has_interactive_solo.load());
+            apply_esc_close(esc_app);
+            CHECK(esc_app.open_solo_owners.empty() && !esc_app.has_interactive_solo.load() &&
+                  !esc_app.is_interactive() && esc_app.clear_input.load());
+
+            // Detached mode suppresses Frame Generation warning banner.
+            App fg_app;
+            fg_app.structured_ui = true;
+            fg_app.active_tab = 1;
+            fg_app.detached = true;
+            fg_app.framegen.rate(true);
+            static std::vector<std::string> fg_texts;
+            fg_texts.clear();
+            WidgetsV1 fg_w{
+                [](const char* t) { if (t) fg_texts.emplace_back(t); }, [] {}, [](const char*) { return true; },
+                [](char*, size_t) { return false; }, [](const char*) { return false; },
+                [](const char*, bool*) { return false; }, [](const char*, float*, float, float) { return false; },
+                [](int) {}, [] {}
+            };
+            fg_w.colored_text = [](const char* t, const float*) { if (t) fg_texts.emplace_back(t); };
+            contents(fg_app, fg_w);
+            CHECK(std::none_of(fg_texts.begin(), fg_texts.end(), [](const std::string& t) {
+                return t.find("Frame Generation") != std::string::npos;
+            }));
+
+            // Derived accent colors (13..18) + TitleBgActive (12) on floating HUD + Pop-Out drawer & Dock.
+            static std::vector<int> pushed_slots;
+            static int color_bal = 0;
+            static std::vector<std::string> hud_titles_seen;
+            pushed_slots.clear(); color_bal = 0; hud_titles_seen.clear();
+            App pop_app;
+            pop_app.open = true;
+            pop_app.structured_ui = true;
+            pop_app.active_tab = 1;
+            pop_app.model.console_available = true;
+            pop_app.model.script_rows = {
+                {"alpha", "Alpha Mod", "on", true, false},
+                {"beta", "Beta Mod", "on", true, false}
+            };
+            bsx_lua_ui_panel_v6 ap{};
+            ap.panel_id = 601;
+            strcpy_s(ap.owner, "beta");
+            strcpy_s(ap.title, "Beta Controls");
+            ap.theme_mask = BSX_LUA_UI_THEME_ACCENT;
+            ap.theme_accent[0] = 0.2f; ap.theme_accent[1] = 0.7f; ap.theme_accent[2] = 0.4f; ap.theme_accent[3] = 1.0f;
+            ap.widget_count = 1;
+            ap.widgets[0].widget_id = 1; ap.widgets[0].kind = BSX_LUA_UI_TEXT; strcpy_s(ap.widgets[0].label, "InsideBeta");
+            pop_app.model.script_panels = {ap};
+            pop_app.selected_mod_owner = "beta";
+
+            WidgetsV1 ux_w = fg_w;
+            ux_w.begin_child = [](const char*, float, float, bool) { return true; };
+            ux_w.end_child = [] {};
+            ux_w.selectable = [](const char* lbl, bool) {
+                if (lbl) hud_titles_seen.emplace_back(lbl);
+                return false;
+            };
+            ux_w.push_style_color = [](int idx, const float*) {
+                pushed_slots.push_back(idx);
+                ++color_bal;
+            };
+            ux_w.pop_style_color = [](int cnt) { color_bal -= cnt; };
+            ux_w.button = [](const char* lbl) {
+                return lbl && (label_id(lbl) == "##mod_fav" || label_id(lbl) == "##mod_popout");
+            };
+            contents(pop_app, ux_w);
+            CHECK(color_bal == 0);
+            CHECK(pop_app.favorite_mods.count("beta") == 1);
+            CHECK(pop_app.popout_owners.count("beta") == 1);
+            for (int slot : {13, 14, 15, 16, 17, 18}) {
+                CHECK(std::find(pushed_slots.begin(), pushed_slots.end(), slot) != pushed_slots.end());
+            }
+
+            // Now Beta Mod should render pinned first in sidebar AND draw as a floating pop-out window.
+            hud_titles_seen.clear();
+            ux_w.button = [](const char*) { return false; };
+            contents(pop_app, ux_w);
+            CHECK(!hud_titles_seen.empty() && hud_titles_seen[0].find("Beta Mod") != std::string::npos);
+
+            pushed_slots.clear(); color_bal = 0; hud_titles_seen.clear();
+            ux_w.button = [](const char* lbl) { return lbl && label_id(lbl) == "##pop_dock"; };
+            draw_hud_panels(pop_app, ux_w,
+                [](const char* title, float, float, float, bool, float* ox, float* oy) -> bool {
+                    if (title) hud_titles_seen.emplace_back(title);
+                    if (ox) *ox = 50.0f; if (oy) *oy = 60.0f;
+                    return true;
+                }, [] {});
+            CHECK(color_bal == 0);
+            CHECK(std::find(pushed_slots.begin(), pushed_slots.end(), 12) != pushed_slots.end());
+            CHECK(hud_titles_seen.size() == 1 && hud_titles_seen[0].find("Beta Controls") != std::string::npos);
+            CHECK(pop_app.popout_owners.empty()); // clicking Dock removed beta from popouts
+
+            // Search clear button clears mods_filter.
+            strcpy_s(pop_app.mods_filter, "beta");
+            ux_w.button = [](const char* lbl) { return lbl && label_id(lbl) == "##mods_flt_clear"; };
+            contents(pop_app, ux_w);
+            CHECK(pop_app.mods_filter[0] == 0);
+
+            // Settings tab: Reset Layout clears positions and window geometry and sets reset flag.
+            pop_app.active_tab = 5;
+            pop_app.hud_positions["k"] = {10.0f, 20.0f};
+            pop_app.window_geometry = {true, 50.0f, 60.0f, 900.0f, 600.0f};
+            ux_w.button = [](const char* lbl) { return lbl && label_id(lbl) == "##reset_layout"; };
+            contents(pop_app, ux_w);
+            CHECK(pop_app.hud_positions.empty() && !pop_app.window_geometry.valid && pop_app.reset_layout_requested);
+            CHECK(!pop_app.layout_notice.empty());
+
+            // Settings tab: slider_int updates OverlayAlpha via record/replay.
+            pop_app.config.overlay_alpha = 96;
+            ux_w.button = [](const char*) { return false; };
+            ux_w.slider_int = [](const char* lbl, int* v, int, int, const char*) {
+                if (lbl && label_id(lbl) == "##overlay_alpha") { *v = 77; return true; }
+                return false;
+            };
+            record_ui(pop_app);
+            replay_ui(pop_app, ux_w);
+            CHECK(pop_app.config.overlay_alpha == 77 && pop_app.pending_overlay_alpha_save.load() && pop_app.style_dirty.load());
+
+            // Per-mod Solo (Own Window) mode, standalone drawer lifecycle, and unified Hotkeys tab with conflicts.
+            {
+                auto solo_ptr = std::make_unique<App>();
+                App& solo_app = *solo_ptr;
+                solo_app.open = true;
+                solo_app.structured_ui = true;
+                solo_app.active_tab = 1;
+                solo_app.last_viewport_w = 2560.0f;
+                solo_app.last_viewport_h = 1440.0f;
+                solo_app.current_ui_scale = 1.25f;
+                solo_app.model.script_rows = {
+                    {"alpha", "Alpha Mod", "on", true, false},
+                    {"beta", "Beta Photo", "on", true, false}
+                };
+                solo_app.model.script_panels.resize(2);
+                auto& p1 = solo_app.model.script_panels[0];
+                p1.panel_id = 801;
+                strcpy_s(p1.owner, "beta");
+                strcpy_s(p1.title, "Camera");
+                p1.widget_count = 2;
+                p1.widgets[0].widget_id = 1; p1.widgets[0].kind = BSX_LUA_UI_TEXT; strcpy_s(p1.widgets[0].label, "BetaBodyText");
+                p1.widgets[1].widget_id = 2; p1.widgets[1].kind = BSX_LUA_UI_HOTKEY; strcpy_s(p1.widgets[1].label, "Freeze World"); strcpy_s(p1.widgets[1].text_value, "F9");
+                auto& p2 = solo_app.model.script_panels[1];
+                p2.panel_id = 802;
+                strcpy_s(p2.owner, "alpha");
+                strcpy_s(p2.title, "Alpha Panel");
+                p2.widget_count = 1;
+                p2.widgets[0].widget_id = 10; p2.widgets[0].kind = BSX_LUA_UI_HOTKEY; strcpy_s(p2.widgets[0].label, "Quick Boost"); strcpy_s(p2.widgets[0].text_value, "F9");
+                solo_app.selected_mod_owner = "beta";
+
+                static std::vector<std::string> seen_texts;
+                static std::vector<std::string> seen_buttons;
+                static std::string solo_win_title;
+                static bool saw_open_flag = false;
+                static bool force_close_x = false;
+                seen_texts.clear(); seen_buttons.clear(); solo_win_title.clear(); saw_open_flag = false; force_close_x = false;
+
+                WidgetsV1 sw = ux_w;
+                sw.text = [](const char* t) { if (t) seen_texts.emplace_back(t); };
+                sw.colored_text = [](const char* t, const float*) { if (t) seen_texts.emplace_back(t); };
+                sw.text_wrapped = [](const char* t) { if (t) seen_texts.emplace_back(t); };
+                sw.button = [](const char* lbl) {
+                    if (lbl) seen_buttons.emplace_back(lbl);
+                    return lbl && label_id(lbl) == "##mod_display_mode";
+                };
+                // Clicking display mode toggles Beta Photo to Own Window (Solo) and opens its drawer.
+                contents(solo_app, sw);
+                CHECK(solo_app.solo_owners.count("beta") == 1 && solo_app.open_solo_owners.count("beta") == 1);
+                CHECK(solo_app.has_interactive_solo.load() && solo_app.hud_positions_dirty);
+
+                // In Hub, Solo mod shows card instead of duplicating its widgets.
+                seen_texts.clear();
+                sw.button = [](const char*) { return false; };
+                contents(solo_app, sw);
+                CHECK(std::none_of(seen_texts.begin(), seen_texts.end(),
+                                   [](const std::string& s) { return s == "BetaBodyText"; }));
+
+                // Standalone Solo drawer renders with Hub CLOSED and saves pos/size + closes via titlebar X.
+                solo_app.open = false;
+                seen_texts.clear();
+                draw_hud_panels_v2(solo_app, sw,
+                    [](const HudWindowSpec& spec, float* ox, float* oy, float* ow, float* oh) -> bool {
+                        solo_win_title = spec.title ? spec.title : "";
+                        saw_open_flag = (spec.open_flag != nullptr);
+                        if (ox) *ox = 1900.0f; if (oy) *oy = 120.0f;
+                        if (ow) *ow = 520.0f; if (oh) *oh = 980.0f;
+                        if (force_close_x && spec.open_flag) *spec.open_flag = false;
+                        return true;
+                    }, [] {});
+                CHECK(saw_open_flag && solo_win_title.find("Beta Photo") != std::string::npos);
+                CHECK(std::find(seen_texts.begin(), seen_texts.end(), "BetaBodyText") != seen_texts.end());
+                CHECK(solo_app.hud_positions.count("solo_beta.drawer") == 1 &&
+                      solo_app.hud_sizes.count("solo_beta.drawer") == 1);
+
+                force_close_x = true;
+                draw_hud_panels_v2(solo_app, sw,
+                    [](const HudWindowSpec& spec, float*, float*, float*, float*) -> bool {
+                        if (spec.open_flag) *spec.open_flag = false;
+                        return true;
+                    }, [] {});
+                CHECK(solo_app.open_solo_owners.empty() && !solo_app.has_interactive_solo.load());
+
+                // Unified Hotkeys tab (@tab:6): detects F9 collision between Alpha and Beta, rebinds mod window hotkey.
+                solo_app.open = true;
+                solo_app.active_tab = 6;
+                seen_texts.clear(); seen_buttons.clear();
+                static bool clicked_win_hk = false;
+                clicked_win_hk = false;
+                sw.button = [](const char* lbl) {
+                    if (lbl) seen_buttons.emplace_back(lbl);
+                    if (!clicked_win_hk && lbl && label_id(lbl) == "##hk_win_btn") {
+                        clicked_win_hk = true;
+                        return true;
+                    }
+                    return false;
+                };
+                contents(solo_app, sw);
+                CHECK(std::any_of(seen_texts.begin(), seen_texts.end(),
+                                  [](const std::string& s) { return s.find("Conflict") != std::string::npos; }));
+                CHECK(solo_app.capturing_hotkey && !solo_app.capture_mod_hotkey_owner.empty());
+
+                const std::string cap_owner = solo_app.capture_mod_hotkey_owner;
+                sw.button = [](const char*) { return false; };
+                sw.poll_hotkey_capture = [](char* out, size_t cap, bool* cancelled, bool* cleared) -> bool {
+                    if (cancelled) *cancelled = false;
+                    if (cleared) *cleared = false;
+                    strcpy_s(out, cap, "ctrl+shift+p");
+                    return true;
+                };
+                contents(solo_app, sw);
+                CHECK(!solo_app.capturing_hotkey && solo_app.capture_mod_hotkey_owner.empty());
+                CHECK(solo_app.mod_hotkeys.count(cap_owner) == 1 &&
+                      solo_app.mod_hotkeys.at(cap_owner) == "Ctrl+Shift+P" &&
+                      solo_app.mod_hotkeys_dirty);
+
+                // Clearing mod window hotkey via ##hk_win_clr removes it cleanly.
+                sw.poll_hotkey_capture = nullptr;
+                sw.button = [](const char* lbl) { return lbl && label_id(lbl) == "##hk_win_clr"; };
+                contents(solo_app, sw);
+                CHECK(solo_app.mod_hotkeys.count(cap_owner) == 0);
+            }
+
+            // Phase 4: BSX.Lua.UI/6 snapshot/overflow, new layout widgets, hidden labels,
+            // disabled scope read-only fallback, all 5 new theme slots, UI/5 downgrade safety,
+            // and sized/resizable/frameless floating HUDs persisted via [HudSizes].
+            {
+                static const std::string kLongWrapped = std::string(180, 'W') + "\nwrapped line 2";
+                static bsx_lua_ui_service_v5 compat_v5{
+                    sizeof(compat_v5), BSX_LUA_UI_V5_VERSION, nullptr,
+                    [](void*, bsx_lua_ui_panel_v5* out, size_t cap) -> size_t {
+                        if (out && cap >= 1) {
+                            std::memset(&out[0], 0, sizeof(out[0]));
+                            out[0].panel_id = 699;
+                            strcpy_s(out[0].owner, "legacy5");
+                            strcpy_s(out[0].title, "V5 Panel");
+                            out[0].theme_mask = BSX_LUA_UI_THEME_ACCENT | 0x7C0u; // upper bits must be stripped on v5
+                            out[0].theme_accent[0] = 0.7f; out[0].theme_accent[3] = 1.0f;
+                            out[0].widget_count = 1;
+                            out[0].widgets[0].widget_id = 1;
+                            out[0].widgets[0].kind = BSX_LUA_UI_TEXT;
+                            strcpy_s(out[0].widgets[0].label, "from_v5");
+                        }
+                        return 1;
+                    },
+                    [](void*, uint64_t, uint64_t, uint32_t, uint8_t, float, int32_t, const char*, const float*) -> int { return 1; },
+                    [](void*, uint64_t, uint64_t, uint32_t*, char*, size_t, size_t*) -> int { return 0; }
+                };
+                bsx_interface v5_only_api = api;
+                v5_only_api.get_service = [](const char* n) -> void* {
+                    return std::strcmp(n, BSX_LUA_UI_SERVICE_V5) == 0 ? &compat_v5 : nullptr;
+                };
+                const Model mv5_down = snapshot(v5_only_api, pc, "0.9.2", "1.0.test");
+                CHECK(mv5_down.script_panels.size() == 1 && mv5_down.script_panels[0].panel_id == 699);
+                CHECK(mv5_down.script_panels[0].theme_mask == BSX_LUA_UI_THEME_ACCENT);
+                CHECK(mv5_down.script_panels[0].hud_width == 0.0f && mv5_down.script_panels[0].hud_flags == 0u);
+
+                static bsx_lua_ui_service_v6 svc6{
+                    sizeof(svc6), BSX_LUA_UI_V6_VERSION, nullptr,
+                    [](void*, bsx_lua_ui_panel_v6* out, size_t cap) -> size_t {
+                        if (out && cap >= 1) {
+                            auto& p = out[0];
+                            std::memset(&p, 0, sizeof(p));
+                            p.panel_id = 701;
+                            strcpy_s(p.owner, "ui6mod");
+                            strcpy_s(p.title, "UI6 Studio");
+                            p.theme_mask = BSX_LUA_UI_THEME_ACCENT | BSX_LUA_UI_THEME_WINDOW_BG |
+                                BSX_LUA_UI_THEME_TITLE_BG | BSX_LUA_UI_THEME_CHECK_MARK |
+                                BSX_LUA_UI_THEME_SLIDER_GRAB | BSX_LUA_UI_THEME_TAB;
+                            p.theme_accent[0] = 0.8f; p.theme_accent[3] = 1.0f;
+                            p.theme_window_bg[0] = 0.1f; p.theme_window_bg[3] = 0.9f;
+                            p.theme_title_bg[0] = 0.2f; p.theme_title_bg[3] = 1.0f;
+                            p.theme_check_mark[1] = 0.9f; p.theme_check_mark[3] = 1.0f;
+                            p.theme_slider_grab[2] = 0.9f; p.theme_slider_grab[3] = 1.0f;
+                            p.theme_tab[0] = 0.3f; p.theme_tab[3] = 1.0f;
+                            p.hud_width = 360.0f;
+                            p.hud_height = 240.0f;
+                            p.hud_flags = BSX_LUA_UI_HUD_FLAG_RESIZABLE | BSX_LUA_UI_HUD_FLAG_NO_TITLE_BAR;
+                            uint32_t wi = 0;
+                            p.widgets[wi].widget_id = 1; p.widgets[wi].kind = BSX_LUA_UI_HUD_CONFIG; p.widgets[wi].bool_value = 1; p.widgets[wi].float_value = 0.8f; ++wi;
+                            p.widgets[wi].widget_id = 2; p.widgets[wi].kind = BSX_LUA_UI_TEXT_WRAPPED; p.widgets[wi].bool_value = 1; p.widgets[wi].color[0] = 0.9f; p.widgets[wi].color[3] = 1.0f; p.widgets[wi].list_count = 1; p.widgets[wi].list_version = 3; strcpy_s(p.widgets[wi].label, "short"); ++wi;
+                            p.widgets[wi].widget_id = 3; p.widgets[wi].kind = BSX_LUA_UI_SEPARATOR_TEXT; strcpy_s(p.widgets[wi].label, "Tuning"); ++wi;
+                            p.widgets[wi].widget_id = 4; p.widgets[wi].kind = BSX_LUA_UI_SPACING; ++wi;
+                            p.widgets[wi].widget_id = 5; p.widgets[wi].kind = BSX_LUA_UI_INDENT; p.widgets[wi].float_value = 16.0f; ++wi;
+                            p.widgets[wi].widget_id = 6; p.widgets[wi].kind = BSX_LUA_UI_BEGIN_FORM; p.widgets[wi].float_value = 140.0f; ++wi;
+                            p.widgets[wi].widget_id = 7; p.widgets[wi].kind = BSX_LUA_UI_FORM_ROW; strcpy_s(p.widgets[wi].label, "Scale"); ++wi;
+                            p.widgets[wi].widget_id = 8; p.widgets[wi].kind = BSX_LUA_UI_SLIDER; p.widgets[wi].flags = BSX_LUA_UI_WIDGET_FLAG_HIDE_LABEL; p.widgets[wi].float_value = 1.0f; p.widgets[wi].min_value = 0.5f; p.widgets[wi].max_value = 2.0f; strcpy_s(p.widgets[wi].label, ""); ++wi;
+                            p.widgets[wi].widget_id = 9; p.widgets[wi].kind = BSX_LUA_UI_FORM_ROW; strcpy_s(p.widgets[wi].label, "Drag"); ++wi;
+                            p.widgets[wi].widget_id = 10; p.widgets[wi].kind = BSX_LUA_UI_DRAG_FLOAT; p.widgets[wi].flags = BSX_LUA_UI_WIDGET_FLAG_HIDE_LABEL; p.widgets[wi].float_value = 2.0f; p.widgets[wi].min_value = 0.0f; p.widgets[wi].max_value = 5.0f; ++wi;
+                            p.widgets[wi].widget_id = 11; p.widgets[wi].kind = BSX_LUA_UI_FORM_ROW; strcpy_s(p.widgets[wi].label, "Mode"); ++wi;
+                            p.widgets[wi].widget_id = 12; p.widgets[wi].kind = BSX_LUA_UI_COMBO; p.widgets[wi].flags = BSX_LUA_UI_WIDGET_FLAG_HIDE_LABEL; std::memcpy(p.widgets[wi].items_nul, "A\0B\0\0", 5); ++wi;
+                            p.widgets[wi].widget_id = 13; p.widgets[wi].kind = BSX_LUA_UI_FORM_ROW; strcpy_s(p.widgets[wi].label, "Name"); ++wi;
+                            p.widgets[wi].widget_id = 14; p.widgets[wi].kind = BSX_LUA_UI_INPUT_TEXT; p.widgets[wi].flags = BSX_LUA_UI_WIDGET_FLAG_HIDE_LABEL; strcpy_s(p.widgets[wi].text_value, "abc"); ++wi;
+                            p.widgets[wi].widget_id = 15; p.widgets[wi].kind = BSX_LUA_UI_FORM_ROW; strcpy_s(p.widgets[wi].label, "Tint"); ++wi;
+                            p.widgets[wi].widget_id = 16; p.widgets[wi].kind = BSX_LUA_UI_COLOR_PICKER; p.widgets[wi].flags = BSX_LUA_UI_WIDGET_FLAG_HIDE_LABEL; p.widgets[wi].color[3] = 1.0f; ++wi;
+                            p.widgets[wi].widget_id = 17; p.widgets[wi].kind = BSX_LUA_UI_END_FORM; ++wi;
+                            p.widgets[wi].widget_id = 18; p.widgets[wi].kind = BSX_LUA_UI_UNINDENT; p.widgets[wi].float_value = 16.0f; ++wi;
+                            p.widgets[wi].widget_id = 19; p.widgets[wi].kind = BSX_LUA_UI_BEGIN_DISABLED; p.widgets[wi].bool_value = 1; ++wi;
+                            p.widgets[wi].widget_id = 20; p.widgets[wi].kind = BSX_LUA_UI_BUTTON; strcpy_s(p.widgets[wi].label, "LockedBtn"); ++wi;
+                            // Deliberately omit END_DISABLED to assert auto-unwind.
+                            p.widget_count = wi;
+                        }
+                        return 1;
+                    },
+                    [](void*, uint64_t, uint64_t, uint32_t, uint8_t, float, int32_t, const char*, const float*) -> int { return 1; },
+                    [](void*, uint64_t pid, uint64_t wid, uint32_t* ver, char* out, size_t cap, size_t* needed) -> int {
+                        if (pid != 701 || wid != 2) return 0;
+                        const std::string payload = kLongWrapped + '\0' + '\0';
+                        if (ver) *ver = 3;
+                        if (needed) *needed = payload.size();
+                        if (!out || cap == 0) return 1;
+                        if (cap < payload.size()) return 0;
+                        std::memcpy(out, payload.data(), payload.size());
+                        return 1;
+                    }
+                };
+                bsx_interface v6_api = api;
+                v6_api.get_service = [](const char* n) -> void* {
+                    if (std::strcmp(n, BSX_LUA_UI_SERVICE_V6) == 0) return &svc6;
+                    if (std::strcmp(n, BSX_LUA_UI_SERVICE_V5) == 0) return &compat_v5; // v6 must win over v5
+                    return nullptr;
+                };
+                App u6_app;
+                u6_app.api = v6_api;
+                u6_app.open = true;
+                u6_app.model = snapshot(v6_api, pc, "0.9.2", "1.0.test");
+                CHECK(u6_app.model.script_panels.size() == 1 && u6_app.model.script_panels[0].panel_id == 701);
+
+                static int wrapped_hits = 0, sep_txt_hits = 0, spacing_hits = 0, indent_bal = 0, disabled_bal = 0, form_bal = 0, hide_label_hits = 0, full_w_hits = 0, u6_color_bal = 0;
+                static std::vector<int> u6_slots;
+                wrapped_hits = sep_txt_hits = spacing_hits = indent_bal = disabled_bal = form_bal = hide_label_hits = full_w_hits = u6_color_bal = 0;
+                u6_slots.clear();
+                WidgetsV1 u6_w = fg_w;
+                u6_w.push_style_color = [](int idx, const float*) { u6_slots.push_back(idx); ++u6_color_bal; };
+                u6_w.pop_style_color = [](int n) { u6_color_bal -= n; };
+                u6_w.text_wrapped = [](const char* t) { if (t && std::string(t) == kLongWrapped) ++wrapped_hits; };
+                u6_w.separator_text = [](const char* l) { if (l && std::strcmp(l, "Tuning") == 0) ++sep_txt_hits; };
+                u6_w.spacing = [] { ++spacing_hits; };
+                u6_w.indent = [](float w) { if (w > 15.0f) ++indent_bal; };
+                u6_w.unindent = [](float w) { if (w > 15.0f) --indent_bal; };
+                u6_w.begin_disabled = [](bool d) { if (d) ++disabled_bal; };
+                u6_w.end_disabled = [] { --disabled_bal; };
+                u6_w.begin_form = [](const char*, float lw) { if (lw > 139.0f) ++form_bal; return true; };
+                u6_w.end_table = [] { --form_bal; };
+                u6_w.table_next_row = [] {};
+                u6_w.table_next_column = [] { return true; };
+                u6_w.set_next_item_width = [](float w) { if (w < 0.0f) ++full_w_hits; };
+                u6_w.slider = [](const char* l, float* v, float, float) { if (l && std::strcmp(l, "##w") == 0) ++hide_label_hits; *v = 1.5f; return true; };
+                u6_w.drag_float = [](const char* l, float* v, float, float, float) { if (l && std::strcmp(l, "##w") == 0) ++hide_label_hits; *v = 3.0f; return true; };
+                u6_w.combo = [](const char* l, int* v, const char*) { if (l && std::strcmp(l, "##w") == 0) ++hide_label_hits; *v = 1; return true; };
+                u6_w.input_text = [](const char* l, char*, size_t) { if (l && std::strcmp(l, "##w") == 0) ++hide_label_hits; return false; };
+                u6_w.color_edit4 = [](const char* l, float*) { if (l && std::strcmp(l, "##w") == 0) ++hide_label_hits; return false; };
+                u6_w.button = [](const char* l) { return l && std::strcmp(l, "LockedBtn") == 0; };
+
+                static bool saw_res = false, saw_notitle = false;
+                static float saw_w = 0.0f, saw_h = 0.0f;
+                draw_hud_panels_v2(u6_app, u6_w,
+                    [](const HudWindowSpec& spec, float* ox, float* oy, float* ow, float* oh) -> bool {
+                        saw_res = spec.resizable; saw_notitle = spec.no_title_bar;
+                        saw_w = spec.w; saw_h = spec.h;
+                        if (ox) *ox = 90.0f; if (oy) *oy = 110.0f;
+                        if (ow) *ow = 420.0f; if (oh) *oh = 310.0f;
+                        return true;
+                    }, [] {});
+                CHECK(wrapped_hits == 1 && sep_txt_hits == 1 && spacing_hits == 1);
+                CHECK(indent_bal == 0 && disabled_bal == 0 && form_bal == 0 && u6_color_bal == 0);
+                CHECK(hide_label_hits == 5 && full_w_hits >= 5);
+                CHECK(std::none_of(u6_app.pending_ui.begin(), u6_app.pending_ui.end(),
+                                   [](const PendingUiAction& act) { return act.kind == BSX_LUA_UI_BUTTON; }));
+                for (int slot : {11, 12, 13, 14, 16}) {
+                    CHECK(std::find(u6_slots.begin(), u6_slots.end(), slot) != u6_slots.end());
+                }
+                CHECK(saw_res && saw_notitle && saw_w == 360.0f && saw_h == 240.0f);
+                CHECK(u6_app.hud_sizes.count("ui6mod.UI6_Studio") == 1 &&
+                      u6_app.hud_sizes.at("ui6mod.UI6_Studio").first == 420.0f &&
+                      u6_app.hud_sizes.at("ui6mod.UI6_Studio").second == 310.0f);
+
+                // Round-trip [HudSizes] in BSX.Overlay.hud.ini.
+                OverlayHudState hs;
+                hs.positions = u6_app.hud_positions;
+                hs.sizes = u6_app.hud_sizes;
+                const auto hs_ini = (state_root / "hud_sizes_v6.ini").u8string();
+                CHECK(save_hud_state(hs_ini, hs));
+                const OverlayHudState hs_back = load_hud_state(hs_ini);
+                CHECK(hs_back.sizes.count("ui6mod.UI6_Studio") == 1 &&
+                      hs_back.sizes.at("ui6mod.UI6_Studio").first == 420.0f &&
+                      hs_back.sizes.at("ui6mod.UI6_Studio").second == 310.0f);
             }
         }
         const auto root = std::filesystem::u8path(argv[1]); std::filesystem::create_directories(root);

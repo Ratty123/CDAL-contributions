@@ -1299,6 +1299,45 @@ async fn dev_bridge_event_spy(
 }
 
 #[tauri::command]
+async fn bsx_custom_ui_push(
+    st: State<'_, AppState>,
+    owner: Option<String>,
+    doc_id: String,
+    ui_json: String,
+    state: Option<serde_json::Value>,
+    show_surface: Option<String>,
+) -> CmdResult<dev_bridge::DevBridgeCustomUiPushOutcome> {
+    work(&st, "bsx_custom_ui_push", move || {
+        Ok(dev_bridge::custom_ui_push(
+            owner.as_deref(),
+            &doc_id,
+            &ui_json,
+            state.as_ref(),
+            show_surface.as_deref(),
+        ))
+    })
+    .await
+}
+
+#[tauri::command]
+async fn bsx_custom_ui_state(
+    st: State<'_, AppState>,
+    owner: Option<String>,
+    doc_id: String,
+    state: serde_json::Value,
+) -> CmdResult<dev_bridge::DevBridgeCustomUiStateOutcome> {
+    work(&st, "bsx_custom_ui_state", move || {
+        Ok(dev_bridge::custom_ui_state(owner.as_deref(), &doc_id, &state))
+    })
+    .await
+}
+
+#[tauri::command]
+async fn bsx_custom_ui_status(st: State<'_, AppState>) -> CmdResult<dev_bridge::DevBridgeCustomUiStatusOutcome> {
+    work(&st, "bsx_custom_ui_status", || Ok(dev_bridge::custom_ui_status())).await
+}
+
+#[tauri::command]
 fn launch_game(app: tauri::AppHandle, st: State<'_, AppState>) -> CmdResult<()> {
     let uri = dev_bridge::game_launch_uri();
     st.log("INFO", &format!("launching Crimson Desert via {uri}"));
@@ -2735,6 +2774,9 @@ pub fn run() {
             dev_bridge_hooks_override,
             dev_bridge_approve_script,
             dev_bridge_event_spy,
+            bsx_custom_ui_push,
+            bsx_custom_ui_state,
+            bsx_custom_ui_status,
             launch_game,
             player_status,
             player_run,

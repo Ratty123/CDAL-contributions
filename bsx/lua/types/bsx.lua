@@ -987,6 +987,7 @@ function i18n.on_change(callback) end
 ---@field bus BsxBus # Lua API 4+; absent from console.
 ---@field mods BsxMods # Lua API 4+; absent from console.
 ---@field ui BsxUi # Lua API 4+; absent from console.
+---@field custom_ui BsxCustomUi # Declarative GPU vector UI framework (`BSX.CustomUI/1`, schema `"bsx.ui/1"`, Lua API 4+; absent from console).
 ---@field draw BsxDraw # Lua API 4+; absent from console.
 ---@field audio BsxAudio # Lua API 4+; absent from console.
 ---@field tween BsxTween # Lua API 4+; absent from console.
@@ -1034,7 +1035,7 @@ function ui_panel:button(label, callback) end
 function ui_panel:checkbox(label, initial, callback) end
 
 ---Append a float slider and return its widget ID; callback receives the new value on FRAME.
----@param label string # Nonempty UTF-8 label, at most 127 bytes.
+---@param label string # UTF-8 label, at most 127 bytes ("" or "##"-prefixed hides the label in BSX.Lua.UI/6+).
 ---@param min number
 ---@param max number # Finite, strictly greater than min.
 ---@param initial number
@@ -1077,7 +1078,7 @@ function ui_panel:same_line() end
 function ui_panel:progress(fraction, overlay_text) end
 
 ---Append a combo dropdown and return its widget ID; callback receives (index, item) on FRAME.
----@param label string # Nonempty UTF-8 label, at most 127 bytes.
+---@param label string # UTF-8 label, at most 127 bytes ("" or "##"-prefixed hides the label in BSX.Lua.UI/6+).
 ---@param items string[] # Nonempty item labels (1..64), total serialized size <= 2048 bytes.
 ---@param initial_index integer # 1-based selected index.
 ---@param callback fun(index: integer, item: string)
@@ -1085,7 +1086,7 @@ function ui_panel:progress(fraction, overlay_text) end
 function ui_panel:combo(label, items, initial_index, callback) end
 
 ---Append a single-line text input submitted on Enter (or on every edit when `opts.live` is true on `BSX.Lua.UI/5+`); callback runs on FRAME.
----@param label string # Nonempty UTF-8 label, at most 127 bytes.
+---@param label string # UTF-8 label, at most 127 bytes ("" or "##"-prefixed hides the label in BSX.Lua.UI/6+).
 ---@param initial_text string # Initial buffer text, at most 127 UTF-8 bytes, NUL-free.
 ---@param callback fun(text: string)
 ---@param opts? boolean|{ live?: boolean } # When true / `{ live = true }`, invoke callback on live text changes.
@@ -1117,7 +1118,7 @@ function ui_panel:end_section() end
 ---@field hex string # Uppercase #RRGGBBAA string.
 
 ---Add an ImGui RGBA color picker widget (`ColorEdit4`) to this panel (BSX.Lua.UI/3+).
----@param label string
+---@param label string # UTF-8 label, at most 127 bytes ("" or "##"-prefixed hides the label in BSX.Lua.UI/6+).
 ---@param default_color? BsxColor
 ---@param callback? fun(color: BsxColorRgba, hex: string)
 ---@return integer widget_id
@@ -1183,7 +1184,7 @@ function ui_panel:tree(label, default_open) end
 function ui_panel:end_tree() end
 
 ---Add a drag-float numeric widget (`BSX.Lua.UI/4`); callback receives updated float on FRAME.
----@param label string
+---@param label string # UTF-8 label, at most 127 bytes ("" or "##"-prefixed hides the label in BSX.Lua.UI/6+).
 ---@param initial number
 ---@param speed_or_cb? number|fun(value: number)
 ---@param min? number
@@ -1214,6 +1215,57 @@ function ui_panel:multiline(label, initial_text, height_or_cb, callback) end
 ---@return integer widget_id
 function ui_panel:tooltip(text) end
 
+---Append word-wrapped text (with optional RGBA/table/hex color) and return its widget ID (`BSX.Lua.UI/6+`).
+---@param text string # At most 512 UTF-8 bytes, NUL-free (preserves newlines and overflows via `copy_list_items`).
+---@param r_or_color? number|BsxColor
+---@param g? number
+---@param b? number
+---@param a? number
+---@return integer widget_id
+function ui_panel:text_wrapped(text, r_or_color, g, b, a) end
+
+---Append a labeled horizontal section divider (`BSX.Lua.UI/6+`).
+---@param label string # Nonempty UTF-8 label, at most 127 bytes.
+---@return integer widget_id
+function ui_panel:separator_text(label) end
+
+---Insert vertical spacing between widgets (`BSX.Lua.UI/6+`).
+---@return integer widget_id
+function ui_panel:spacing() end
+
+---Indent subsequent widgets horizontally (`BSX.Lua.UI/6+`; `0` or omitted uses default indent spacing).
+---@param px? number # Pixel width in `0..512`.
+---@return integer widget_id
+function ui_panel:indent(px) end
+
+---Undo a previous `indent` call (`BSX.Lua.UI/6+`; `0` or omitted uses default indent spacing).
+---@param px? number # Pixel width in `0..512`.
+---@return integer widget_id
+function ui_panel:unindent(px) end
+
+---Begin a disabled widget scope (`BSX.Lua.UI/6+`; pair with `end_disabled`). Toggle dynamically with `set_value(id, bool)`.
+---@param disabled? boolean # Default `true`.
+---@return integer widget_id
+function ui_panel:begin_disabled(disabled) end
+
+---End the current disabled widget scope (`BSX.Lua.UI/6+`).
+---@return integer widget_id
+function ui_panel:end_disabled() end
+
+---Begin a borderless 2-column aligned form layout (`BSX.Lua.UI/6+`; pair with `end_form`).
+---@param label_width? number # Optional left label column width in `0..600` (`0` = auto).
+---@return integer widget_id
+function ui_panel:begin_form(label_width) end
+
+---Start a new row in the active form with a left-aligned label cell and move to the stretch control cell (`BSX.Lua.UI/6+`).
+---@param label string # UTF-8 label, at most 127 bytes (may be `""`).
+---@return integer widget_id
+function ui_panel:form_row(label) end
+
+---End the active form layout (`BSX.Lua.UI/6+`).
+---@return integer widget_id
+function ui_panel:end_form() end
+
 ---@class BsxListboxItem
 ---@field label string # Nonempty item label, at most 127 UTF-8 bytes.
 ---@field category? string # Optional category filter tag, at most 63 UTF-8 bytes.
@@ -1236,7 +1288,7 @@ function ui_panel:listbox(label, items, opts_or_cb, callback) end
 ---@return integer widget_id
 function ui_panel:set_next_width(width) end
 
----@alias BsxUiColorTarget 'text'|'button'|'child_bg'|'frame_bg'|'header'|'text_disabled'|'button_hovered'|'button_active'|'header_hovered'|'header_active'|'border'
+---@alias BsxUiColorTarget 'text'|'button'|'child_bg'|'frame_bg'|'header'|'text_disabled'|'button_hovered'|'button_active'|'header_hovered'|'header_active'|'border'|'window_bg'|'title_bg'|'checkmark'|'slider_grab'|'slider_grab_active'|'tab'|'tab_hovered'|'tab_active'
 
 ---Push an ImGui style color override for subsequent widgets on this panel (`BSX.Lua.UI/5+`; auto-unwound at panel end).
 ---@param target BsxUiColorTarget
@@ -1257,6 +1309,11 @@ function ui_panel:pop_color(count) end
 ---@field text? BsxColor # Primary text color.
 ---@field border? BsxColor # Border color.
 ---@field header? BsxColor # Section/selectable header color.
+---@field window_bg? BsxColor # Floating HUD window background color (`BSX.Lua.UI/6+`).
+---@field title_bg? BsxColor # Floating HUD active title bar color (`BSX.Lua.UI/6+`).
+---@field checkmark? BsxColor # Checkbox checkmark color (`BSX.Lua.UI/6+`).
+---@field slider_grab? BsxColor # Slider grab handle color (`BSX.Lua.UI/6+`).
+---@field tab? BsxColor # Tab bar item color (`BSX.Lua.UI/6+`).
 
 ---Configure a per-panel color theme (`BSX.Lua.UI/5+`; nil clears theme; consumes 0 widget slots).
 ---@param theme? BsxPanelTheme
@@ -1269,11 +1326,12 @@ function ui_panel:clear() end
 
 ---Configure or toggle pinned mini HUD behavior for this panel (visible even when the main overlay menu is closed).
 ---@param pinned boolean # True to show as an always-on HUD panel, false for normal menu-only panel.
----@param alpha? number # Optional background alpha in 0..1.
+---@param alpha_or_opts? number|BsxHudOptions # Optional background alpha in 0..1, or full options table (`BSX.Lua.UI/6+`).
 ---@param x? number # Optional initial/updated screen X coordinate (-1..16384).
 ---@param y? number # Optional initial/updated screen Y coordinate (-1..16384).
+---@param opts? BsxHudOptions # Optional sizing/flag table (`width`, `height`, `resizable`, `title_bar`) on `BSX.Lua.UI/6+`.
 ---@return boolean updated
-function ui_panel:set_hud(pinned, alpha, x, y) end
+function ui_panel:set_hud(pinned, alpha_or_opts, x, y, opts) end
 
 ---Toggle solo HUD mode for this panel (when true, hides the main BSX overlay window while open so this floating panel has the screen). Promoting a docked panel with `set_solo(true)` also pops it out as a floating HUD panel.
 ---@param solo boolean # True to enable solo mode, false to show the main BSX window normally.
@@ -1297,6 +1355,10 @@ function ui_panel:active() end
 ---@field y? number # Initial screen Y position (-1..16384).
 ---@field w? number # Optional initial window width in pixels (0 for auto-resize, or 120..4096 for a resizable floating window).
 ---@field h? number # Optional initial window height in pixels (0 for auto-resize, or 80..4096 for a resizable floating window).
+---@field width? number # Initial/updated HUD width in `0..16384` (`0` = auto-fit; `BSX.Lua.UI/6+`).
+---@field height? number # Initial/updated HUD height in `0..16384` (`0` = auto-fit; `BSX.Lua.UI/6+`).
+---@field resizable? boolean # Allow user resizing of the floating HUD window (`BSX.Lua.UI/6+`).
+---@field title_bar? boolean # Set `false` to hide the floating HUD title bar (`BSX.Lua.UI/6+`).
 
 ---@class BsxUi # Bounded retained overlay panels for scripts (Lua API 4+; absent from console).
 local ui = {}
@@ -1385,6 +1447,81 @@ function ui.mcm(title_or_opts, schema) end
 
 ---@type BsxUi
 bsx.ui = {}
+
+---@class BsxCustomUiEvent
+---@field doc_id string # Mounted document ID that emitted this event.
+---@field surface_id string # Surface ID containing the source node.
+---@field node_id string # Node ID that emitted the event (or empty string for surface-level events).
+---@field kind string # Event kind (`'click'`, `'change'`, `'select'`, `'xy'`, `'close'`, `'drag'`, `'hotkey'`, etc.).
+---@field value? boolean|number|string|table # Decoded `value` field from the event payload, if present.
+---@field x? number # Decoded `x` coordinate or value from the event payload, if present.
+---@field y? number # Decoded `y` coordinate or value from the event payload, if present.
+---@field action? string # Decoded `action` string from button or radial menu payloads, if present.
+---@field raw table|string|number|boolean # Decoded JSON payload table/value (or raw JSON string if non-JSON).
+
+---@class BsxCustomUi # Declarative GPU vector UI framework (`BSX.CustomUI/1`, schema `"bsx.ui/1"`, Lua API 4+; absent from console).
+bsx.custom_ui = {}
+
+---Return true when `BSX.CustomUI/1` is available (BSX Overlay enabled and loaded). Safe, Lua API 4+.
+---@return boolean available
+function bsx.custom_ui.available() end
+
+---Parse and mount a `"bsx.ui/1"` document from a UTF-8 JSON string or Lua table; sets `asset_root_utf8` to the script folder. Safe, Lua API 4+.
+---@param doc_id string # Document identifier (1..64 safe ASCII chars `[A-Za-z0-9_.-]`, no `..`).
+---@param json_or_table string|table # UTF-8 `"bsx.ui/1"` JSON string (<= 256 KiB) or Lua table serialized to JSON.
+---@return boolean ok
+---@return string? err
+function bsx.custom_ui.mount(doc_id, json_or_table) end
+
+---Read a `"bsx.ui/1"` JSON file confined inside the script folder (<= 256 KiB, rejects `..` traversal) and mount it. Safe, Lua API 4+.
+---@param doc_id string # Document identifier (1..64 safe ASCII chars `[A-Za-z0-9_.-]`, no `..`).
+---@param rel_path? string # Relative path inside the script folder (defaults to `'ui.json'`).
+---@return boolean ok
+---@return string? err
+function bsx.custom_ui.mount_file(doc_id, rel_path) end
+
+---Unmount a mounted custom UI document and detach its event handlers. Safe, Lua API 4+.
+---@param doc_id string # Document identifier to unmount.
+---@return boolean removed
+function bsx.custom_ui.unmount(doc_id) end
+
+---Shallow-merge top-level state keys into a mounted custom UI document's reactive state store. Safe, Lua API 4+.
+---@param doc_id string # Mounted document identifier.
+---@param state_table_or_json table|string # Lua table or UTF-8 JSON object string (<= 256 KiB).
+---@return boolean ok
+---@return string? err
+function bsx.custom_ui.set_state(doc_id, state_table_or_json) end
+
+---Show a surface inside a mounted custom UI document. Safe, Lua API 4+.
+---@param doc_id string # Mounted document identifier.
+---@param surface_id string # Surface identifier within the document.
+---@return boolean ok
+function bsx.custom_ui.show(doc_id, surface_id) end
+
+---Hide a surface inside a mounted custom UI document. Safe, Lua API 4+.
+---@param doc_id string # Mounted document identifier.
+---@param surface_id string # Surface identifier within the document.
+---@return boolean ok
+function bsx.custom_ui.hide(doc_id, surface_id) end
+
+---Toggle visibility of a surface inside a mounted custom UI document; returns the new visibility state. Safe, Lua API 4+.
+---@param doc_id string # Mounted document identifier.
+---@param surface_id string # Surface identifier within the document.
+---@return boolean visible
+---@return string? err
+function bsx.custom_ui.toggle(doc_id, surface_id) end
+
+---Return true when a custom UI surface is currently visible. Safe, Lua API 4+.
+---@param doc_id string # Mounted document identifier.
+---@param surface_id string # Surface identifier within the document.
+---@return boolean visible
+function bsx.custom_ui.is_visible(doc_id, surface_id) end
+
+---Subscribe to custom UI events for `doc_id`; callbacks run on the game `FRAME` thread. Safe, Lua API 4+.
+---@param doc_id string # Document identifier to observe.
+---@param callback fun(event: BsxCustomUiEvent) # Invoked on `FRAME` for each drained event matching `doc_id`.
+---@return BsxHandle handle # Cancel with `handle:off()` or `bsx.off(handle)`.
+function bsx.custom_ui.on_event(doc_id, callback) end
 
 ---@alias BsxColor string|integer|{ [1]?: number, [2]?: number, [3]?: number, [4]?: number, r?: number, g?: number, b?: number, a?: number }
 

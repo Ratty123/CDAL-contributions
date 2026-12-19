@@ -4,8 +4,11 @@
 #include "font_atlas.hpp"
 #include "hotkey_capture.hpp"
 #include "item_width.hpp"
+#include "overlay.hpp"
 #include "presentation.hpp"
 #include "reshade_cursor.hpp"
+#include "theme.hpp"
+#include <cmath>
 #include <cstring>
 #include <cwchar>
 #include <iostream>
@@ -343,6 +346,114 @@ int main() {
                 ImGui::DestroyContext(render_ctx);
                 ImGui::SetCurrentContext(prev_ctx);
             }
+        }
+        // Phase 1 & 3 interaction checks: resolve_ui_scale, window geometry clamping,
+        // idempotent apply_bsx_style, map_overlay_style_color slots 1..18, ScopedReShadeTheme
+        // push/pop balance & null safety, scaled font atlas rebuild, and Esc guards.
+        {
+            const auto approx = [](float a, float b) { return std::fabs(a - b) < 0.005f; };
+            CHECK(approx(resolve_ui_scale(0, 96, 1080.0f), 1.00f));
+            CHECK(approx(resolve_ui_scale(0, 96, 1440.0f), 1.25f));
+            CHECK(approx(resolve_ui_scale(0, 96, 2160.0f), 1.75f));
+            CHECK(approx(resolve_ui_scale(0, 120, 1080.0f), 1.25f));
+            CHECK(approx(resolve_ui_scale(0, 192, 2160.0f), 2.00f));
+            CHECK(approx(resolve_ui_scale(150, 96, 1080.0f), 1.50f));
+            CHECK(approx(resolve_ui_scale(85, 192, 2160.0f), 0.85f));
+            CHECK(approx(resolve_ui_scale(0, 0, std::numeric_limits<float>::quiet_NaN()), 1.00f));
+            CHECK(ui_font_pixel_size(0.5f) == 14);
+            CHECK(ui_font_pixel_size(0.85f) == 14);
+            CHECK(ui_font_pixel_size(1.0f) == 16);
+            CHECK(ui_font_pixel_size(1.5f) == 24);
+            CHECK(ui_font_pixel_size(3.0f) == 32);
+
+            const WindowGeometry def = default_window_geometry(1280.0f, 720.0f, 1.5f);
+            CHECK(def.valid && def.w <= 1280.0f && def.h <= 720.0f && def.x >= 0.0f && def.y >= 0.0f);
+            const WindowGeometry solo_g = default_solo_drawer_geometry(2560.0f, 1440.0f, 1.25f, 0);
+            CHECK(solo_g.valid && solo_g.w >= 400.0f && solo_g.w <= 2560.0f * 0.40f + 1.0f);
+            CHECK(solo_g.x > 1280.0f && solo_g.x + solo_g.w <= 2560.5f && solo_g.y >= 0.0f && solo_g.y + solo_g.h <= 1440.5f);
+            const WindowGeometry clamped = clamp_window_geometry({true, 2000.0f, 1500.0f, 1200.0f, 900.0f}, 1280.0f, 720.0f, 1.0f);
+            CHECK(clamped.valid && clamped.w <= 1280.0f && clamped.h <= 720.0f);
+            CHECK(clamped.x >= 0.0f && clamped.x + clamped.w <= 1280.5f);
+            CHECK(clamped.y >= 0.0f && clamped.y + clamped.h <= 720.5f);
+
+            CHECK(map_overlay_style_color(11) == ImGuiCol_WindowBg);
+            CHECK(map_overlay_style_color(12) == ImGuiCol_TitleBgActive);
+            CHECK(map_overlay_style_color(13) == ImGuiCol_CheckMark);
+            CHECK(map_overlay_style_color(14) == ImGuiCol_SliderGrab);
+            CHECK(map_overlay_style_color(15) == ImGuiCol_SliderGrabActive);
+            CHECK(map_overlay_style_color(16) == ImGuiCol_Tab);
+            CHECK(map_overlay_style_color(17) == ImGuiCol_TabHovered);
+            CHECK(map_overlay_style_color(18) == ImGuiCol_TabSelected);
+
+            for (OverlayTheme th : {OverlayTheme::CrimsonDark, OverlayTheme::SlateNeutral, OverlayTheme::HighContrast, OverlayTheme::ObsidianGold}) {
+                ImGuiStyle st;
+                apply_bsx_style(st, th, 1.5f, 0.88f);
+                const float r1 = st.WindowRounding;
+                const float p1 = st.WindowPadding.x;
+                apply_bsx_style(st, th, 1.5f, 0.88f);
+                CHECK(st.WindowRounding == r1 && st.WindowPadding.x == p1);
+                CHECK(approx(st.Colors[ImGuiCol_WindowBg].w, 0.88f));
+            }
+
+            // Mock ReShade ImGui function table for ScopedReShadeTheme balance and null safety.
+            struct MockTable {
+                void (*PushStyleColor2)(ImGuiCol, const ImVec4&) = nullptr;
+                void (*PopStyleColor)(int) = nullptr;
+                void (*PushStyleVar)(ImGuiStyleVar, float) = nullptr;
+                void (*PushStyleVar2)(ImGuiStyleVar, const ImVec2&) = nullptr;
+                void (*PopStyleVar)(int) = nullptr;
+            };
+            static int c_bal = 0, v_bal = 0, c_seen = 0, v_seen = 0;
+            c_bal = v_bal = c_seen = v_seen = 0;
+            MockTable full_tbl{
+                [](ImGuiCol, const ImVec4&) { ++c_bal; ++c_seen; },
+                [](int n) { c_bal -= n; },
+                [](ImGuiStyleVar, float) { ++v_bal; ++v_seen; },
+                [](ImGuiStyleVar, const ImVec2&) { ++v_bal; ++v_seen; },
+                [](int n) { v_bal -= n; }
+            };
+            {
+                ScopedReShadeTheme<MockTable> guard(&full_tbl, OverlayTheme::ObsidianGold, 1.25f, 0.90f);
+                CHECK(guard.colors_pushed() > 20 && guard.vars_pushed() > 10);
+                CHECK(c_bal == guard.colors_pushed() && v_bal == guard.vars_pushed());
+            }
+            CHECK(c_bal == 0 && v_bal == 0 && c_seen > 20 && v_seen > 10);
+
+            {
+                ScopedReShadeTheme<MockTable> null_guard(static_cast<const MockTable*>(nullptr), OverlayTheme::SlateNeutral);
+                CHECK(null_guard.colors_pushed() == 0 && null_guard.vars_pushed() == 0);
+            }
+            MockTable partial_tbl;
+            partial_tbl.PushStyleColor2 = [](ImGuiCol, const ImVec4&) { ++c_bal; };
+            partial_tbl.PushStyleVar = [](ImGuiStyleVar, float) { ++v_bal; };
+            // PopStyleColor / PopStyleVar intentionally null: must not push unmatched styles.
+            {
+                c_bal = v_bal = 0;
+                ScopedReShadeTheme<MockTable> guard(&partial_tbl, OverlayTheme::HighContrast);
+                CHECK(guard.colors_pushed() == 0 && guard.vars_pushed() == 0 && c_bal == 0 && v_bal == 0);
+            }
+
+            // Scaled font atlas build + PF-111 buffer release safety.
+            {
+                ImFontAtlas scaled_atlas;
+                std::array<ImFont*, BSX_LUA_FONT_COUNT> sfonts{};
+                ImVector<ImWchar> scjk;
+                build_overlay_font_atlas(&scaled_atlas, FontProfile::Base, nullptr, sfonts, scjk, 1.25f);
+                unsigned char* spx = nullptr;
+                int sw = 0, sh = 0;
+                scaled_atlas.GetTexDataAsRGBA32(&spx, &sw, &sh);
+                CHECK(spx != nullptr && sw > 0 && sh > 0 && sw <= 4096 && sh <= 4096);
+                CHECK(sfonts[BSX_LUA_FONT_DEFAULT] != nullptr);
+                CHECK(sfonts[BSX_LUA_FONT_DEFAULT]->FontSize >= 18.0f || sfonts[BSX_LUA_FONT_DEFAULT]->FontSize == 13.0f);
+                release_font_atlas_cpu_buffers(&scaled_atlas, scjk);
+                CHECK(scaled_atlas.PackIdMouseCursors >= 0 && scaled_atlas.PackIdMouseCursors < scaled_atlas.CustomRects.Size);
+            }
+
+            // Esc close guard checks.
+            CHECK(should_esc_close_overlay(true, false, false, false, true));
+            CHECK(!should_esc_close_overlay(true, true, false, false, true));
+            CHECK(!should_esc_close_overlay(true, false, true, false, true));
+            CHECK(!should_esc_close_overlay(true, false, false, true, true));
         }
         ImGui::DestroyContext(context);
         std::cout << "PASS overlay interaction: provider detection, submission ring, queued keyboard/Unicode/raw mouse, deduplication, focus/close/overflow, frame data\n";

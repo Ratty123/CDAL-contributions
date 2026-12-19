@@ -1,0 +1,145 @@
+{
+  "schema": "bsx.ui/1",
+  "id": "{{KEY}}",
+  "title": "{{NAME}}",
+  "theme": {
+    "preset": "cdal_dark",
+    "bg": "#0D1015F5",
+    "bg_gradient_end": "#11151BF7",
+    "surface": "#171B22F5",
+    "accent": "#F04B60FF",
+    "accent_secondary": "#D7263DFF",
+    "text": "#F1F2F4FF",
+    "text_muted": "#A0A7B2FF",
+    "border": "#2A2F38FF",
+    "border_width": 1,
+    "radius": 4,
+    "shadow_alpha": 0,
+    "shadow_size": 0,
+    "padding": 14,
+    "spacing": 10,
+    "font": "",
+    "font_size": 14
+  },
+  "fonts": [],
+  "surfaces": [
+    {
+      "id": "main_drawer",
+      "kind": "drawer",
+      "title": "{{NAME}}",
+      "anchor": "center_right",
+      "x": -20,
+      "y": 0,
+      "w": 360,
+      "h": 440,
+      "draggable": true,
+      "resizable": true,
+      "interactive": true,
+      "closable": true,
+      "show_title_bar": true,
+      "hotkey": "f8",
+      "animation": {
+        "enter": "slide_right",
+        "duration_ms": 200
+      },
+      "children": [
+        {
+          "id": "card_controls",
+          "kind": "card",
+          "title": "Controls",
+          "children": [
+            {
+              "id": "tgl_enabled",
+              "kind": "toggle",
+              "label": "Enable HUD Gauge",
+              "bind": "enabled",
+              "default_value": true
+            },
+            {
+              "id": "sld_intensity",
+              "kind": "slider",
+              "label": "Intensity",
+              "bind": "intensity",
+              "min": 0,
+              "max": 100,
+              "step": 1,
+              "format": "%.0f%%",
+              "default_value": 72
+            },
+            {
+              "id": "seg_profile",
+              "kind": "segmented",
+              "label": "Profile",
+              "bind": "profile",
+              "options": ["Balanced", "Cinematic", "Minimal"],
+              "default_value": "Balanced"
+            }
+          ]
+        },
+        {
+          "id": "div_footer",
+          "kind": "divider"
+        },
+        {
+          "id": "row_actions",
+          "kind": "row",
+          "spacing": 8,
+          "children": [
+            {
+              "id": "btn_apply",
+              "kind": "button",
+              "label": "Apply",
+              "variant": "primary",
+              "action": "apply",
+              "flex": 1
+            },
+            {
+              "id": "btn_reset",
+              "kind": "button",
+              "label": "Reset",
+              "variant": "ghost",
+              "action": "reset"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "status_hud",
+      "kind": "hud",
+      "title": "{{NAME}} HUD",
+      "anchor": "bottom_right",
+      "x": -28,
+      "y": -28,
+      "w": 132,
+      "h": 132,
+      "draggable": true,
+      "resizable": false,
+      "interactive": false,
+      "closable": false,
+      "show_title_bar": false,
+      "visible_when": "state.enabled",
+      "animation": {
+        "enter": "fade",
+        "duration_ms": 160
+      },
+      "children": [
+        {
+          "id": "ring_intensity",
+          "kind": "ring",
+          "label": "Power",
+          "bind": "intensity",
+          "min": 0,
+          "max": 100,
+          "value": 72,
+          "start_angle": -135,
+          "end_angle": 135,
+          "radius": 44,
+          "thickness": 8,
+          "glow": true,
+          "show_value": true
+        }
+      ]
+    }
+  ]
+}

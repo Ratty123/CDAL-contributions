@@ -11987,6 +11987,7 @@ void setup_modules(lua_State* L, int globals) {
         if (!script(L).console) {
             setup_bus_module(L, lua_gettop(L));
             setup_ui_module(L, lua_gettop(L));
+            setup_custom_ui_module(L, lua_gettop(L));
             setup_audio_module(L, lua_gettop(L));
             setup_tween_module(L, lua_gettop(L));
         }

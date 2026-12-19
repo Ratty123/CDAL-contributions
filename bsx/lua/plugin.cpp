@@ -68,6 +68,9 @@ extern "C" BSX_EXPORT int bsx_plugin_load(const bsx_interface* api) {
         if (api->register_service(api->self, BSX_LUA_UI_SERVICE_V5, next->ui_v5_service()) != BSX_OK) {
             api->set_status(api->self, "off: cannot register BSX.Lua.UI/5"); return 0;
         }
+        if (api->register_service(api->self, BSX_LUA_UI_SERVICE_V6, next->ui_v6_service()) != BSX_OK) {
+            api->set_status(api->self, "off: cannot register BSX.Lua.UI/6"); return 0;
+        }
         if (api->register_service(api->self, BSX_LUA_TOAST_SERVICE, next->toast_service()) != BSX_OK) {
             api->set_status(api->self, "off: cannot register BSX.Lua.Toast/1"); return 0;
         }

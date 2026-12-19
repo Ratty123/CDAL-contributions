@@ -4,7 +4,9 @@
 #include "hotkey_capture.hpp"
 #include "item_width.hpp"
 #include "reshade_cursor.hpp"
+#include "theme.hpp"
 #include <algorithm>
+#include <cmath>
 #include <Psapi.h>
 #include <imgui.h>
 #include <reshade_events.hpp>
@@ -18,6 +20,10 @@ namespace bsx::overlay {
 namespace {
 const imgui_function_table_19191* table = nullptr;
 bool cursor_fallback_logged = false;
+thread_local bool g_reset_hud_pos = false;
+thread_local float g_hud_vw = 1920.0f, g_hud_vh = 1080.0f;
+thread_local int g_disabled_alpha_depth = 0;
+thread_local uint64_t g_disabled_alpha_mask = 0;
 thread_local bool clamp_item_widths = false;
 struct ScopedItemWidthClamp {
     bool prev;
@@ -37,33 +43,12 @@ void fit_labeled_item_width(const char* label) {
     const float fitted = fit_labeled_width(planned_w, avail_x, label_w, table->GetStyle().ItemInnerSpacing.x);
     if (fitted < planned_w) table->SetNextItemWidth(fitted);
 }
-struct ScopedStylePop {
-    int count = 0;
-    ~ScopedStylePop() {
-        if (count > 0 && table && table->PopStyleColor) table->PopStyleColor(count);
-    }
-};
 struct ScopedWindowEnd {
     bool active = false;
     ~ScopedWindowEnd() {
         if (active && table && table->End) table->End();
     }
 };
-ImGuiCol map_style_color(int kind) noexcept {
-    switch (kind) {
-    case 1: return ImGuiCol_Button;
-    case 2: return ImGuiCol_ChildBg;
-    case 3: return ImGuiCol_FrameBg;
-    case 4: return ImGuiCol_Header;
-    case 5: return ImGuiCol_TextDisabled;
-    case 6: return ImGuiCol_ButtonHovered;
-    case 7: return ImGuiCol_ButtonActive;
-    case 8: return ImGuiCol_HeaderHovered;
-    case 9: return ImGuiCol_HeaderActive;
-    case 10: return ImGuiCol_Border;
-    default: return ImGuiCol_Text;
-    }
-}
 void draw(reshade::api::effect_runtime* runtime) {
     if (!app || app->off || !app->startup.ready()) return;
     try {
@@ -246,7 +231,7 @@ void draw(reshade::api::effect_runtime* runtime) {
             [](int idx, const float col[4]) {
                 if (table->PushStyleColor2) {
                     const ImVec4 v = col ? ImVec4(col[0], col[1], col[2], col[3]) : ImVec4(1.0f, 1.0f, 1.0f, 1.0f);
-                    table->PushStyleColor2(map_style_color(idx), v);
+                    table->PushStyleColor2(map_overlay_style_color(idx), v);
                 }
             },
             [](int count) {
@@ -265,32 +250,133 @@ void draw(reshade::api::effect_runtime* runtime) {
             },
             [] {
                 if (table->EndCombo) table->EndCombo();
+            },
+            [] {
+                if (table->SetKeyboardFocusHere) table->SetKeyboardFocusHere(0);
+            },
+            [](const char* label, int* v, int vmin, int vmax, const char* fmt) {
+                const auto s = shape_imgui_label(label);
+                fit_labeled_item_width(s.c_str());
+                return table->SliderInt && table->SliderInt(s.c_str(), v, vmin, vmax, (fmt && fmt[0]) ? fmt : "%d", 0);
+            },
+            [](const char* text) {
+                const auto s = shape_imgui_text(text);
+                if (table->PushTextWrapPos && table->PopTextWrapPos) {
+                    table->PushTextWrapPos(0.0f);
+                    table->TextUnformatted(s.c_str(), nullptr);
+                    table->PopTextWrapPos();
+                } else if (table->TextUnformatted) {
+                    table->TextUnformatted(s.c_str(), nullptr);
+                }
+            },
+            [](const char* label) {
+                const auto s = shape_imgui_label(label);
+                if (table->SeparatorText) {
+                    table->SeparatorText(s.c_str());
+                } else {
+                    if (table->Separator) table->Separator();
+                    if (s.c_str()[0] != '\0' && table->TextUnformatted) table->TextUnformatted(s.c_str(), nullptr);
+                }
+            },
+            [] { if (table->Spacing) table->Spacing(); },
+            [](float width) { if (table->Indent) table->Indent(width); },
+            [](float width) { if (table->Unindent) table->Unindent(width); },
+            [](bool disabled) {
+                if (table->BeginDisabled && table->EndDisabled) {
+                    table->BeginDisabled(disabled);
+                } else {
+                    const bool pushed = disabled && table->PushStyleVar && table->PopStyleVar;
+                    if (pushed) table->PushStyleVar(ImGuiStyleVar_Alpha, 0.55f);
+                    if (g_disabled_alpha_depth < 64) {
+                        const uint64_t bit = uint64_t{1} << g_disabled_alpha_depth;
+                        if (pushed) g_disabled_alpha_mask |= bit;
+                        else g_disabled_alpha_mask &= ~bit;
+                    }
+                    ++g_disabled_alpha_depth;
+                }
+            },
+            [] {
+                if (table->BeginDisabled && table->EndDisabled) {
+                    table->EndDisabled();
+                } else if (g_disabled_alpha_depth > 0) {
+                    --g_disabled_alpha_depth;
+                    if (g_disabled_alpha_depth < 64) {
+                        const uint64_t bit = uint64_t{1} << g_disabled_alpha_depth;
+                        if ((g_disabled_alpha_mask & bit) != 0 && table->PopStyleVar) {
+                            table->PopStyleVar(1);
+                        }
+                        g_disabled_alpha_mask &= ~bit;
+                    }
+                }
+            },
+            [](const char* str_id, float label_width) {
+                if (!table->BeginTable) return false;
+                const bool ok = table->BeginTable(str_id, 2,
+                    ImGuiTableFlags_NoBordersInBody | ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_NoSavedSettings,
+                    ImVec2(0.0f, 0.0f), 0.0f);
+                if (ok && table->TableSetupColumn) {
+                    if (label_width > 0.0f) {
+                        table->TableSetupColumn("##fl", ImGuiTableColumnFlags_WidthFixed, label_width, 0);
+                        table->TableSetupColumn("##fc", ImGuiTableColumnFlags_WidthStretch, 1.0f, 0);
+                    } else {
+                        table->TableSetupColumn("##fl", ImGuiTableColumnFlags_WidthStretch, 0.38f, 0);
+                        table->TableSetupColumn("##fc", ImGuiTableColumnFlags_WidthStretch, 0.62f, 0);
+                    }
+                }
+                return ok;
             }};
+        const float vw = io.DisplaySize.x > 0.0f ? io.DisplaySize.x : 1920.0f;
+        const float vh = io.DisplaySize.y > 0.0f ? io.DisplaySize.y : 1080.0f;
+        app->last_viewport_w = vw;
+        app->last_viewport_h = vh;
+        const float ui_scale = resolve_ui_scale(app->config.ui_scale_pct, 96u, vh);
+        app->current_ui_scale = ui_scale;
+        if (app->close_solo_requested.exchange(false, std::memory_order_acq_rel)) {
+            app->open_solo_owners.clear();
+            app->sync_surface_flags();
+        }
+        const bool any_interactive = menu_interactive || app->has_interactive_solo.load(std::memory_order_relaxed);
+        const float base_alpha = static_cast<float>(std::clamp(app->config.overlay_alpha, 50, 100)) / 100.0f;
+        const bool was_capturing = app->capturing_hotkey;
+        const bool reset_now = app->reset_layout_requested;
+        if (reset_now) app->reset_layout_requested = false;
         if (show_main_window) {
             bool open = true;
             const float bg_alpha = menu_play
                 ? (static_cast<float>(std::clamp(app->config.pinned_alpha, 20, 100)) / 100.0f)
-                : 1.0f;
+                : base_alpha;
             const ImGuiWindowFlags win_flags = menu_play
                 ? (ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoFocusOnAppearing)
                 : 0;
-            table->SetNextWindowSize(ImVec2(1080, 680), ImGuiCond_FirstUseEver);
-            table->SetNextWindowBgAlpha(bg_alpha);
-            ScopedStylePop style_guard;
-            if (table->PushStyleColor2 && table->PopStyleColor) {
-                table->PushStyleColor2(ImGuiCol_WindowBg, ImVec4(0.075f, 0.082f, 0.102f, bg_alpha * 0.96f));
-                table->PushStyleColor2(ImGuiCol_ChildBg, ImVec4(0.095f, 0.104f, 0.128f, bg_alpha * 0.94f));
-                table->PushStyleColor2(ImGuiCol_FrameBg, ImVec4(0.135f, 0.148f, 0.180f, 1.00f));
-                table->PushStyleColor2(ImGuiCol_Button, ImVec4(0.175f, 0.190f, 0.232f, 1.00f));
-                table->PushStyleColor2(ImGuiCol_Header, ImVec4(0.200f, 0.215f, 0.260f, 0.90f));
-                table->PushStyleColor2(ImGuiCol_TitleBgActive, ImVec4(0.145f, 0.068f, 0.084f, 1.00f));
-                style_guard.count = 6;
-            }
+            const WindowGeometry geom = reset_now
+                ? default_window_geometry(vw, vh, ui_scale)
+                : clamp_window_geometry(app->window_geometry, vw, vh, ui_scale);
+            const ImGuiCond geom_cond = reset_now ? ImGuiCond_Always : ImGuiCond_FirstUseEver;
+            if (table->SetNextWindowPos) table->SetNextWindowPos(ImVec2(geom.x, geom.y), geom_cond, ImVec2(0.0f, 0.0f));
+            if (table->SetNextWindowSize) table->SetNextWindowSize(ImVec2(geom.w, geom.h), geom_cond);
+            if (table->SetNextWindowBgAlpha) table->SetNextWindowBgAlpha(bg_alpha);
+            ScopedReShadeTheme<imgui_function_table_19191> theme_guard(table, app->config.theme, ui_scale, bg_alpha);
             {
                 ScopedWindowEnd win_guard{true};
                 const std::string raw_title = std::string(tr(app->locale.display_index, StrId::WindowTitle)) + "###BSX status";
                 const auto win_title = shape_imgui_label(raw_title.c_str());
                 if (table->Begin(win_title.c_str(), menu_play ? nullptr : &open, win_flags)) {
+                    if (menu_interactive && table->GetWindowPos && table->GetWindowSize) {
+                        const ImVec2 pos = table->GetWindowPos();
+                        const ImVec2 sz = table->GetWindowSize();
+                        if (std::isfinite(pos.x) && std::isfinite(pos.y) && std::isfinite(sz.x) && std::isfinite(sz.y) &&
+                            sz.x >= 260.0f && sz.y >= 180.0f) {
+                            const bool changed = !app->window_geometry.valid ||
+                                std::fabs(pos.x - app->window_geometry.x) > 1.5f ||
+                                std::fabs(pos.y - app->window_geometry.y) > 1.5f ||
+                                std::fabs(sz.x - app->window_geometry.w) > 1.5f ||
+                                std::fabs(sz.y - app->window_geometry.h) > 1.5f;
+                            if (changed) {
+                                app->window_geometry = {true, pos.x, pos.y, sz.x, sz.y};
+                                app->hud_positions_dirty = true;
+                            }
+                        }
+                    }
                     ScopedItemWidthClamp clamp(true);
                     replay_ui(*app, widgets);
                 }
@@ -301,6 +387,16 @@ void draw(reshade::api::effect_runtime* runtime) {
                 app->solo_show_main = false;
                 app->clear_input = true;
                 app->capturing_hotkey = false;
+            } else {
+                const bool popup_open = table->IsPopupOpen && table->IsPopupOpen("", ImGuiPopupFlags_AnyPopupId);
+                const bool esc_pressed = table->IsKeyPressed && table->IsKeyPressed(ImGuiKey_Escape, false);
+                const bool f_pressed = table->IsKeyPressed && table->IsKeyPressed(ImGuiKey_F, false);
+                if (should_esc_close_overlay(menu_interactive, io.WantTextInput, popup_open, was_capturing, esc_pressed)) {
+                    apply_esc_close(*app);
+                } else if (menu_interactive && app->active_tab == 1 && !was_capturing && !popup_open &&
+                           io.KeyCtrl && f_pressed) {
+                    app->focus_mods_search = true;
+                }
             }
         }
         if (want_solo_bar) {
@@ -332,37 +428,66 @@ void draw(reshade::api::effect_runtime* runtime) {
             }
         }
         if (want_hud) {
-            auto begin_hud = [](const char* title, float alpha, float x, float y, float w, float h, bool interactive,
-                                float* out_x, float* out_y) -> bool {
-                table->SetNextWindowBgAlpha(alpha);
-                if (x >= 0.0f && y >= 0.0f) table->SetNextWindowPos(ImVec2(x, y), ImGuiCond_FirstUseEver, ImVec2(0, 0));
-                else table->SetNextWindowPos(ImVec2(24.0f, 24.0f), ImGuiCond_FirstUseEver, ImVec2(0, 0));
-                const bool sized = (w > 0.0f || h > 0.0f);
-                if (sized) {
-                    table->SetNextWindowSize(ImVec2(w > 0.0f ? w : 420.0f, h > 0.0f ? h : 320.0f), ImGuiCond_FirstUseEver);
+            ScopedReShadeTheme<imgui_function_table_19191> theme_guard(table, app->config.theme, ui_scale, base_alpha);
+            auto begin_hud_v2 = [](const HudWindowSpec& spec, float* out_x, float* out_y,
+                                   float* out_w, float* out_h) -> bool {
+                table->SetNextWindowBgAlpha(spec.alpha);
+                const ImGuiCond pcond = g_reset_hud_pos ? ImGuiCond_Always : ImGuiCond_FirstUseEver;
+                const float safe_x = spec.x >= 0.0f ? (std::min)(spec.x, (std::max)(0.0f, g_hud_vw - 80.0f)) : 24.0f;
+                const float safe_y = spec.y >= 0.0f ? (std::min)(spec.y, (std::max)(0.0f, g_hud_vh - 48.0f)) : 24.0f;
+                table->SetNextWindowPos(ImVec2(safe_x, safe_y), pcond, ImVec2(0, 0));
+                const bool explicit_size = spec.w >= 120.0f || spec.h >= 60.0f;
+                if (explicit_size && table->SetNextWindowSize) {
+                    const float req_w = spec.w > 0.0f ? spec.w : 420.0f;
+                    const float req_h = spec.h > 0.0f ? spec.h : 320.0f;
+                    const float cw = (std::min)(req_w, g_hud_vw > 0.0f ? g_hud_vw : req_w);
+                    const float ch = (std::min)(req_h, g_hud_vh > 0.0f ? g_hud_vh : req_h);
+                    table->SetNextWindowSize(ImVec2(cw, ch), pcond);
                 }
-                const ImGuiWindowFlags flags = interactive
-                    ? (sized ? ImGuiWindowFlags_NoFocusOnAppearing
-                             : (ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoFocusOnAppearing))
-                    : (ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
-                       ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoNav |
-                       (sized ? 0 : ImGuiWindowFlags_AlwaysAutoResize) | ImGuiWindowFlags_NoFocusOnAppearing);
-                const auto shaped = shape_imgui_label(title);
-                const bool ok = table->Begin(shaped.c_str(), nullptr, flags);
+                ImGuiWindowFlags flags = ImGuiWindowFlags_NoFocusOnAppearing;
+                if (spec.no_title_bar) flags |= ImGuiWindowFlags_NoTitleBar;
+                if (!spec.interactive) {
+                    flags |= ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
+                             ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoNav;
+                } else if (!spec.resizable && !explicit_size) {
+                    flags |= ImGuiWindowFlags_NoResize;
+                }
+                if (!spec.resizable && !explicit_size) {
+                    flags |= ImGuiWindowFlags_AlwaysAutoResize;
+                }
+                const auto shaped = shape_imgui_label(spec.title);
+                const bool ok = table->Begin(shaped.c_str(), spec.interactive ? spec.open_flag : nullptr, flags);
                 if (ok) {
-                    clamp_item_widths = sized;
+                    clamp_item_widths = explicit_size;
                     if (out_x && out_y && table->GetWindowPos) {
                         const ImVec2 pos = table->GetWindowPos();
                         *out_x = pos.x;
                         *out_y = pos.y;
                     }
+                    if (out_w && out_h && table->GetWindowSize) {
+                        const ImVec2 sz = table->GetWindowSize();
+                        *out_w = sz.x;
+                        *out_h = sz.y;
+                    }
                 }
                 return ok;
             };
             auto end_hud = [] { clamp_item_widths = false; table->End(); };
-            draw_hud_panels(*app, widgets, begin_hud, end_hud);
+            g_reset_hud_pos = reset_now;
+            g_hud_vw = vw > 0.0f ? vw : 1920.0f;
+            g_hud_vh = vh > 0.0f ? vh : 1080.0f;
+            draw_hud_panels_v2(*app, widgets, begin_hud_v2, end_hud);
+            g_reset_hud_pos = false;
+            if (!show_main_window && any_interactive) {
+                const bool popup_open = table->IsPopupOpen && table->IsPopupOpen("", ImGuiPopupFlags_AnyPopupId);
+                const bool esc_pressed = table->IsKeyPressed && table->IsKeyPressed(ImGuiKey_Escape, false);
+                if (should_esc_close_overlay(any_interactive, io.WantTextInput, popup_open, was_capturing, esc_pressed)) {
+                    apply_esc_close(*app);
+                }
+            }
         }
         if (want_toasts) {
+            ScopedReShadeTheme<imgui_function_table_19191> theme_guard(table, app->config.theme, ui_scale, base_alpha);
             auto begin_toast = [](const char* id, float alpha, float right_x, float y, float* out_h) -> bool {
                 table->SetNextWindowBgAlpha(alpha);
                 table->SetNextWindowPos(ImVec2(right_x, y), ImGuiCond_Always, ImVec2(1.0f, 0.0f));
@@ -384,7 +509,6 @@ void draw(reshade::api::effect_runtime* runtime) {
                 }
             };
             auto end_toast = [] { table->End(); };
-            const float vw = table->GetIO().DisplaySize.x > 0.0f ? table->GetIO().DisplaySize.x : 1920.0f;
             draw_toasts(*app, begin_toast, text_line, end_toast, vw);
         }
         if (want_draws && table->GetForegroundDrawList) {
@@ -490,12 +614,12 @@ void draw(reshade::api::effect_runtime* runtime) {
         }
         // ReShade owns this ImGui context. Query the same frame and function
         // table used for replay, after all interactive items have been drawn.
-        const bool hovered = menu_interactive && (table->IsWindowHovered(ImGuiHoveredFlags_AnyWindow) ||
-                                                   table->IsAnyItemHovered() || table->IsAnyItemActive());
+        const bool hovered = any_interactive && (table->IsWindowHovered(ImGuiHoveredFlags_AnyWindow) ||
+                                                 table->IsAnyItemHovered() || table->IsAnyItemActive());
         app->publish_pointer(io.MousePos.x, io.MousePos.y, io.MouseDown, hovered);
         // Replay can close the window or switch to Play. Draw last so script
         // primitives never cover the pointer, even with no active script HUD.
-        if (menu_interactive) {
+        if (any_interactive) {
             CURSORINFO ci{sizeof ci};
             const bool os_visible = GetCursorInfo(&ci) && (ci.flags & CURSOR_SHOWING) != 0 && ci.hCursor != nullptr;
             if (draw_reshade_cursor(*table, app->is_interactive(), os_visible) && !cursor_fallback_logged) {

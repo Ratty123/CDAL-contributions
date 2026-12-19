@@ -3,7 +3,7 @@
   import { type GalleryExample } from "./api";
   import { t } from "./i18n.svelte";
 
-  export type LuaTemplateId = "tweak_pack" | "visual_flow" | "gameplay" | "panel" | "basic";
+  export type LuaTemplateId = "tweak_pack" | "visual_flow" | "custom_ui" | "gameplay" | "panel" | "basic";
 
   export interface NewScriptRequest {
     name: string;
@@ -83,6 +83,14 @@
       badge: () => t("Visual"),
       desc: () => t("Build Trigger -> Condition -> Action rules with a settings menu; generates main.lua automatically."),
       files: "flow.json · main.lua · script.json",
+    },
+    {
+      id: "custom_ui",
+      icon: "star",
+      title: () => "Custom UI Mod (Visual Builder)",
+      badge: () => t("Visual"),
+      desc: () => "Design themed drawers, circular ring HUDs, and radial wheels visually in ui.json with live game preview.",
+      files: "ui.json · main.lua · script.json",
     },
     {
       id: "gameplay",
@@ -231,7 +239,7 @@
                     <Icon name={card.icon} size={15} />
                     <strong>{card.title()}</strong>
                   </span>
-                  <span class="pill small" class:ok={card.id === "tweak_pack" || card.id === "visual_flow"} class:plain={card.id !== "tweak_pack" && card.id !== "visual_flow"}>
+                  <span class="pill small" class:ok={card.id === "tweak_pack" || card.id === "visual_flow" || card.id === "custom_ui"} class:plain={card.id !== "tweak_pack" && card.id !== "visual_flow" && card.id !== "custom_ui"}>
                     {card.badge()}
                   </span>
                 </div>

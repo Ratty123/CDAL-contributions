@@ -1,0 +1,12 @@
+{
+  "name": "{{NAME}}",
+  "author": "{{AUTHOR}}",
+  "version": "1.0.0",
+  "lua_api": 4,
+  "changes": false,
+  "native": false,
+  "uses": ["ui"],
+  "needs_ids": [],
+  "needs_plugins": [],
+  "packs": []
+}

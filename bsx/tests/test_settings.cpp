@@ -53,7 +53,7 @@ int main(int argc, char** argv) {
         { std::ofstream f(overlay); f << "[Overlay]\nDefaultTab=Bogus\nKeepVisible=2\nPinnedAlpha=10\nLanguage=BadCode\n"; }
         const auto o2 = bsx::settings::read(overlay);
         CHECK(o2.warnings.size() == 4);
-        CHECK(o2.warnings[0].find("expected Mods, Status, Console, Log, All, or 0..4") != std::string::npos);
+        CHECK(o2.warnings[0].find("expected Mods, Tools, Status, Console, Log, Settings, Hotkeys, All, or 0..6") != std::string::npos);
         CHECK(o2.warnings[1].find("expected integer 0..1") != std::string::npos);
         CHECK(o2.warnings[2].find("expected integer 20..100") != std::string::npos);
         CHECK(o2.warnings[3].find("expected auto or a game language code") != std::string::npos);
@@ -69,6 +69,23 @@ int main(int argc, char** argv) {
         { std::ofstream f(overlay); f << "[Overlay]\nLanguage=JPN\n"; }
         const auto ov_lang = bsx::settings::read(overlay);
         CHECK(ov_lang.warnings.empty() && ov_lang.get_string("Overlay", "Language", "auto") == "JPN");
+        { std::ofstream f(overlay); f << "[Overlay]\nBackend=detached\nTheme=obsidian_gold\nUiScale=125\nOverlayAlpha=92\nShowDevTabs=1\nDefaultTab=Hotkeys\n"; }
+        const auto ov_new = bsx::settings::read(overlay);
+        CHECK(ov_new.warnings.empty());
+        CHECK(ov_new.get_string("Overlay", "Backend", "auto") == "detached");
+        CHECK(ov_new.get_string("Overlay", "Theme", "crimson") == "obsidian_gold");
+        CHECK(ov_new.get_string("Overlay", "UiScale", "auto") == "125");
+        CHECK(ov_new.get("Overlay", "OverlayAlpha", 96) == 92);
+        CHECK(ov_new.get("Overlay", "ShowDevTabs", 0) == 1);
+        CHECK(ov_new.get_string("Overlay", "DefaultTab", "Mods") == "Hotkeys");
+        { std::ofstream f(overlay); f << "[Overlay]\nBackend=vulkan\nTheme=neon\nUiScale=50\nOverlayAlpha=10\nShowDevTabs=2\n"; }
+        const auto ov_new_bad = bsx::settings::read(overlay);
+        CHECK(ov_new_bad.warnings.size() == 5);
+        CHECK(ov_new_bad.get_string("Overlay", "Backend", "auto") == "auto");
+        CHECK(ov_new_bad.get_string("Overlay", "Theme", "crimson") == "crimson");
+        CHECK(ov_new_bad.get_string("Overlay", "UiScale", "auto") == "auto");
+        CHECK(ov_new_bad.get("Overlay", "OverlayAlpha", 96) == 96);
+        CHECK(ov_new_bad.get("Overlay", "ShowDevTabs", 0) == 0);
         std::cout << "PASS settings: nearest keys, ranges, approval keys, invalid opt-in fallback\n";
         return 0;
     } catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }

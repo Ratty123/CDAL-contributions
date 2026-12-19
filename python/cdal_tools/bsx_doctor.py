@@ -21,7 +21,7 @@ CORE = {"Delay": (0, 3600), "SafeMode": (0, 1), "Keys": (0, 1), "Gamepad": (0, 1
         "Language": "language"}
 LUA = {"Lua": {"TimeBudgetMs": (1, 2000), "MaxScriptMemoryMB": (1, 64), "HotReload": (0, 1), "SnapshotProvider": (0, 1), "ServerCommands": (0, 1), "DevMode": (0, 1)},
        "Console": {"Changes": (0, 1)}}
-OVERLAY = {"Overlay": {"Enabled": (0, 1), "Debug": (0, 1), "StartOpen": (0, 1), "DefaultTab": "tab", "LogLines": (1, 1000), "HdrPaperWhiteNits": (80, 1000), "KeepVisible": (0, 1), "PinnedAlpha": (20, 100), "ToggleKey": "key", "Language": "language"}}
+OVERLAY = {"Overlay": {"Enabled": (0, 1), "Debug": (0, 1), "StartOpen": (0, 1), "DefaultTab": "tab", "LogLines": (1, 1000), "HdrPaperWhiteNits": (80, 1000), "KeepVisible": (0, 1), "PinnedAlpha": (20, 100), "ToggleKey": "key", "Language": "language", "Backend": "backend", "Theme": "theme", "UiScale": "ui_scale", "OverlayAlpha": (50, 100), "ShowDevTabs": (0, 1)}}
 FIELDS = ("name", "version", "author", "needs_ids", "needs_plugins", "packs", "lua_api", "uses", "requires", "changes", "native", "data_only")
 CAPABILITIES = {
     "player": (
@@ -305,10 +305,19 @@ def ini(path: Path, report: Report, schema=None, *, core=False) -> dict:
             expected = "64 lowercase hexadecimal SHA-256 characters"
         elif rule == "key" and not re.fullmatch(r"F(?:[1-9]|1[0-2])|Insert", value):
             expected = "F1..F12 or Insert"
-        elif rule == "tab" and value.lower() not in ("all", "mods", "status", "console", "log", "0", "1", "2", "3", "4"):
-            expected = "Mods, Status, Console, Log, All, or 0..4"
+        elif rule == "tab" and value.lower() not in ("all", "mods", "status", "tools", "console", "log", "settings", "hotkeys", "0", "1", "2", "3", "4", "5", "6"):
+            expected = "Mods, Hotkeys, Settings, Status, Tools, Console, Log, All, or 0..6"
         elif rule == "language" and value.lower() != "auto" and value.upper() not in LANGUAGES:
             expected = "auto or a game language code (" + ", ".join(LANGUAGES) + ")"
+        elif rule == "backend" and value.lower() not in ("auto", "detached", "dx12", "reshade"):
+            expected = "auto, detached, dx12, or reshade"
+        elif rule == "theme" and value.lower() not in ("crimson", "slate", "high_contrast", "obsidian_gold"):
+            expected = "crimson, slate, high_contrast, or obsidian_gold"
+        elif rule == "ui_scale":
+            if value.lower() != "auto":
+                parsed = integer(value)
+                if parsed is None or not 85 <= parsed <= 175:
+                    expected = "auto or integer 85..175"
         if expected:
             warn(f"expected {expected}; default used"); continue
         if duplicate:

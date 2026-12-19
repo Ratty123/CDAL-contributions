@@ -5,7 +5,7 @@ use std::process::ExitCode;
 
 use studio_core::catalog::{Catalog, Filter};
 use studio_core::doctor::State;
-use studio_core::{autoport, bsx_config, build, check, doctor, enroll, features, hookslog, installer, lastrun, loader, mcp, plan, scaffold, scan, status};
+use studio_core::{autoport, bsx_config, build, check, dev_bridge, doctor, enroll, features, hookslog, installer, lastrun, loader, mcp, plan, scaffold, scan, status};
 
 const HELP: &str = "cdal-studio: onboarding and checks for CDAL mod authors
 
@@ -60,10 +60,12 @@ Commands:
       --author <name>
       --dir <parent>       where to make it (default: the current folder)
       --sdk <folder>       the CDAL SDK, written into the build files
-      --template <name>    for bsx: basic (default) or hud; for lua: basic (default), panel, gameplay, tweak_pack or visual_flow
+      --template <name>    for bsx: basic (default) or hud; for lua: basic (default), panel, gameplay, tweak_pack, visual_flow or custom_ui
   bsx-config             Read or update BSX, BSX Lua, and BSX Overlay INI switches cleanly
       --game <bin64>       the game folder, if Steam doesn't know it
       --set <key=value>    set a switch (repeatable), e.g. Lua.DevMode=1 BSX.Delay=5
+  custom-ui <status|push>  Inspect or live-push a bsx.ui/1 document to a running game via DevBridge
+      <ui.json>            for push: path to a ui.json file (optional --owner, --doc, --show)
   mcp                    Start the stdio Model Context Protocol (MCP) server for AI assistants
       --game <bin64>       default game folder for preflight and live logs
       --sdk <folder>       CDAL SDK folder (for bsx.lua types and offline runner)
@@ -138,6 +140,8 @@ impl Args {
             "--source",
             "--set",
             "--run",
+            "--doc",
+            "--show",
         ];
         while let Some(x) = it.next() {
             match x.as_str() {
@@ -925,6 +929,55 @@ fn run(a: &Args) -> Result<ExitCode, String> {
                 }
             }
             Ok(ExitCode::SUCCESS)
+        }
+        "custom-ui" => {
+            let sub = a.pos.first().map(String::as_str).unwrap_or("status");
+            match sub {
+                "status" => {
+                    let st = dev_bridge::custom_ui_status();
+                    if a.json {
+                        print_json(&st);
+                    } else if !st.connected {
+                        eprintln!("offline: {}", st.error.as_deref().unwrap_or("DevBridge unavailable"));
+                    } else {
+                        println!(
+                            "BSX.CustomUI/1 available={} docs={}",
+                            st.available,
+                            st.docs.as_array().map(|v| v.len()).unwrap_or(0)
+                        );
+                    }
+                    Ok(if st.connected && st.ok { ExitCode::SUCCESS } else { ExitCode::from(1) })
+                }
+                "push" => {
+                    let file = a.path(1, "path to ui.json")?;
+                    let raw = std::fs::read_to_string(&file)
+                        .map_err(|e| format!("couldn't read {}: {e}", file.display()))?;
+                    let inferred_doc = serde_json::from_str::<serde_json::Value>(&raw)
+                        .ok()
+                        .and_then(|v| v.get("id").and_then(|s| s.as_str()).map(str::to_string))
+                        .unwrap_or_else(|| "preview".to_string());
+                    let doc_id = a.get("--doc").unwrap_or(&inferred_doc);
+                    let res = dev_bridge::custom_ui_push(
+                        a.get("--owner"),
+                        doc_id,
+                        &raw,
+                        None,
+                        a.get("--show"),
+                    );
+                    if a.json {
+                        print_json(&res);
+                    } else if res.connected && res.ok {
+                        println!(
+                            "pushed {} (owner={}, surface_shown={})",
+                            res.doc_id, res.owner, res.surface_shown
+                        );
+                    } else {
+                        eprintln!("error: {}", res.error.as_deref().unwrap_or("push failed"));
+                    }
+                    Ok(if res.connected && res.ok { ExitCode::SUCCESS } else { ExitCode::from(1) })
+                }
+                other => Err(format!("unknown custom-ui subcommand {other:?}: use status or push")),
+            }
         }
         "mcp" => {
             let cfg = mcp::McpConfig {

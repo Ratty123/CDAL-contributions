@@ -1841,6 +1841,7 @@ public:
     bsx_lua_ui_service_v3* ui_v3_service();
     bsx_lua_ui_service_v4* ui_v4_service();
     bsx_lua_ui_service_v5* ui_v5_service();
+    bsx_lua_ui_service_v6* ui_v6_service();
     bsx_lua_toast_service_v1* toast_service();
     bsx_lua_settings_service_v1* settings_service();
     bsx_world_service_v1* world_service();

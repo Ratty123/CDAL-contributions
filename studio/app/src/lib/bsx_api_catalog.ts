@@ -100,6 +100,7 @@ export const BSX_API_CATALOG: BsxApiCatalog = {
     "bsx.i18n",
     "bsx.ui.panel",
     "bsx.ui",
+    "bsx.custom_ui",
     "bsx.draw",
     "bsx",
     "cdal",
@@ -3264,7 +3265,7 @@ export const BSX_API_CATALOG: BsxApiCatalog = {
         {
           "name": "label",
           "type": "string",
-          "doc": "Nonempty UTF-8 label, at most 127 bytes."
+          "doc": "UTF-8 label, at most 127 bytes (\"\" or \"##\"-prefixed hides the label in BSX.Lua.UI/6+)."
         },
         {
           "name": "min",
@@ -3541,7 +3542,7 @@ export const BSX_API_CATALOG: BsxApiCatalog = {
         {
           "name": "label",
           "type": "string",
-          "doc": "Nonempty UTF-8 label, at most 127 bytes."
+          "doc": "UTF-8 label, at most 127 bytes (\"\" or \"##\"-prefixed hides the label in BSX.Lua.UI/6+)."
         },
         {
           "name": "items",
@@ -3590,7 +3591,7 @@ export const BSX_API_CATALOG: BsxApiCatalog = {
         {
           "name": "label",
           "type": "string",
-          "doc": "Nonempty UTF-8 label, at most 127 bytes."
+          "doc": "UTF-8 label, at most 127 bytes (\"\" or \"##\"-prefixed hides the label in BSX.Lua.UI/6+)."
         },
         {
           "name": "initial_text",
@@ -3750,7 +3751,7 @@ export const BSX_API_CATALOG: BsxApiCatalog = {
         {
           "name": "label",
           "type": "string",
-          "doc": ""
+          "doc": "UTF-8 label, at most 127 bytes (\"\" or \"##\"-prefixed hides the label in BSX.Lua.UI/6+)."
         },
         {
           "name": "default_color?",
@@ -4191,7 +4192,7 @@ export const BSX_API_CATALOG: BsxApiCatalog = {
         {
           "name": "label",
           "type": "string",
-          "doc": ""
+          "doc": "UTF-8 label, at most 127 bytes (\"\" or \"##\"-prefixed hides the label in BSX.Lua.UI/6+)."
         },
         {
           "name": "initial",
@@ -4356,6 +4357,348 @@ export const BSX_API_CATALOG: BsxApiCatalog = {
           "doc": ""
         }
       ],
+      "returns": [
+        {
+          "type": "integer",
+          "name": "widget_id",
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": ":text_wrapped",
+      "category": "bsx.ui.panel",
+      "detail": "(text, r_or_color?, g?, b?, a?) -> integer",
+      "doc": "Append word-wrapped text (with optional RGBA/table/hex color) and return its widget ID (`BSX.Lua.UI/6+`).",
+      "insert": ":text_wrapped(\"text\", r_or_color, g, b, a)",
+      "tier": "safe",
+      "luaApi": "",
+      "status": "verified",
+      "statusNote": "",
+      "requires": {
+        "uses": [
+          "ui"
+        ],
+        "ini": [],
+        "changes": false,
+        "native": false,
+        "minApi": 4
+      },
+      "params": [
+        {
+          "name": "text",
+          "type": "string",
+          "doc": "At most 512 UTF-8 bytes, NUL-free (preserves newlines and overflows via `copy_list_items`)."
+        },
+        {
+          "name": "r_or_color?",
+          "type": "number|BsxColor",
+          "doc": ""
+        },
+        {
+          "name": "g?",
+          "type": "number",
+          "doc": ""
+        },
+        {
+          "name": "b?",
+          "type": "number",
+          "doc": ""
+        },
+        {
+          "name": "a?",
+          "type": "number",
+          "doc": ""
+        }
+      ],
+      "returns": [
+        {
+          "type": "integer",
+          "name": "widget_id",
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": ":separator_text",
+      "category": "bsx.ui.panel",
+      "detail": "(label) -> integer",
+      "doc": "Append a labeled horizontal section divider (`BSX.Lua.UI/6+`).",
+      "insert": ":separator_text(\"text\")",
+      "tier": "safe",
+      "luaApi": "",
+      "status": "verified",
+      "statusNote": "",
+      "requires": {
+        "uses": [
+          "ui"
+        ],
+        "ini": [],
+        "changes": false,
+        "native": false,
+        "minApi": 4
+      },
+      "params": [
+        {
+          "name": "label",
+          "type": "string",
+          "doc": "Nonempty UTF-8 label, at most 127 bytes."
+        }
+      ],
+      "returns": [
+        {
+          "type": "integer",
+          "name": "widget_id",
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": ":spacing",
+      "category": "bsx.ui.panel",
+      "detail": "() -> integer",
+      "doc": "Insert vertical spacing between widgets (`BSX.Lua.UI/6+`).",
+      "insert": ":spacing()",
+      "tier": "safe",
+      "luaApi": "",
+      "status": "verified",
+      "statusNote": "",
+      "requires": {
+        "uses": [
+          "ui"
+        ],
+        "ini": [],
+        "changes": false,
+        "native": false,
+        "minApi": 4
+      },
+      "params": [],
+      "returns": [
+        {
+          "type": "integer",
+          "name": "widget_id",
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": ":indent",
+      "category": "bsx.ui.panel",
+      "detail": "(px?) -> integer",
+      "doc": "Indent subsequent widgets horizontally (`BSX.Lua.UI/6+`; `0` or omitted uses default indent spacing).",
+      "insert": ":indent(px)",
+      "tier": "safe",
+      "luaApi": "",
+      "status": "verified",
+      "statusNote": "",
+      "requires": {
+        "uses": [
+          "ui"
+        ],
+        "ini": [],
+        "changes": false,
+        "native": false,
+        "minApi": 4
+      },
+      "params": [
+        {
+          "name": "px?",
+          "type": "number",
+          "doc": "Pixel width in `0..512`."
+        }
+      ],
+      "returns": [
+        {
+          "type": "integer",
+          "name": "widget_id",
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": ":unindent",
+      "category": "bsx.ui.panel",
+      "detail": "(px?) -> integer",
+      "doc": "Undo a previous `indent` call (`BSX.Lua.UI/6+`; `0` or omitted uses default indent spacing).",
+      "insert": ":unindent(px)",
+      "tier": "safe",
+      "luaApi": "",
+      "status": "verified",
+      "statusNote": "",
+      "requires": {
+        "uses": [
+          "ui"
+        ],
+        "ini": [],
+        "changes": false,
+        "native": false,
+        "minApi": 4
+      },
+      "params": [
+        {
+          "name": "px?",
+          "type": "number",
+          "doc": "Pixel width in `0..512`."
+        }
+      ],
+      "returns": [
+        {
+          "type": "integer",
+          "name": "widget_id",
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": ":begin_disabled",
+      "category": "bsx.ui.panel",
+      "detail": "(disabled?) -> integer",
+      "doc": "Begin a disabled widget scope (`BSX.Lua.UI/6+`; pair with `end_disabled`). Toggle dynamically with `set_value(id, bool)`.",
+      "insert": ":begin_disabled(disabled)",
+      "tier": "safe",
+      "luaApi": "",
+      "status": "verified",
+      "statusNote": "",
+      "requires": {
+        "uses": [
+          "ui"
+        ],
+        "ini": [],
+        "changes": false,
+        "native": false,
+        "minApi": 4
+      },
+      "params": [
+        {
+          "name": "disabled?",
+          "type": "boolean",
+          "doc": "Default `true`."
+        }
+      ],
+      "returns": [
+        {
+          "type": "integer",
+          "name": "widget_id",
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": ":end_disabled",
+      "category": "bsx.ui.panel",
+      "detail": "() -> integer",
+      "doc": "End the current disabled widget scope (`BSX.Lua.UI/6+`).",
+      "insert": ":end_disabled()",
+      "tier": "safe",
+      "luaApi": "",
+      "status": "verified",
+      "statusNote": "",
+      "requires": {
+        "uses": [
+          "ui"
+        ],
+        "ini": [],
+        "changes": false,
+        "native": false,
+        "minApi": 4
+      },
+      "params": [],
+      "returns": [
+        {
+          "type": "integer",
+          "name": "widget_id",
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": ":begin_form",
+      "category": "bsx.ui.panel",
+      "detail": "(label_width?) -> integer",
+      "doc": "Begin a borderless 2-column aligned form layout (`BSX.Lua.UI/6+`; pair with `end_form`).",
+      "insert": ":begin_form(\"text\")",
+      "tier": "safe",
+      "luaApi": "",
+      "status": "verified",
+      "statusNote": "",
+      "requires": {
+        "uses": [
+          "ui"
+        ],
+        "ini": [],
+        "changes": false,
+        "native": false,
+        "minApi": 4
+      },
+      "params": [
+        {
+          "name": "label_width?",
+          "type": "number",
+          "doc": "Optional left label column width in `0..600` (`0` = auto)."
+        }
+      ],
+      "returns": [
+        {
+          "type": "integer",
+          "name": "widget_id",
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": ":form_row",
+      "category": "bsx.ui.panel",
+      "detail": "(label) -> integer",
+      "doc": "Start a new row in the active form with a left-aligned label cell and move to the stretch control cell (`BSX.Lua.UI/6+`).",
+      "insert": ":form_row(\"text\")",
+      "tier": "safe",
+      "luaApi": "",
+      "status": "verified",
+      "statusNote": "",
+      "requires": {
+        "uses": [
+          "ui"
+        ],
+        "ini": [],
+        "changes": false,
+        "native": false,
+        "minApi": 4
+      },
+      "params": [
+        {
+          "name": "label",
+          "type": "string",
+          "doc": "UTF-8 label, at most 127 bytes (may be `\"\"`)."
+        }
+      ],
+      "returns": [
+        {
+          "type": "integer",
+          "name": "widget_id",
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": ":end_form",
+      "category": "bsx.ui.panel",
+      "detail": "() -> integer",
+      "doc": "End the active form layout (`BSX.Lua.UI/6+`).",
+      "insert": ":end_form()",
+      "tier": "safe",
+      "luaApi": "",
+      "status": "verified",
+      "statusNote": "",
+      "requires": {
+        "uses": [
+          "ui"
+        ],
+        "ini": [],
+        "changes": false,
+        "native": false,
+        "minApi": 4
+      },
+      "params": [],
       "returns": [
         {
           "type": "integer",
@@ -4585,9 +4928,9 @@ export const BSX_API_CATALOG: BsxApiCatalog = {
     {
       "name": ":set_hud",
       "category": "bsx.ui.panel",
-      "detail": "(pinned, alpha?, x?, y?) -> boolean",
+      "detail": "(pinned, alpha_or_opts?, x?, y?, opts?) -> boolean",
       "doc": "Configure or toggle pinned mini HUD behavior for this panel (visible even when the main overlay menu is closed).",
-      "insert": ":set_hud(pinned, alpha, x, y)",
+      "insert": ":set_hud(pinned, alpha_or_opts, x, y, opts)",
       "tier": "safe",
       "luaApi": "",
       "status": "verified",
@@ -4608,9 +4951,9 @@ export const BSX_API_CATALOG: BsxApiCatalog = {
           "doc": "True to show as an always-on HUD panel, false for normal menu-only panel."
         },
         {
-          "name": "alpha?",
-          "type": "number",
-          "doc": "Optional background alpha in 0..1."
+          "name": "alpha_or_opts?",
+          "type": "number|BsxHudOptions",
+          "doc": "Optional background alpha in 0..1, or full options table (`BSX.Lua.UI/6+`)."
         },
         {
           "name": "x?",
@@ -4621,6 +4964,11 @@ export const BSX_API_CATALOG: BsxApiCatalog = {
           "name": "y?",
           "type": "number",
           "doc": "Optional initial/updated screen Y coordinate (-1..16384)."
+        },
+        {
+          "name": "opts?",
+          "type": "BsxHudOptions",
+          "doc": "Optional sizing/flag table (`width`, `height`, `resizable`, `title_bar`) on `BSX.Lua.UI/6+`."
         }
       ],
       "returns": [
@@ -4891,6 +5239,380 @@ export const BSX_API_CATALOG: BsxApiCatalog = {
           "type": "BsxMcmController",
           "name": "",
           "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "bsx.custom_ui.available",
+      "category": "bsx.custom_ui",
+      "detail": "() -> boolean",
+      "doc": "Return true when `BSX.CustomUI/1` is available (BSX Overlay enabled and loaded). Safe, Lua API 4+.",
+      "insert": "bsx.custom_ui.available()",
+      "tier": "safe",
+      "luaApi": "Lua API 4+",
+      "status": "verified",
+      "statusNote": "",
+      "requires": {
+        "uses": [],
+        "ini": [],
+        "changes": false,
+        "native": false,
+        "minApi": 4
+      },
+      "params": [],
+      "returns": [
+        {
+          "type": "boolean",
+          "name": "available",
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "bsx.custom_ui.mount",
+      "category": "bsx.custom_ui",
+      "detail": "(doc_id, json_or_table) -> boolean, string?",
+      "doc": "Parse and mount a `\"bsx.ui/1\"` document from a UTF-8 JSON string or Lua table; sets `asset_root_utf8` to the script folder. Safe, Lua API 4+.",
+      "insert": "bsx.custom_ui.mount(",
+      "tier": "safe",
+      "luaApi": "Lua API 4+",
+      "status": "verified",
+      "statusNote": "",
+      "requires": {
+        "uses": [],
+        "ini": [],
+        "changes": false,
+        "native": false,
+        "minApi": 4
+      },
+      "params": [
+        {
+          "name": "doc_id",
+          "type": "string",
+          "doc": "Document identifier (1..64 safe ASCII chars `[A-Za-z0-9_.-]`, no `..`)."
+        },
+        {
+          "name": "json_or_table",
+          "type": "string|table",
+          "doc": "UTF-8 `\"bsx.ui/1\"` JSON string (<= 256 KiB) or Lua table serialized to JSON."
+        }
+      ],
+      "returns": [
+        {
+          "type": "boolean",
+          "name": "ok",
+          "doc": ""
+        },
+        {
+          "type": "string?",
+          "name": "err",
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "bsx.custom_ui.mount_file",
+      "category": "bsx.custom_ui",
+      "detail": "(doc_id, rel_path?) -> boolean, string?",
+      "doc": "Read a `\"bsx.ui/1\"` JSON file confined inside the script folder (<= 256 KiB, rejects `..` traversal) and mount it. Safe, Lua API 4+.",
+      "insert": "bsx.custom_ui.mount_file(",
+      "tier": "safe",
+      "luaApi": "Lua API 4+",
+      "status": "verified",
+      "statusNote": "",
+      "requires": {
+        "uses": [],
+        "ini": [],
+        "changes": false,
+        "native": false,
+        "minApi": 4
+      },
+      "params": [
+        {
+          "name": "doc_id",
+          "type": "string",
+          "doc": "Document identifier (1..64 safe ASCII chars `[A-Za-z0-9_.-]`, no `..`)."
+        },
+        {
+          "name": "rel_path?",
+          "type": "string",
+          "doc": "Relative path inside the script folder (defaults to `'ui.json'`)."
+        }
+      ],
+      "returns": [
+        {
+          "type": "boolean",
+          "name": "ok",
+          "doc": ""
+        },
+        {
+          "type": "string?",
+          "name": "err",
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "bsx.custom_ui.unmount",
+      "category": "bsx.custom_ui",
+      "detail": "(doc_id) -> boolean",
+      "doc": "Unmount a mounted custom UI document and detach its event handlers. Safe, Lua API 4+.",
+      "insert": "bsx.custom_ui.unmount(\"",
+      "tier": "safe",
+      "luaApi": "Lua API 4+",
+      "status": "verified",
+      "statusNote": "",
+      "requires": {
+        "uses": [],
+        "ini": [],
+        "changes": false,
+        "native": false,
+        "minApi": 4
+      },
+      "params": [
+        {
+          "name": "doc_id",
+          "type": "string",
+          "doc": "Document identifier to unmount."
+        }
+      ],
+      "returns": [
+        {
+          "type": "boolean",
+          "name": "removed",
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "bsx.custom_ui.set_state",
+      "category": "bsx.custom_ui",
+      "detail": "(doc_id, state_table_or_json) -> boolean, string?",
+      "doc": "Shallow-merge top-level state keys into a mounted custom UI document's reactive state store. Safe, Lua API 4+.",
+      "insert": "bsx.custom_ui.set_state(",
+      "tier": "safe",
+      "luaApi": "Lua API 4+",
+      "status": "verified",
+      "statusNote": "",
+      "requires": {
+        "uses": [],
+        "ini": [],
+        "changes": false,
+        "native": false,
+        "minApi": 4
+      },
+      "params": [
+        {
+          "name": "doc_id",
+          "type": "string",
+          "doc": "Mounted document identifier."
+        },
+        {
+          "name": "state_table_or_json",
+          "type": "table|string",
+          "doc": "Lua table or UTF-8 JSON object string (<= 256 KiB)."
+        }
+      ],
+      "returns": [
+        {
+          "type": "boolean",
+          "name": "ok",
+          "doc": ""
+        },
+        {
+          "type": "string?",
+          "name": "err",
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "bsx.custom_ui.show",
+      "category": "bsx.custom_ui",
+      "detail": "(doc_id, surface_id) -> boolean",
+      "doc": "Show a surface inside a mounted custom UI document. Safe, Lua API 4+.",
+      "insert": "bsx.custom_ui.show(",
+      "tier": "safe",
+      "luaApi": "Lua API 4+",
+      "status": "verified",
+      "statusNote": "",
+      "requires": {
+        "uses": [],
+        "ini": [],
+        "changes": false,
+        "native": false,
+        "minApi": 4
+      },
+      "params": [
+        {
+          "name": "doc_id",
+          "type": "string",
+          "doc": "Mounted document identifier."
+        },
+        {
+          "name": "surface_id",
+          "type": "string",
+          "doc": "Surface identifier within the document."
+        }
+      ],
+      "returns": [
+        {
+          "type": "boolean",
+          "name": "ok",
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "bsx.custom_ui.hide",
+      "category": "bsx.custom_ui",
+      "detail": "(doc_id, surface_id) -> boolean",
+      "doc": "Hide a surface inside a mounted custom UI document. Safe, Lua API 4+.",
+      "insert": "bsx.custom_ui.hide(",
+      "tier": "safe",
+      "luaApi": "Lua API 4+",
+      "status": "verified",
+      "statusNote": "",
+      "requires": {
+        "uses": [],
+        "ini": [],
+        "changes": false,
+        "native": false,
+        "minApi": 4
+      },
+      "params": [
+        {
+          "name": "doc_id",
+          "type": "string",
+          "doc": "Mounted document identifier."
+        },
+        {
+          "name": "surface_id",
+          "type": "string",
+          "doc": "Surface identifier within the document."
+        }
+      ],
+      "returns": [
+        {
+          "type": "boolean",
+          "name": "ok",
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "bsx.custom_ui.toggle",
+      "category": "bsx.custom_ui",
+      "detail": "(doc_id, surface_id) -> boolean, string?",
+      "doc": "Toggle visibility of a surface inside a mounted custom UI document; returns the new visibility state. Safe, Lua API 4+.",
+      "insert": "bsx.custom_ui.toggle(",
+      "tier": "safe",
+      "luaApi": "Lua API 4+",
+      "status": "verified",
+      "statusNote": "",
+      "requires": {
+        "uses": [],
+        "ini": [],
+        "changes": false,
+        "native": false,
+        "minApi": 4
+      },
+      "params": [
+        {
+          "name": "doc_id",
+          "type": "string",
+          "doc": "Mounted document identifier."
+        },
+        {
+          "name": "surface_id",
+          "type": "string",
+          "doc": "Surface identifier within the document."
+        }
+      ],
+      "returns": [
+        {
+          "type": "boolean",
+          "name": "visible",
+          "doc": ""
+        },
+        {
+          "type": "string?",
+          "name": "err",
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "bsx.custom_ui.is_visible",
+      "category": "bsx.custom_ui",
+      "detail": "(doc_id, surface_id) -> boolean",
+      "doc": "Return true when a custom UI surface is currently visible. Safe, Lua API 4+.",
+      "insert": "bsx.custom_ui.is_visible(",
+      "tier": "safe",
+      "luaApi": "Lua API 4+",
+      "status": "verified",
+      "statusNote": "",
+      "requires": {
+        "uses": [],
+        "ini": [],
+        "changes": false,
+        "native": false,
+        "minApi": 4
+      },
+      "params": [
+        {
+          "name": "doc_id",
+          "type": "string",
+          "doc": "Mounted document identifier."
+        },
+        {
+          "name": "surface_id",
+          "type": "string",
+          "doc": "Surface identifier within the document."
+        }
+      ],
+      "returns": [
+        {
+          "type": "boolean",
+          "name": "visible",
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "bsx.custom_ui.on_event",
+      "category": "bsx.custom_ui",
+      "detail": "(doc_id, callback) -> BsxHandle",
+      "doc": "Subscribe to custom UI events for `doc_id`; callbacks run on the game `FRAME` thread. Safe, Lua API 4+.",
+      "insert": "bsx.custom_ui.on_event(",
+      "tier": "safe",
+      "luaApi": "Lua API 4+",
+      "status": "verified",
+      "statusNote": "",
+      "requires": {
+        "uses": [],
+        "ini": [],
+        "changes": false,
+        "native": false,
+        "minApi": 4
+      },
+      "params": [
+        {
+          "name": "doc_id",
+          "type": "string",
+          "doc": "Document identifier to observe."
+        },
+        {
+          "name": "callback",
+          "type": "fun(event: BsxCustomUiEvent)",
+          "doc": "Invoked on `FRAME` for each drained event matching `doc_id`."
+        }
+      ],
+      "returns": [
+        {
+          "type": "BsxHandle",
+          "name": "handle",
+          "doc": "Cancel with `handle:off()` or `bsx.off(handle)`."
         }
       ]
     },
@@ -28204,6 +28926,31 @@ export const BSX_API_CATALOG: BsxApiCatalog = {
           "name": "header?",
           "type": "BsxColor",
           "doc": "Section/selectable header color."
+        },
+        {
+          "name": "window_bg?",
+          "type": "BsxColor",
+          "doc": "Floating HUD window background color (`BSX.Lua.UI/6+`)."
+        },
+        {
+          "name": "title_bg?",
+          "type": "BsxColor",
+          "doc": "Floating HUD active title bar color (`BSX.Lua.UI/6+`)."
+        },
+        {
+          "name": "checkmark?",
+          "type": "BsxColor",
+          "doc": "Checkbox checkmark color (`BSX.Lua.UI/6+`)."
+        },
+        {
+          "name": "slider_grab?",
+          "type": "BsxColor",
+          "doc": "Slider grab handle color (`BSX.Lua.UI/6+`)."
+        },
+        {
+          "name": "tab?",
+          "type": "BsxColor",
+          "doc": "Tab bar item color (`BSX.Lua.UI/6+`)."
         }
       ]
     },
@@ -28250,6 +28997,26 @@ export const BSX_API_CATALOG: BsxApiCatalog = {
           "name": "h?",
           "type": "number",
           "doc": "Optional initial window height in pixels (0 for auto-resize, or 80..4096 for a resizable floating window)."
+        },
+        {
+          "name": "width?",
+          "type": "number",
+          "doc": "Initial/updated HUD width in `0..16384` (`0` = auto-fit; `BSX.Lua.UI/6+`)."
+        },
+        {
+          "name": "height?",
+          "type": "number",
+          "doc": "Initial/updated HUD height in `0..16384` (`0` = auto-fit; `BSX.Lua.UI/6+`)."
+        },
+        {
+          "name": "resizable?",
+          "type": "boolean",
+          "doc": "Allow user resizing of the floating HUD window (`BSX.Lua.UI/6+`)."
+        },
+        {
+          "name": "title_bar?",
+          "type": "boolean",
+          "doc": "Set `false` to hide the floating HUD title bar (`BSX.Lua.UI/6+`)."
         }
       ]
     },
@@ -28342,6 +29109,57 @@ export const BSX_API_CATALOG: BsxApiCatalog = {
           "name": "focused",
           "type": "boolean",
           "doc": "Whether the game window is currently focused in the foreground."
+        }
+      ]
+    },
+    "BsxCustomUiEvent": {
+      "base": "",
+      "doc": "",
+      "fields": [
+        {
+          "name": "doc_id",
+          "type": "string",
+          "doc": "Mounted document ID that emitted this event."
+        },
+        {
+          "name": "surface_id",
+          "type": "string",
+          "doc": "Surface ID containing the source node."
+        },
+        {
+          "name": "node_id",
+          "type": "string",
+          "doc": "Node ID that emitted the event (or empty string for surface-level events)."
+        },
+        {
+          "name": "kind",
+          "type": "string",
+          "doc": "Event kind (`'click'`, `'change'`, `'select'`, `'xy'`, `'close'`, `'drag'`, `'hotkey'`, etc.)."
+        },
+        {
+          "name": "value?",
+          "type": "boolean|number|string|table",
+          "doc": "Decoded `value` field from the event payload, if present."
+        },
+        {
+          "name": "x?",
+          "type": "number",
+          "doc": "Decoded `x` coordinate or value from the event payload, if present."
+        },
+        {
+          "name": "y?",
+          "type": "number",
+          "doc": "Decoded `y` coordinate or value from the event payload, if present."
+        },
+        {
+          "name": "action?",
+          "type": "string",
+          "doc": "Decoded `action` string from button or radial menu payloads, if present."
+        },
+        {
+          "name": "raw",
+          "type": "table|string|number|boolean",
+          "doc": "Decoded JSON payload table/value (or raw JSON string if non-JSON)."
         }
       ]
     },
@@ -33766,7 +34584,7 @@ export const BSX_API_CATALOG: BsxApiCatalog = {
     "BsxRuleReturn": "[string, BsxRuleValue]",
     "BsxEventName": "'plugins_loaded'|'frame'|'save_load'|'equip'|'unequip'|'save_loaded'|'equip_applied'|'unequip_applied'|'world_ready'|'title_screen'|'load_request'|'weapon_swap'|'quick_slot_use'|'quick_slot_use_after'|'stat_change'|'save_load_after'|'equip_after'|'unequip_after'|'load_request_after'|'weapon_swap_after'|'movie_after'|'battle_state_after'|'movie'|'battle_state'|'key'|'gamepad'|'hit'|'death'|'revive'|'zone_changed'|'weather_changed'|'language_changed'|'character_changed'|'fishing_result'|'loot_pickup'|'skill_learned'|'skill_reset'|'pet_summoned'|'quest_dialogue'|'journal_unlocked'|'minigame_record'|'boss_rush_event'|'combat_damage'|'weapon_draw'|'attack_hit'|'kill'|'just_action'|'groggy_changed'|'buff_applied'|'buff_removed'|'interaction_request'|'interaction_received'|'interaction_result'",
     "BsxTweenEase": "'linear'|'in_quad'|'out_quad'|'in_out_quad'|'in_cubic'|'out_cubic'|'in_out_cubic'|'smoothstep'",
-    "BsxUiColorTarget": "'text'|'button'|'child_bg'|'frame_bg'|'header'|'text_disabled'|'button_hovered'|'button_active'|'header_hovered'|'header_active'|'border'",
+    "BsxUiColorTarget": "'text'|'button'|'child_bg'|'frame_bg'|'header'|'text_disabled'|'button_hovered'|'button_active'|'header_hovered'|'header_active'|'border'|'window_bg'|'title_bg'|'checkmark'|'slider_grab'|'slider_grab_active'|'tab'|'tab_hovered'|'tab_active'",
     "BsxColor": "string|integer|{ [1]?: number, [2]?: number, [3]?: number, [4]?: number, r?: number, g?: number, b?: number, a?: number }",
     "BsxDrawFont": "'\"default\"'|'\"sans\"'|'\"bold\"'|'\"impact\"'|'\"serif\"'|'\"mono\"'|'\"condensed\"'|'\"black\"'|'\"fantasy\"'|'\"cinematic\"'|'\"gothic\"'|'\"tactical\"'|'\"display\"'|'\"medieval\"'|'\"wide\"'|'\"clean\"'|'\"custom\"'|0|1|2|3|4|5|6|7|8|9|10|11|12|13|14|15|16",
     "BsxDrawTextStyle": "'\"none\"'|'\"shadow\"'|'\"outline\"'|'\"heavy\"'|'\"heavy_outline\"'|0|1|2|3",

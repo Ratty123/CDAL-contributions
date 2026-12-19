@@ -4,22 +4,28 @@
   import CopyButton from "../lib/CopyButton.svelte";
   import Icon from "../lib/Icon.svelte";
   import FlowBuilder from "../lib/FlowBuilder.svelte";
+  import UiBuilder from "../lib/UiBuilder.svelte";
   import LuaAiModal from "../lib/LuaAiModal.svelte";
   import NewScriptModal, { type LuaTemplateId, type NewScriptRequest } from "../lib/NewScriptModal.svelte";
   import TweakEditor from "../lib/TweakEditor.svelte";
   import { defaultFlowDocument, parseFlowDocument, type FlowRule } from "../lib/flow_schema";
   import { compileFlow } from "../lib/flow_codegen";
+  import { extractBindDefaults, parseUiDocument } from "../lib/ui_schema";
+  import { createStarterUiDocument } from "../lib/ui_theme_presets";
+  import { generateLuaGlue, generateUiJson } from "../lib/ui_codegen";
   import ApiReferencePanel, { type ApiSnippet } from "../lib/ApiReferencePanel.svelte";
   import { type BsxApiRequires } from "../lib/bsx_api_catalog";
   import { formatJson, formatLua } from "../lib/highlight";
   import {
     api,
+    copy,
     pickFile,
     pickFolder,
     saveZipFile,
     type CheckItem,
     type CheckReport,
     type DeployOutcome,
+    type DevBridgeCustomUiStatusOutcome,
     type DevBridgeStatus,
     type ExportLayout,
     type ExportOutcome,
@@ -70,6 +76,13 @@
       summary: "Retained Overlay v2 panel with text, checkbox, slider, and button",
       code:
         'local panel = bsx.ui.panel("My Script")\nlocal status_id = panel:text("Ready")\npanel:checkbox("Enabled", false, function(on)\n  panel:set_text(status_id, "Enabled=" .. tostring(on))\nend)\npanel:button("Run", function()\n  bsx.log("clicked")\nend)\n',
+    },
+    {
+      group: "Overlay UI",
+      name: "bsx.custom_ui.mount_file (bsx.ui/1)",
+      summary: "Mount a declarative ui.json document, push state, and handle events via BSX.CustomUI/1",
+      code:
+        'local ok, err = bsx.custom_ui.mount_file("main", "ui.json")\nif ok then\n  bsx.custom_ui.set_state("main", { enabled = true, intensity = 72 })\n  bsx.custom_ui.on_event("main", function(ev)\n    bsx.log("UI event: " .. tostring(ev.kind) .. " " .. tostring(ev.node_id))\n  end)\nend\n',
     },
     {
       group: "Overlay UI",
@@ -369,6 +382,8 @@
   let showCheck = $state(true);
   let outputTab = $state<"check" | "offline" | "log" | "console">("check");
   let devBridge = $state<DevBridgeStatus | null>(null);
+  let customUiStatus = $state<DevBridgeCustomUiStatusOutcome | null>(null);
+  let customUiPushing = $state(false);
   let devPolling = false;
   let replInput = $state("");
   let replBusy = $state(false);
@@ -417,15 +432,23 @@
   const anyDirty = $derived(tabs.some((t) => t.text !== t.saved));
   const hasTweaksFile = $derived(files.some((f) => f.toLowerCase() === "tweaks.json"));
   const hasFlowFile = $derived(files.some((f) => f.toLowerCase() === "flow.json"));
+  const hasUiFile = $derived(files.some((f) => f.toLowerCase() === "ui.json"));
+  const scriptFolderName = $derived(
+    folder ? folder.replace(/[\\/]+$/, "").split(/[\\/]/).pop() ?? "" : "",
+  );
+  const customUiDocsCount = $derived(
+    Array.isArray(customUiStatus?.docs) ? customUiStatus.docs.length : 0,
+  );
   const canFormat = $derived.by(() => {
     const rel = activeTab?.rel.toLowerCase() ?? "";
     return rel.endsWith(".lua") || rel.endsWith(".json");
   });
-  const formKind = $derived.by<"manifest" | "ini" | "tweaks" | "flow" | null>(() => {
+  const formKind = $derived.by<"manifest" | "ini" | "tweaks" | "flow" | "ui" | null>(() => {
     const rel = activeTab?.rel.toLowerCase() ?? "";
     if (rel === "script.json") return "manifest";
     if (rel === "tweaks.json") return "tweaks";
     if (rel === "flow.json") return "flow";
+    if (rel === "ui.json") return "ui";
     if (rel.endsWith(".ini")) return "ini";
     return null;
   });
@@ -569,6 +592,7 @@
       const requested = preferredFile ? list.find((f) => norm(f) === norm(preferredFile)) : undefined;
       const preferred =
         requested ??
+        list.find((f) => f === "ui.json") ??
         list.find((f) => f === "flow.json") ??
         list.find((f) => f === "main.lua") ??
         list.find((f) => f === "tweaks.json") ??
@@ -618,7 +642,13 @@
       const content = await api.scripterReadFile(folder, rel);
       tabs = [...tabs, { rel, saved: content, text: content }];
       activeRel = rel;
-      if (rel.toLowerCase() === "tweaks.json" || rel.toLowerCase() === "flow.json") editorMode = "form";
+      if (
+        rel.toLowerCase() === "tweaks.json" ||
+        rel.toLowerCase() === "flow.json" ||
+        rel.toLowerCase() === "ui.json"
+      ) {
+        editorMode = "form";
+      }
       cursorLine = 1;
       cursorCol = 1;
     } catch (e) {
@@ -717,8 +747,18 @@
     devPolling = true;
     try {
       devBridge = await api.devBridgeStatus();
+      if (devBridge?.connected) {
+        try {
+          customUiStatus = await api.bsxCustomUiStatus();
+        } catch {
+          customUiStatus = null;
+        }
+      } else {
+        customUiStatus = null;
+      }
     } catch {
       devBridge = null;
+      customUiStatus = null;
     } finally {
       devPolling = false;
     }
@@ -1442,6 +1482,143 @@
     editorMode = "form";
   }
 
+  async function openOrCreateUiJson() {
+    if (!folder) return;
+    if (!hasUiFile) {
+      const modLabel = scriptFolderName || "Custom UI Mod";
+      const modSlug = modLabel.toLowerCase().replace(/[^a-z0-9_.-]+/g, "_").replace(/^_+|_+$/g, "") || "custom_ui";
+      const starter = generateUiJson(createStarterUiDocument(modSlug, modLabel, "obsidian_gold"));
+      await api.scripterWriteFile(folder, "ui.json", starter);
+      await refreshFiles();
+      store.toast("Created ui.json");
+    }
+    const existingName = files.find((f) => f.toLowerCase() === "ui.json") ?? "ui.json";
+    await openFile(existingName);
+    editorMode = "form";
+  }
+
+  function sanitizeCustomUiDocId(raw: string): string {
+    const clean = raw
+      .trim()
+      .replace(/[^A-Za-z0-9_.-]+/g, "_")
+      .replace(/\.{2,}/g, "_")
+      .replace(/^\.+|\.+$/g, "")
+      .slice(0, 64);
+    return clean || "main";
+  }
+
+  async function pushCustomUiLive(
+    uiJson: string,
+    previewState: Record<string, unknown>,
+    activeSurfaceId: string,
+  ): Promise<{ ok: boolean; error?: string }> {
+    customUiPushing = true;
+    try {
+      const parsed = parseUiDocument(uiJson);
+      const docId = sanitizeCustomUiDocId(parsed.doc?.id || scriptFolderName || "main");
+      const showSurface = activeSurfaceId?.trim() || parsed.doc?.surfaces?.[0]?.id || null;
+      const res = await api.bsxCustomUiPush({
+        owner: scriptFolderName || null,
+        docId,
+        uiJson,
+        state: previewState && Object.keys(previewState).length ? previewState : null,
+        showSurface,
+      });
+      if (!res.connected || !res.ok) {
+        const err = res.error ?? "Live UI push failed (check [Lua] DevMode=1 and [Overlay] Enabled=1).";
+        store.toast(err, "error");
+        return { ok: false, error: err };
+      }
+      try {
+        customUiStatus = await api.bsxCustomUiStatus();
+      } catch {
+        // non-fatal status refresh
+      }
+      store.toast(`Pushed live UI "${res.doc_id}" to game`);
+      return { ok: true };
+    } catch (e) {
+      const err = String(e);
+      store.toast(err, "error");
+      return { ok: false, error: err };
+    } finally {
+      customUiPushing = false;
+    }
+  }
+
+  async function pushActiveUiJsonLive() {
+    if (!activeTab || formKind !== "ui") return;
+    const parsed = parseUiDocument(activeTab.text);
+    const previewState = parsed.doc ? extractBindDefaults(parsed.doc) : {};
+    const firstSurface = parsed.doc?.surfaces?.[0]?.id ?? "";
+    await pushCustomUiLive(activeTab.text, previewState, firstSurface);
+  }
+
+  const CUSTOM_UI_GENERATED_HEADER = "-- Auto-generated BSX Custom UI binding";
+
+  async function handleGenerateCustomUiLua(luaCode: string) {
+    if (!folder) return;
+    try {
+      if (files.some((f) => f.toLowerCase() === "script.json")) {
+        await mutateScriptManifest((obj) => {
+          obj.lua_api = Math.max(Number(obj.lua_api) || 4, 4);
+          const uses = Array.isArray(obj.uses) ? ([...obj.uses] as string[]) : [];
+          if (!uses.includes("ui")) uses.push("ui");
+          obj.uses = uses;
+        }, true);
+      }
+
+      const mainDiskRel = files.find((f) => f.toLowerCase() === "main.lua") ?? null;
+      const mainTab = tabs.find((x) => x.rel.toLowerCase() === "main.lua");
+      let mainRaw = mainTab?.text ?? "";
+      if (!mainTab && mainDiskRel) {
+        mainRaw = await api.scripterReadFile(folder, mainDiskRel).catch(() => "");
+      }
+      const trimmedMain = mainRaw.replace(/^\uFEFF/, "").trimStart();
+      const canUpdateMain =
+        !mainDiskRel ||
+        trimmedMain.length === 0 ||
+        trimmedMain.startsWith(CUSTOM_UI_GENERATED_HEADER);
+
+      if (canUpdateMain) {
+        const rel = mainDiskRel ?? "main.lua";
+        await api.scripterWriteFile(folder, rel, luaCode);
+        await refreshFiles();
+        await openFile(rel);
+        const tb = tabs.find((x) => x.rel.toLowerCase() === "main.lua");
+        if (tb) {
+          tb.text = luaCode;
+          tb.saved = luaCode;
+        }
+        store.toast(mainDiskRel ? "Updated main.lua Custom UI binding" : "Created main.lua Custom UI binding");
+      } else {
+        const rel = "ui_binding.lua";
+        await api.scripterWriteFile(folder, rel, luaCode);
+        await copy(luaCode).catch(() => {});
+        await refreshFiles();
+        await openFile(rel);
+        const tb = tabs.find((x) => x.rel.toLowerCase() === rel);
+        if (tb) {
+          tb.text = luaCode;
+          tb.saved = luaCode;
+        }
+        store.toast("Wrote ui_binding.lua and copied snippet (existing main.lua kept)");
+      }
+    } catch (e) {
+      store.toast(String(e), "error");
+    }
+  }
+
+  async function generateLuaFromActiveUiJson() {
+    if (!activeTab || formKind !== "ui") return;
+    const parsed = parseUiDocument(activeTab.text);
+    if (!parsed.doc) {
+      store.toast(parsed.error || "Fix ui.json syntax before generating Lua binding.", "error");
+      return;
+    }
+    const luaCode = generateLuaGlue(parsed.doc, activeTab.rel);
+    await handleGenerateCustomUiLua(luaCode);
+  }
+
   async function createNewScript(req: NewScriptRequest) {
     if (!req.name.trim()) {
       store.toast(t("Give the mod a name first."), "error");
@@ -1899,6 +2076,12 @@
           >{hasFlowFile ? t("Visual Flow") : `+ ${t("Visual Flow")}`}</button>
           <button
             class="head-chip"
+            class:on={activeRel?.toLowerCase() === "ui.json"}
+            onclick={() => void openOrCreateUiJson()}
+            title="ui.json"
+          >{hasUiFile ? "UI Builder" : "Add ui.json"}</button>
+          <button
+            class="head-chip"
             class:on={activeRel === "lib/kit.lua"}
             onclick={() => void installHelperKit()}
             title="lib/kit.lua"
@@ -1949,7 +2132,9 @@
           {#if formKind}
             <div class="tab-mode row">
               <button class="head-chip" class:on={editorMode === "code"} onclick={() => (editorMode = "code")}>{t("Code")}</button>
-              <button class="head-chip" class:on={editorMode === "form"} onclick={() => (editorMode = "form")}>{t("Form")}</button>
+              <button class="head-chip" class:on={editorMode === "form"} onclick={() => (editorMode = "form")}>
+                {formKind === "ui" ? "UI Builder" : t("Form")}
+              </button>
             </div>
           {/if}
         </div>
@@ -2115,6 +2300,44 @@
             onSyncGenerated={syncGeneratedFlow}
             liveConnected={!!devBridge?.connected}
           />
+        {:else if activeTab && formKind === "ui" && editorMode === "form"}
+          <div class="ui-builder-shell">
+            <div class="ui-live-bar">
+              <div class="row wrap">
+                {#if devBridge?.connected && customUiStatus?.available}
+                  <span class="pill small ok">
+                    BSX.CustomUI/1 Live ({customUiDocsCount} {customUiDocsCount === 1 ? "doc" : "docs"})
+                  </span>
+                {:else if devBridge?.connected}
+                  <span class="pill small warn">DevBridge Live · BSX Overlay CustomUI Off</span>
+                {:else}
+                  <span class="pill small plain">DevBridge Offline</span>
+                {/if}
+              </div>
+              <div class="row wrap">
+                <button
+                  class="head-chip"
+                  onclick={() => void generateLuaFromActiveUiJson()}
+                  disabled={!folder}
+                  title="Generate or insert BSX Lua Custom UI binding code for this ui.json"
+                >Insert/Generate Lua Binding</button>
+                <button
+                  class="head-chip on"
+                  onclick={() => void pushActiveUiJsonLive()}
+                  disabled={!devBridge?.connected || customUiPushing}
+                  title="Push this ui.json and preview state directly into the running game via DevBridge"
+                >{customUiPushing ? "Pushing..." : "Push Live to Game"}</button>
+              </div>
+            </div>
+            <UiBuilder
+              text={activeTab.text}
+              scriptFolder={scriptFolderName}
+              liveConnected={!!devBridge?.connected}
+              onChange={(next) => (activeTab.text = next)}
+              onPushLive={pushCustomUiLive}
+              onGenerateLua={handleGenerateCustomUiLua}
+            />
+          </div>
         {:else if activeTab}
           <CodeEditor
             bind:this={codeEditor}
@@ -2141,6 +2364,9 @@
               </button>
               <button onclick={() => openNewScript("visual_flow")}>
                 <Icon name="wand" size={14} />{t("New Visual Flow")}
+              </button>
+              <button onclick={() => openNewScript("custom_ui")}>
+                <Icon name="star" size={14} />New Custom UI
               </button>
               <button onclick={() => openNewScript("gameplay")}>
                 <Icon name="plus" size={14} />{t("New script")}
@@ -2590,6 +2816,11 @@
   .x-btn { all: unset; cursor: pointer; color: var(--muted); display: inline-grid; padding: 2px; }
   .x-btn:hover { color: var(--text); }
   .editor-wrap { display: flex; flex: 1; min-height: 0; position: relative; background: var(--bg); overflow: hidden; }
+  .ui-builder-shell { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; width: 100%; }
+  .ui-live-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    padding: 5px 10px; border-bottom: 1px solid var(--line); background: var(--side); flex: none;
+  }
   .empty-editor { flex: 1; display: grid; place-content: center; justify-items: center; gap: 10px; padding: 20px; text-align: center; }
   .empty-actions { justify-content: center; gap: 8px; }
   .statusbar {

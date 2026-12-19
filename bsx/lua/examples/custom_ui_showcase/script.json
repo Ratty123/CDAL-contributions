@@ -1,0 +1,10 @@
+{
+  "name": "CDAL Custom UI Showcase",
+  "version": "1.0.0",
+  "author": "BSX Example",
+  "lua_api": 4,
+  "native": false,
+  "changes": false,
+  "uses": ["ui"],
+  "needs_ids": []
+}

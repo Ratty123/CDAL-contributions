@@ -1343,7 +1343,9 @@ fn run_lua(cat: &Catalog, root: &Path, s: &features::Script, latest: &str) -> Re
         });
     }
 
-    let uses_ui = lua_text.contains("bsx.ui") || lua_text.contains("bsx.draw");
+    let uses_ui = lua_text.contains("bsx.ui")
+        || lua_text.contains("bsx.draw")
+        || lua_text.contains("bsx.custom_ui");
     let uses_bus = lua_text.contains("bsx.bus");
     let uses_save = lua_text.contains("bsx.save");
     let uses_off = lua_text.contains("bsx.off(");
@@ -1714,16 +1716,16 @@ fn run_lua(cat: &Catalog, root: &Path, s: &features::Script, latest: &str) -> Re
         ]));
     }
     if (uses_ui || uses_bus || uses_off || uses_audio || uses_tween || uses_i18n || !s.uses.is_empty()) && api < 4 {
-        api_errs.push("uses, bsx.ui, bsx.draw, bsx.bus, bsx.audio, bsx.tween, bsx.i18n, language_changed, and bsx.off require \"lua_api\": 4 in script.json".into());
-        api_locs.extend(find_lua_locs(&lua_sources, &["bsx.ui", "bsx.draw", "bsx.bus", "bsx.audio.", "bsx.tween.", "bsx.i18n.", "language_changed", "bsx.off("]));
+        api_errs.push("uses, bsx.ui, bsx.draw, bsx.custom_ui, bsx.bus, bsx.audio, bsx.tween, bsx.i18n, language_changed, and bsx.off require \"lua_api\": 4 in script.json".into());
+        api_locs.extend(find_lua_locs(&lua_sources, &["bsx.ui", "bsx.draw", "bsx.custom_ui", "bsx.bus", "bsx.audio.", "bsx.tween.", "bsx.i18n.", "language_changed", "bsx.off("]));
     }
     if uses_save && api < 3 {
         api_errs.push("bsx.save requires \"lua_api\": 3 or higher in script.json".into());
         api_locs.extend(find_lua_locs(&lua_sources, &["bsx.save"]));
     }
     if uses_ui && !lua_uses_has(&s.uses, "ui") {
-        api_errs.push("bsx.ui and bsx.draw require \"ui\" in script.json \"uses\"".into());
-        api_locs.extend(find_lua_locs(&lua_sources, &["bsx.ui", "bsx.draw"]));
+        api_errs.push("bsx.ui, bsx.draw and bsx.custom_ui require \"ui\" in script.json \"uses\"".into());
+        api_locs.extend(find_lua_locs(&lua_sources, &["bsx.ui", "bsx.draw", "bsx.custom_ui"]));
     }
     if uses_bus && !lua_uses_has(&s.uses, "bus") {
         api_errs.push("bsx.bus requires \"bus\" in script.json \"uses\"".into());

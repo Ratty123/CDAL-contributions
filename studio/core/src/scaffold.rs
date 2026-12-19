@@ -93,8 +93,14 @@ fn files(flavor: Flavor, template: Option<&str>) -> Result<&'static [(&'static s
                 ("main.lua", include_str!("../templates/lua_visual_flow/main.lua")),
                 ("README.md", include_str!("../templates/lua_visual_flow/README.md")),
             ]),
+            "custom_ui" | "custom-ui" | "ui" => Ok(&[
+                ("script.json", include_str!("../templates/lua_custom_ui/script.json")),
+                ("ui.json", include_str!("../templates/lua_custom_ui/ui.json")),
+                ("main.lua", include_str!("../templates/lua_custom_ui/main.lua")),
+                ("README.md", include_str!("../templates/lua_custom_ui/README.md")),
+            ]),
             other => Err(Error::new(format!(
-                "unknown Lua template {other:?}: use basic, panel, gameplay, tweak_pack or visual_flow"
+                "unknown Lua template {other:?}: use basic, panel, gameplay, tweak_pack, visual_flow or custom_ui"
             ))),
         },
     }
@@ -112,7 +118,7 @@ pub struct Options {
     /// The unzipped CDAL SDK, written into the build files.
     #[serde(default)]
     pub sdk: Option<PathBuf>,
-    /// Optional project template name (for Lua: `"basic"`, `"panel"`, `"gameplay"`, `"tweak_pack"` or `"visual_flow"`; for BSX: `"basic"` or `"hud"`).
+    /// Optional project template name (for Lua: `"basic"`, `"panel"`, `"gameplay"`, `"tweak_pack"`, `"visual_flow"` or `"custom_ui"`; for BSX: `"basic"` or `"hud"`).
     #[serde(default)]
     pub template: Option<String>,
     /// Optional composable Lua features (`"panel"`, `"hud"`, `"hotkey"`, `"cosave"`,
@@ -1289,6 +1295,34 @@ mod tests {
         assert!(vf_script.contains("Visual Flow Sample") && vf_readme.contains("Visual Flow Sample"));
         let vf_chk = crate::check::run(&fp_cat, Path::new(&vf.folder)).unwrap();
         assert_eq!(vf_chk.verdict, "fully", "{:?}", vf_chk.left);
+
+        let cui = create(&Options {
+            flavor: Flavor::Lua,
+            name: "Custom UI Sample".into(),
+            author: "me".into(),
+            parent: base.clone(),
+            sdk: None,
+            template: Some("custom_ui".into()),
+            features: None,
+        })
+        .unwrap();
+        let cui_json = std::fs::read_to_string(Path::new(&cui.folder).join("ui.json")).unwrap();
+        let cui_lua = std::fs::read_to_string(Path::new(&cui.folder).join("main.lua")).unwrap();
+        let cui_script = std::fs::read_to_string(Path::new(&cui.folder).join("script.json")).unwrap();
+        let cui_readme = std::fs::read_to_string(Path::new(&cui.folder).join("README.md")).unwrap();
+        let cui_doc: serde_json::Value = serde_json::from_str(&cui_json).unwrap();
+        assert_eq!(cui_doc["schema"], "bsx.ui/1");
+        assert_eq!(cui_doc["id"], "custom_ui_sample");
+        assert!(cui_lua.contains("bsx.custom_ui.mount_file"));
+        assert!(
+            !cui_json.contains("{{")
+                && !cui_lua.contains("{{")
+                && !cui_script.contains("{{")
+                && !cui_readme.contains("{{"),
+            "custom_ui template left unsubstituted placeholders"
+        );
+        let cui_chk = crate::check::run(&fp_cat, Path::new(&cui.folder)).unwrap();
+        assert_eq!(cui_chk.verdict, "fully", "{:?}", cui_chk.left);
 
         let packs = create(&Options {
             flavor: Flavor::Lua,

@@ -7,6 +7,7 @@
 #include "watcher.hpp"
 #include "policies.hpp"
 #include "rules.hpp"
+#include <bsx/custom_ui.h>
 #include <bsx/hotkeys.h>
 #include <bsx/status.h>
 extern "C" {
@@ -119,7 +120,7 @@ struct HandleRef {
     Script* script = nullptr;
     uint64_t generation = 0;
     uint64_t id = 0;
-    enum Kind { cb_event, cb_hotkey, cb_timer, cb_bus_sub, cb_bus_provider, cb_mod_export, cb_game_hook, cb_tween, cb_audio } kind = cb_event;
+    enum Kind { cb_event, cb_hotkey, cb_timer, cb_bus_sub, cb_bus_provider, cb_mod_export, cb_game_hook, cb_tween, cb_audio, cb_custom_ui } kind = cb_event;
 };
 struct BusValue {
     enum Kind { Nil, Bool, Number, String, Table } kind = Nil;
@@ -217,6 +218,16 @@ struct Script {
     std::vector<RuleSlot> rules;  // native tier; hooks released on stop before Lua closes
     std::shared_ptr<rules::Cells> cells;  // $0..$15 shared by the script's rules; new on each load
     std::vector<int> finalizers;
+    struct CustomUiHandler {
+        uint64_t id = 0;
+        std::string doc_id;
+        int ref = LUA_NOREF;
+        bool active = false;
+    };
+    std::set<std::string> custom_ui_docs;
+    std::vector<CustomUiHandler> custom_ui_handlers;
+    unsigned custom_ui_emit_depth = 0;
+    bool custom_ui_used = false;
     std::set<uint64_t> vfx_handles;
     std::vector<std::string> last_required_ids;
     std::map<std::string, PackResults, std::less<>> packs;
@@ -669,6 +680,7 @@ struct Runtime {
         std::string items_nul;
         uint32_t list_version = 0;
         std::vector<std::string> list_items;
+        uint32_t flags = 0;
     };
     struct UiPanel {
         Script* script = nullptr;
@@ -684,6 +696,9 @@ struct Runtime {
         float hud_y = -1.0f;
         float hud_w = 0.0f;
         float hud_h = 0.0f;
+        float hud_width = 0.0f;
+        float hud_height = 0.0f;
+        uint32_t hud_flags = 0;
         uint32_t theme_mask = 0;
         float theme_accent[4]{1.0f, 1.0f, 1.0f, 1.0f};
         float theme_child_bg[4]{1.0f, 1.0f, 1.0f, 1.0f};
@@ -691,6 +706,11 @@ struct Runtime {
         float theme_text[4]{1.0f, 1.0f, 1.0f, 1.0f};
         float theme_border[4]{1.0f, 1.0f, 1.0f, 1.0f};
         float theme_header[4]{1.0f, 1.0f, 1.0f, 1.0f};
+        float theme_window_bg[4]{1.0f, 1.0f, 1.0f, 1.0f};
+        float theme_title_bg[4]{1.0f, 1.0f, 1.0f, 1.0f};
+        float theme_check_mark[4]{1.0f, 1.0f, 1.0f, 1.0f};
+        float theme_slider_grab[4]{1.0f, 1.0f, 1.0f, 1.0f};
+        float theme_tab[4]{1.0f, 1.0f, 1.0f, 1.0f};
         std::vector<UiWidget> widgets;
     };
     struct UiAction {
@@ -742,11 +762,14 @@ struct Runtime {
     std::atomic<float> viewport_w{1920.0f};
     std::atomic<float> viewport_h{1080.0f};
     uint64_t next_ui_id = 1;
+    std::mutex custom_ui_preview_mutex;
+    std::set<std::string> custom_ui_preview_owners;
     bsx_lua_ui_service_v1 ui_api{};
     bsx_lua_ui_service_v2 ui_v2_api{};
     bsx_lua_ui_service_v3 ui_v3_api{};
     bsx_lua_ui_service_v4 ui_v4_api{};
     bsx_lua_ui_service_v5 ui_v5_api{};
+    bsx_lua_ui_service_v6 ui_v6_api{};
     bsx_lua_toast_service_v1 toast_api{};
     bsx_lua_draw_service_v1 draw_api{};
     bsx_lua_draw_service_v2 draw_v2_api{};
@@ -940,6 +963,15 @@ void poll_env_events(Runtime&, uint64_t frame_num);
 void setup_ui_module(lua_State*, int bsx_table);
 void deliver_ui_actions(Runtime&);
 void cleanup_ui(Script&);
+const bsx_custom_ui_service_v1* query_custom_ui_service(Runtime&) noexcept;
+bool valid_custom_ui_id(std::string_view id) noexcept;
+void setup_custom_ui_module(lua_State*, int bsx_table);
+void deliver_custom_ui_events(Runtime&);
+void cleanup_custom_ui(Script&);
+void unmount_script_custom_ui_surfaces(Script&);
+void cleanup_custom_ui_previews(Runtime&);
+bool cancel_custom_ui_handle(Script&, uint64_t id);
+bool is_custom_ui_handle_active(const Script&, uint64_t id) noexcept;
 void setup_tween_module(lua_State*, int bsx_table);
 void setup_memory_module(lua_State*, int bsx_table);
 void stop_memory_trim_worker(Runtime&) noexcept;

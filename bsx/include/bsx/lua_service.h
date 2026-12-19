@@ -71,7 +71,17 @@ enum bsx_lua_ui_widget_kind {
     BSX_LUA_UI_LISTBOX = 30,
     BSX_LUA_UI_SET_WIDTH = 31,
     BSX_LUA_UI_PUSH_STYLE_COLOR = 32,
-    BSX_LUA_UI_POP_STYLE_COLOR = 33
+    BSX_LUA_UI_POP_STYLE_COLOR = 33,
+    BSX_LUA_UI_TEXT_WRAPPED = 34,
+    BSX_LUA_UI_SEPARATOR_TEXT = 35,
+    BSX_LUA_UI_SPACING = 36,
+    BSX_LUA_UI_INDENT = 37,
+    BSX_LUA_UI_UNINDENT = 38,
+    BSX_LUA_UI_BEGIN_DISABLED = 39,
+    BSX_LUA_UI_END_DISABLED = 40,
+    BSX_LUA_UI_BEGIN_FORM = 41,
+    BSX_LUA_UI_FORM_ROW = 42,
+    BSX_LUA_UI_END_FORM = 43
 };
 /* Optional flags carried in BSX_LUA_UI_HUD_CONFIG.int_value (UI/2+).
  * UI/3+ HUD config widgets also carry optional initial window dimensions in
@@ -226,15 +236,32 @@ enum bsx_lua_ui_color_target {
     BSX_LUA_UI_COLOR_BUTTON_ACTIVE = 7,
     BSX_LUA_UI_COLOR_HEADER_HOVERED = 8,
     BSX_LUA_UI_COLOR_HEADER_ACTIVE = 9,
-    BSX_LUA_UI_COLOR_BORDER = 10
+    BSX_LUA_UI_COLOR_BORDER = 10,
+    BSX_LUA_UI_COLOR_WINDOW_BG = 11,
+    BSX_LUA_UI_COLOR_TITLE_BG_ACTIVE = 12,
+    BSX_LUA_UI_COLOR_CHECK_MARK = 13,
+    BSX_LUA_UI_COLOR_SLIDER_GRAB = 14,
+    BSX_LUA_UI_COLOR_SLIDER_GRAB_ACTIVE = 15,
+    BSX_LUA_UI_COLOR_TAB = 16,
+    BSX_LUA_UI_COLOR_TAB_HOVERED = 17,
+    BSX_LUA_UI_COLOR_TAB_ACTIVE = 18
 };
 
-#define BSX_LUA_UI_THEME_ACCENT   (1u << 0)
-#define BSX_LUA_UI_THEME_CHILD_BG (1u << 1)
-#define BSX_LUA_UI_THEME_FRAME_BG (1u << 2)
-#define BSX_LUA_UI_THEME_TEXT     (1u << 3)
-#define BSX_LUA_UI_THEME_BORDER   (1u << 4)
-#define BSX_LUA_UI_THEME_HEADER   (1u << 5)
+#define BSX_LUA_UI_THEME_ACCENT     (1u << 0)
+#define BSX_LUA_UI_THEME_CHILD_BG   (1u << 1)
+#define BSX_LUA_UI_THEME_FRAME_BG   (1u << 2)
+#define BSX_LUA_UI_THEME_TEXT       (1u << 3)
+#define BSX_LUA_UI_THEME_BORDER     (1u << 4)
+#define BSX_LUA_UI_THEME_HEADER     (1u << 5)
+#define BSX_LUA_UI_THEME_WINDOW_BG  (1u << 6)
+#define BSX_LUA_UI_THEME_TITLE_BG   (1u << 7)
+#define BSX_LUA_UI_THEME_CHECK_MARK (1u << 8)
+#define BSX_LUA_UI_THEME_SLIDER_GRAB (1u << 9)
+#define BSX_LUA_UI_THEME_TAB        (1u << 10)
+
+#define BSX_LUA_UI_WIDGET_FLAG_HIDE_LABEL (1u << 0)
+#define BSX_LUA_UI_HUD_FLAG_RESIZABLE     (1u << 0)
+#define BSX_LUA_UI_HUD_FLAG_NO_TITLE_BAR  (1u << 1)
 
 typedef struct bsx_lua_ui_widget_v5 {
     uint64_t widget_id;
@@ -278,6 +305,69 @@ typedef struct bsx_lua_ui_service_v5 {
                            uint32_t* out_version, char* out_utf8,
                            size_t out_capacity, size_t* out_bytes);
 } bsx_lua_ui_service_v5;
+
+/* get_service("BSX.Lua.UI/6"). Append-only extension over UI/5 adding wrapped
+ * text, separator text, spacing/indent/unindent, disabled scopes, 2-column
+ * aligned form rows, widget flags (hidden labels), expanded theme slots and
+ * color targets, and sized/resizable/frameless floating HUD metadata. */
+#define BSX_LUA_UI_SERVICE_V6 "BSX.Lua.UI/6"
+#define BSX_LUA_UI_V6_VERSION 6u
+#define BSX_LUA_UI_V6_MAX_PANELS 64
+#define BSX_LUA_UI_V6_MAX_WIDGETS 128
+
+typedef struct bsx_lua_ui_widget_v6 {
+    uint64_t widget_id;
+    uint32_t kind;
+    uint8_t bool_value;
+    uint8_t reserved[3];
+    float float_value, min_value, max_value;
+    int32_t int_value;
+    float color[4];
+    char label[BSX_LUA_UI_MAX_TEXT];
+    char text_value[BSX_LUA_UI_MAX_TEXT];
+    char items_nul[BSX_LUA_UI_MAX_ITEMS];
+    uint32_t list_version;
+    uint32_t list_count;
+    uint32_t flags;
+    uint32_t reserved_v6;
+} bsx_lua_ui_widget_v6;
+
+typedef struct bsx_lua_ui_panel_v6 {
+    uint64_t panel_id;
+    char owner[64];
+    char title[128];
+    uint32_t widget_count;
+    uint32_t theme_mask;
+    float theme_accent[4];
+    float theme_child_bg[4];
+    float theme_frame_bg[4];
+    float theme_text[4];
+    float theme_border[4];
+    float theme_header[4];
+    float theme_window_bg[4];
+    float theme_title_bg[4];
+    float theme_check_mark[4];
+    float theme_slider_grab[4];
+    float theme_tab[4];
+    float hud_width;
+    float hud_height;
+    uint32_t hud_flags;
+    uint32_t reserved_v6;
+    bsx_lua_ui_widget_v6 widgets[BSX_LUA_UI_V6_MAX_WIDGETS];
+} bsx_lua_ui_panel_v6;
+
+typedef struct bsx_lua_ui_service_v6 {
+    uint32_t struct_size, api_version;
+    void* context;
+    size_t (*snapshot)(void* context, bsx_lua_ui_panel_v6* out, size_t capacity);
+    int (*submit_action)(void* context, uint64_t panel_id, uint64_t widget_id,
+                         uint32_t kind, uint8_t bool_value, float float_value,
+                         int32_t int_value, const char* text_utf8,
+                         const float* color_rgba4);
+    int (*copy_list_items)(void* context, uint64_t panel_id, uint64_t widget_id,
+                           uint32_t* out_version, char* out_utf8,
+                           size_t out_capacity, size_t* out_bytes);
+} bsx_lua_ui_service_v6;
 
 /* get_service("BSX.Lua.Settings/1"). Thread-safe inspection and editing of
  * a loaded script's optional top-level settings.ini (not part of static hash).

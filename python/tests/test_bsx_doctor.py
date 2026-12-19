@@ -83,7 +83,7 @@ def test_plugin_and_lua_ini(tmp_path):
     assert "PinnedAlpha" not in text
     (root / "BSX/plugins/BSX.Overlay.dll.ini").write_text("[Overlay]\nDefaultTab=Bogus\nHdrPaperWhiteNits=9999\nKeepVisible=2\nPinnedAlpha=10\n")
     overlay_text = "\n".join(doctor.diagnose(root).lines)
-    assert "expected Mods, Status, Console, Log, All, or 0..4" in overlay_text
+    assert "expected Mods, Hotkeys, Settings, Status, Tools, Console, Log, All, or 0..6" in overlay_text
     assert "expected integer 80..1000" in overlay_text
     assert "expected integer 0..1" in overlay_text
     assert "expected integer 20..100" in overlay_text
@@ -312,3 +312,43 @@ def test_large_strings_only_tweaks_pack_does_not_require_server_commands(tmp_pat
     assert "ServerCommands=1" not in lua_ini
     assert doctor.diagnose(root).problems == 0
 
+
+@pytest.mark.parametrize("ini_line", [
+    "Backend=auto", "Backend=Detached", "Backend=DX12", "Backend=ReShade",
+    "Theme=crimson", "Theme=Slate", "Theme=HIGH_CONTRAST", "Theme=obsidian_gold", "Theme=OBSIDIAN_GOLD",
+    "DefaultTab=Hotkeys", "DefaultTab=Settings", "DefaultTab=6",
+    "UiScale=auto", "UiScale=AUTO", "UiScale=85", "UiScale=125", "UiScale=175",
+    "OverlayAlpha=50", "OverlayAlpha=96", "OverlayAlpha=100",
+    "ShowDevTabs=0", "ShowDevTabs=1",
+])
+def test_overlay_new_keys_valid(tmp_path, ini_line):
+    root = install(tmp_path)
+    (root / "BSX/plugins/BSX.Overlay.dll.ini").write_text(f"[Overlay]\nEnabled=0\n{ini_line}\n", encoding="utf-8")
+    assert doctor.diagnose(root).problems == 0
+
+
+def test_overlay_new_keys_invalid(tmp_path):
+    root = install(tmp_path)
+    (root / "BSX/plugins/BSX.Overlay.dll.ini").write_text(
+        "[Overlay]\nBackend=vulkan\nTheme=neon\nUiScale=70\nOverlayAlpha=40\nShowDevTabs=2\n",
+        encoding="utf-8",
+    )
+    report = doctor.diagnose(root)
+    text = "\n".join(report.lines)
+    assert report.problems == 5
+    assert "[Overlay] Backend: expected auto, detached, dx12, or reshade" in text
+    assert "[Overlay] Theme: expected crimson, slate, high_contrast, or obsidian_gold" in text
+    assert "[Overlay] UiScale: expected auto or integer 85..175" in text
+    assert "[Overlay] OverlayAlpha: expected integer 50..100" in text
+    assert "[Overlay] ShowDevTabs: expected integer 0..1" in text
+
+    (root / "BSX/plugins/BSX.Overlay.dll.ini").write_text(
+        "[Overlay]\nUiScale=200\nOverlayAlpha=101\nShowDevTabs=-1\n",
+        encoding="utf-8",
+    )
+    report2 = doctor.diagnose(root)
+    text2 = "\n".join(report2.lines)
+    assert report2.problems == 3
+    assert "[Overlay] UiScale: expected auto or integer 85..175" in text2
+    assert "[Overlay] OverlayAlpha: expected integer 50..100" in text2
+    assert "[Overlay] ShowDevTabs: expected integer 0..1" in text2

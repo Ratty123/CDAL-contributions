@@ -110,7 +110,10 @@ inline std::vector<Rule> schema(const std::string& file) {
         {"Overlay", "DefaultTab", 0, 0, 0, "tab"},
         {"Overlay", "LogLines", 1, 1000, 200, ""}, {"Overlay", "HdrPaperWhiteNits", 80, 1000, 200, ""},
         {"Overlay", "KeepVisible", 0, 1, 0, ""}, {"Overlay", "PinnedAlpha", 20, 100, 78, ""},
-        {"Overlay", "ToggleKey", 0, 0, 0, "key"}, {"Overlay", "Language", 0, 0, 0, "language"}};
+        {"Overlay", "ToggleKey", 0, 0, 0, "key"}, {"Overlay", "Language", 0, 0, 0, "language"},
+        {"Overlay", "Backend", 0, 0, 0, "backend"}, {"Overlay", "Theme", 0, 0, 0, "theme"},
+        {"Overlay", "UiScale", 0, 0, 0, "ui_scale"}, {"Overlay", "OverlayAlpha", 50, 100, 96, ""},
+        {"Overlay", "ShowDevTabs", 0, 1, 0, ""}};
     return {};
 }
 struct Document {
@@ -210,9 +213,25 @@ inline Document read(const std::filesystem::path& path) {
                     expected = "64 lowercase hexadecimal SHA-256 characters";
             } else if (rule->kind == "tab") {
                 const auto v = lower(value);
-                if (v != "all" && v != "mods" && v != "status" && v != "console" && v != "log" &&
-                    v != "0" && v != "1" && v != "2" && v != "3" && v != "4")
-                    expected = "Mods, Status, Console, Log, All, or 0..4";
+                if (v != "all" && v != "mods" && v != "status" && v != "tools" && v != "console" &&
+                    v != "log" && v != "settings" && v != "hotkeys" &&
+                    v != "0" && v != "1" && v != "2" && v != "3" && v != "4" && v != "5" && v != "6")
+                    expected = "Mods, Tools, Status, Console, Log, Settings, Hotkeys, All, or 0..6";
+            } else if (rule->kind == "backend") {
+                const auto v = lower(value);
+                if (v != "auto" && v != "detached" && v != "dcomp" && v != "directcomposition" &&
+                    v != "dx12" && v != "d3d12" && v != "dxgi" && v != "reshade")
+                    expected = "auto, detached, dx12, or reshade";
+            } else if (rule->kind == "theme") {
+                const auto v = lower(value);
+                if (v != "crimson" && v != "crimson_dark" && v != "slate" && v != "slate_neutral" &&
+                    v != "high_contrast" && v != "highcontrast" &&
+                    v != "obsidian" && v != "obsidian_gold" && v != "gold" && v != "gilded")
+                    expected = "crimson, obsidian_gold, slate, or high_contrast";
+            } else if (rule->kind == "ui_scale") {
+                const auto v = lower(value);
+                if (v != "auto" && (!integer(value, n) || n < 85 || n > 175))
+                    expected = "auto or integer 85..175";
             } else if (rule->kind == "key") {
                 if (value != "Insert" && !(value.size() >= 2 && value[0] == 'F' &&
                     integer(value.substr(1), n) && n >= 1 && n <= 12 && value == "F" + std::to_string(n)))

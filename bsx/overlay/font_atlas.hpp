@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-CDAL-BSX-Source-Available-1.0
 #pragma once
+#include "custom_ui_schema.hpp"
 #include "locale.hpp"
 #include "service.h"
 #include <imgui.h>
@@ -9,9 +10,13 @@
 #include <ShlObj.h>
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <filesystem>
 #include <initializer_list>
+#include <map>
+#include <string>
+#include <vector>
 
 namespace bsx::overlay {
 
@@ -201,24 +206,45 @@ inline void build_cjk_ranges(ImFontAtlas* atlas, FontProfile profile, ImVector<I
 
 } // namespace font_detail
 
-// Build BSX Overlay's ImFontAtlas for the requested FontProfile.
+// Build BSX Overlay's ImFontAtlas for the requested FontProfile and UI scale.
 // `cjk_ranges_storage` must stay alive until after `atlas->Build()` / `ImGui_ImplDX12_CreateDeviceObjects()`.
 inline void build_overlay_font_atlas(ImFontAtlas* atlas, FontProfile profile,
                                      const char* plugin_dir_utf8,
                                      std::array<ImFont*, BSX_LUA_FONT_COUNT>& out_fonts,
-                                     ImVector<ImWchar>& cjk_ranges_storage) {
+                                     ImVector<ImWchar>& cjk_ranges_storage,
+                                     float ui_scale = 1.0f,
+                                     const std::vector<CustomUiFontRequest>* custom_fonts = nullptr,
+                                     std::map<std::string, ImFont*>* out_custom_fonts = nullptr) {
     out_fonts.fill(nullptr);
+    if (out_custom_fonts) out_custom_fonts->clear();
     atlas->Clear();
     // Keep atlas height compact so total texture stays <= 4096x4096 across all 5 profiles.
     atlas->TexDesiredWidth = (profile == FontProfile::Kor || profile == FontProfile::ZhoTw) ? 4096 : 2048;
 
     const std::filesystem::path fonts_dir = resolve_windows_fonts_dir();
+    const float safe_scale = (ui_scale > 0.0f && ui_scale < 10.0f) ? ui_scale : 1.0f;
+    const float ui_px = (std::max)(13.0f, (std::min)(32.0f, std::round(16.0f * safe_scale)));
 
-    // 1. Primary UI font (slot 0): Segoe UI -> Arial -> Tahoma -> ProggyClean fallback.
-    ImFont* ui_font = font_detail::add_first_candidate(
-        atlas, fonts_dir, 16.0f,
-        {{L"segoeui.ttf", 0}, {L"arial.ttf", 0}, {L"tahoma.ttf", 0}},
-        font_detail::kBaseUiRanges, false, 2, 1, true);
+    // 1. Primary UI font (slot 0): optional BSX/fonts/ui.ttf -> Segoe UI -> Arial -> Tahoma -> ProggyClean fallback.
+    ImFont* ui_font = nullptr;
+    std::filesystem::path bsx_dir;
+    if (plugin_dir_utf8 && plugin_dir_utf8[0]) {
+        bsx_dir = std::filesystem::u8path(plugin_dir_utf8).parent_path();
+        if (!bsx_dir.empty()) {
+            std::error_code ec;
+            const auto ui_override = bsx_dir / L"fonts" / L"ui.ttf";
+            if (std::filesystem::is_regular_file(ui_override, ec)) {
+                ui_font = font_detail::add_ttf_from_path(atlas, ui_override, ui_px, 0,
+                                                         font_detail::kBaseUiRanges, false, 2, 1, true);
+            }
+        }
+    }
+    if (!ui_font) {
+        ui_font = font_detail::add_first_candidate(
+            atlas, fonts_dir, ui_px,
+            {{L"segoeui.ttf", 0}, {L"arial.ttf", 0}, {L"tahoma.ttf", 0}},
+            font_detail::kBaseUiRanges, false, 2, 1, true);
+    }
     if (!ui_font) {
         ui_font = atlas->AddFontDefault();
     }
@@ -228,23 +254,23 @@ inline void build_overlay_font_atlas(ImFontAtlas* atlas, FontProfile profile,
     if (profile != FontProfile::Base && !cjk_ranges_storage.empty()) {
         if (profile == FontProfile::Jpn) {
             (void)font_detail::add_first_candidate(
-                atlas, fonts_dir, 16.0f,
+                atlas, fonts_dir, ui_px,
                 {{L"YuGothM.ttc", 1}, {L"YuGothM.ttc", 0}, {L"YuGothR.ttc", 1}, {L"YuGothR.ttc", 0},
                  {L"meiryo.ttc", 0}, {L"msgothic.ttc", 1}, {L"msgothic.ttc", 0}},
                 cjk_ranges_storage.Data, true, 1, 1, true);
         } else if (profile == FontProfile::Kor) {
             (void)font_detail::add_first_candidate(
-                atlas, fonts_dir, 16.0f,
+                atlas, fonts_dir, ui_px,
                 {{L"malgun.ttf", 0}, {L"gulim.ttc", 0}},
                 cjk_ranges_storage.Data, true, 1, 1, true);
         } else if (profile == FontProfile::ZhoCn) {
             (void)font_detail::add_first_candidate(
-                atlas, fonts_dir, 16.0f,
+                atlas, fonts_dir, ui_px,
                 {{L"msyh.ttc", 1}, {L"msyh.ttc", 0}, {L"simhei.ttf", 0}},
                 cjk_ranges_storage.Data, true, 1, 1, true);
         } else if (profile == FontProfile::ZhoTw) {
             (void)font_detail::add_first_candidate(
-                atlas, fonts_dir, 16.0f,
+                atlas, fonts_dir, ui_px,
                 {{L"msjh.ttc", 1}, {L"msjh.ttc", 0}, {L"mingliub.ttc", 0}},
                 cjk_ranges_storage.Data, true, 1, 1, true);
         }
@@ -253,26 +279,26 @@ inline void build_overlay_font_atlas(ImFontAtlas* atlas, FontProfile profile,
     // Language selector never renders "???" before switching to a CJK profile.
     if (profile != FontProfile::Jpn) {
         (void)font_detail::add_first_candidate(
-            atlas, fonts_dir, 16.0f,
+            atlas, fonts_dir, ui_px,
             {{L"YuGothM.ttc", 1}, {L"YuGothM.ttc", 0}, {L"YuGothR.ttc", 1}, {L"YuGothR.ttc", 0},
              {L"meiryo.ttc", 0}, {L"msgothic.ttc", 1}, {L"msgothic.ttc", 0}},
             font_detail::kNativeNameJpnRanges, true, 1, 1, true);
     }
     if (profile != FontProfile::Kor) {
         (void)font_detail::add_first_candidate(
-            atlas, fonts_dir, 16.0f,
+            atlas, fonts_dir, ui_px,
             {{L"malgun.ttf", 0}, {L"gulim.ttc", 0}},
             font_detail::kNativeNameKorRanges, true, 1, 1, true);
     }
     if (profile != FontProfile::ZhoCn) {
         (void)font_detail::add_first_candidate(
-            atlas, fonts_dir, 16.0f,
+            atlas, fonts_dir, ui_px,
             {{L"msyh.ttc", 1}, {L"msyh.ttc", 0}, {L"simhei.ttf", 0}},
             font_detail::kNativeNameZhoCnRanges, true, 1, 1, true);
     }
     if (profile != FontProfile::ZhoTw) {
         (void)font_detail::add_first_candidate(
-            atlas, fonts_dir, 16.0f,
+            atlas, fonts_dir, ui_px,
             {{L"msjh.ttc", 1}, {L"msjh.ttc", 0}, {L"mingliub.ttc", 0}},
             font_detail::kNativeNameZhoTwRanges, true, 1, 1, true);
     }
@@ -305,19 +331,33 @@ inline void build_overlay_font_atlas(ImFontAtlas* atlas, FontProfile profile,
     out_fonts[BSX_LUA_FONT_CLEAN] = load_draw(24.0f, {L"seguisb.ttf", L"calibrib.ttf", L"segoeui.ttf"}, font_detail::kDrawExtendedRanges);
 
     ImFont* custom_font = nullptr;
-    if (plugin_dir_utf8 && plugin_dir_utf8[0]) {
+    if (!bsx_dir.empty()) {
         std::error_code ec;
-        const auto bsx_dir = std::filesystem::u8path(plugin_dir_utf8).parent_path();
-        if (!bsx_dir.empty()) {
-            const auto custom_path = bsx_dir / L"fonts" / L"custom.ttf";
-            if (std::filesystem::is_regular_file(custom_path, ec)) {
-                custom_font = font_detail::add_ttf_from_path(atlas, custom_path, 24.0f, 0,
-                                                             font_detail::kDrawExtendedRanges, false, 1, 1, false);
-            }
+        const auto custom_path = bsx_dir / L"fonts" / L"custom.ttf";
+        if (std::filesystem::is_regular_file(custom_path, ec)) {
+            custom_font = font_detail::add_ttf_from_path(atlas, custom_path, 24.0f, 0,
+                                                         font_detail::kDrawExtendedRanges, false, 1, 1, false);
         }
     }
     out_fonts[BSX_LUA_FONT_CUSTOM] = custom_font ? custom_font
         : load_draw(24.0f, {L"bahnschrift.ttf", L"seguisb.ttf", L"segoeui.ttf"}, font_detail::kDrawExtendedRanges);
+
+    // 4. Mod-bundled custom UI fonts (already path-confined inside each doc's asset_root).
+    if (custom_fonts && out_custom_fonts) {
+        size_t added = 0;
+        for (const auto& req : *custom_fonts) {
+            if (added >= 16) break;
+            if (req.key.empty() || req.path.empty()) continue;
+            std::error_code ec;
+            if (!std::filesystem::is_regular_file(req.path, ec)) continue;
+            const float px = std::clamp(std::round(req.size_px * safe_scale), 10.0f, 64.0f);
+            if (ImFont* f = font_detail::add_ttf_from_path(atlas, req.path, px, 0,
+                                                           font_detail::kDrawExtendedRanges, false, 1, 1, true)) {
+                (*out_custom_fonts)[req.key] = f;
+                ++added;
+            }
+        }
+    }
 }
 
 // Free CPU-side TTF source buffers and unpacked atlas bitmaps after GPU upload

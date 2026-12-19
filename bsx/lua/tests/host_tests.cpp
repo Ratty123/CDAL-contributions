@@ -1746,6 +1746,7 @@ void request_events(const fs::path& root) {
 #include "api9_tests.inc"
 #include "api10_tests.inc"
 #include "console_tests.inc"
+#include "custom_ui_tests.inc"
 #include "cosave_tests.inc"
 #include "keys_tests.inc"
 #include "i18n_tests.inc"
@@ -1986,6 +1987,7 @@ int main(int argc, char** argv) {
         else if (which == "after_events") after_events(root);
         else if (which == "console") console_test(root);
         else if (which == "dev_bridge") dev_bridge_test(root);
+        else if (which == "custom_ui") custom_ui_test(root);
         else if (which == "cosave") cosave_test(root);
         else if (which == "keys") keys_test(root);
         else if (which == "i18n") i18n_tests(root);

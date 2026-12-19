@@ -6,11 +6,27 @@
 #include "service.h"
 #include <filesystem>
 #include <map>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
 
 namespace bsx::overlay {
+enum class OverlayBackend : uint8_t { Auto = 0, Detached = 1, Dx12 = 2, ReShade = 3 };
+enum class OverlayTheme : uint8_t { CrimsonDark = 0, SlateNeutral = 1, HighContrast = 2, ObsidianGold = 3 };
+struct WindowGeometry {
+    bool valid = false;
+    float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
+};
+struct OverlayHudState {
+    std::map<std::string, std::pair<float, float>> positions;
+    std::map<std::string, std::pair<float, float>> sizes;
+    WindowGeometry window;
+    std::set<std::string> favorites;
+    std::set<std::string> popouts;
+    std::set<std::string> solo_owners;
+    std::map<std::string, std::string> mod_hotkeys;
+};
 struct Config {
     unsigned toggle_key = 0x79;
     size_t log_lines = 200;
@@ -20,11 +36,26 @@ struct Config {
     bool keep_visible = false;
     int pinned_alpha = 78;
     std::string language = "auto";
+    OverlayBackend backend = OverlayBackend::Auto;
+    OverlayTheme theme = OverlayTheme::CrimsonDark;
+    int ui_scale_pct = 0; // 0 = auto, or 85..175
+    int overlay_alpha = 96; // 50..100
+    bool show_dev_tabs = false;
 };
 Config configuration(const bsx_interface&);
 unsigned toggle_key(std::string_view);
 std::string toggle_key_name(unsigned vk);
+bool parse_hotkey_chord(std::string_view chord, uint32_t& vk_out, uint32_t& mods_out) noexcept;
+std::string canonical_hotkey_chord(std::string_view chord);
+std::string normalize_hotkey_key(std::string_view chord);
+OverlayBackend parse_backend(std::string_view) noexcept;
+const char* backend_name(OverlayBackend) noexcept;
+OverlayTheme parse_theme(std::string_view) noexcept;
+const char* theme_name(OverlayTheme) noexcept;
+int parse_ui_scale(std::string_view) noexcept;
+std::string ui_scale_ini_value(int pct);
 bool save_overlay_ini_key(const std::string& ini_path, std::string_view key, std::string_view value);
+std::string read_overlay_ini_key(const bsx_interface& api, std::string_view key);
 bool save_overlay_toggle_key(const std::string& ini_path, std::string_view key_name);
 int parse_tab(std::string_view);
 // COM identities only, owned/synchronized by the renderer. A creation witness
@@ -75,7 +106,7 @@ struct Model {
     std::string versions, scripts, output, log;
     std::vector<Plugin> plugins;
     std::vector<ScriptRow> script_rows;
-    std::vector<bsx_lua_ui_panel_v5> script_panels;
+    std::vector<bsx_lua_ui_panel_v6> script_panels;
     std::vector<NativeUiPanel> native_panels;
     std::vector<bsx_lua_toast_v1> toasts;
     std::vector<bsx_lua_draw_primitive_v4> draws;
@@ -97,6 +128,7 @@ const bsx_lua_ui_service_v2* ui_service_v2(const bsx_interface&);
 const bsx_lua_ui_service_v3* ui_service_v3(const bsx_interface&);
 const bsx_lua_ui_service_v4* ui_service_v4(const bsx_interface&);
 const bsx_lua_ui_service_v5* ui_service_v5(const bsx_interface&);
+const bsx_lua_ui_service_v6* ui_service_v6(const bsx_interface&);
 bool copy_listbox_items(const bsx_interface&, uint64_t panel_id, uint64_t widget_id,
                         uint32_t& out_version, std::vector<ListBoxItem>& out_items,
                         std::vector<std::string>& out_categories);
@@ -141,14 +173,18 @@ struct HudPanelConfig {
     bool hide_when_closed = false;
 };
 bool panel_hud_config(const bsx_lua_ui_panel_v5&, HudPanelConfig& out) noexcept;
+bool panel_hud_config(const bsx_lua_ui_panel_v6&, HudPanelConfig& out) noexcept;
 bool panel_is_hud(const bsx_lua_ui_panel_v2&, float& alpha_out, float& x_out, float& y_out) noexcept;
 bool panel_is_hud(const bsx_lua_ui_panel_v3&, float& alpha_out, float& x_out, float& y_out) noexcept;
 bool panel_is_hud(const bsx_lua_ui_panel_v4&, float& alpha_out, float& x_out, float& y_out) noexcept;
 bool panel_is_hud(const bsx_lua_ui_panel_v5&, float& alpha_out, float& x_out, float& y_out) noexcept;
+bool panel_is_hud(const bsx_lua_ui_panel_v6&, float& alpha_out, float& x_out, float& y_out) noexcept;
 bool model_has_hud(const Model&) noexcept;
 bool model_has_pinned_hud(const Model&) noexcept;
 bool model_has_solo_hud(const Model&) noexcept;
 std::string hud_pos_key(std::string_view owner, std::string_view title);
+OverlayHudState load_hud_state(const std::string& path);
+bool save_hud_state(const std::string& path, const OverlayHudState&);
 std::map<std::string, std::pair<float, float>> load_hud_positions(const std::string& path);
 bool save_hud_positions(const std::string& path, const std::map<std::string, std::pair<float, float>>& positions);
 bool submit_ui_action(const bsx_interface&, uint64_t panel_id, uint64_t widget_id,
