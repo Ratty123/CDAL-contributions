@@ -19,6 +19,8 @@
 #include "cutscene_handle.hpp"
 #include "photo_pose_runtime.hpp"
 #include "text_override_runtime.hpp"
+#include <bsx/camera.h>
+#include "../src/camera_host_abi.h"
 #include <cdal/cdal.h>
 #include <cdal/ids.hpp>
 #ifdef CDAL_HAS_HOOKS
@@ -2955,6 +2957,12 @@ struct State {
 
     // Wave B hooks & state
     SRWLOCK cam_obs_lock = SRWLOCK_INIT;
+    bsx_interface core_api{};
+    bool core_api_bound = false;
+    bool core_cam_resolved = false;
+    const bsx_camera_service_v1* core_cam = nullptr;
+    const bsx_camera_host_service_v1* core_cam_host = nullptr;
+    std::atomic<bsx_camera_lease> core_cam_lease{0};
     bool cam_obs_attempted = false;
     std::string cam_obs_error;
     WriteCameraPoseHook* cam_pose_hook = nullptr;
@@ -6336,11 +6344,60 @@ void seh_refresh_player_containers() noexcept {
     state.server_mp_entry.store(s_mp, std::memory_order_release);
 }
 
+void bind_bsx_api(const bsx_interface* api) noexcept {
+    SrwExclusiveGuard guard(state.cam_obs_lock);
+    if (api && api->get_service) {
+        state.core_api = *api;
+        state.core_api_bound = true;
+    } else {
+        state.core_api = {};
+        state.core_api_bound = false;
+    }
+    state.core_cam_resolved = false;
+    state.core_cam = nullptr;
+    state.core_cam_host = nullptr;
+    state.core_cam_lease.store(0, std::memory_order_release);
+}
+
+bool ensure_core_camera() noexcept {
+    if (state.core_cam && state.core_cam_host) return true;
+    SrwExclusiveGuard guard(state.cam_obs_lock);
+    if (state.core_cam_resolved) return state.core_cam && state.core_cam_host;
+    state.core_cam_resolved = true;
+    if (!state.core_api_bound || !state.core_api.get_service) return false;
+    const auto* cam = static_cast<const bsx_camera_service_v1*>(
+        state.core_api.get_service(BSX_CAMERA_SERVICE_V1));
+    const auto* host = static_cast<const bsx_camera_host_service_v1*>(
+        state.core_api.get_service(BSX_CAMERA_HOST_SERVICE_V1));
+    if (cam && cam->struct_size >= sizeof(*cam) && cam->api_version >= BSX_CAMERA_VERSION &&
+        host && host->struct_size >= sizeof(*host) && host->api_version >= BSX_CAMERA_HOST_VERSION) {
+        state.core_cam = cam;
+        state.core_cam_host = host;
+        return true;
+    }
+    return false;
+}
+
 bool read_camera_pose_atomics(float& x, float& y, float& z,
                               float& fx, float& fy, float& fz,
                               float& rx, float& ry, float& rz,
                               float& ux, float& uy, float& uz,
                               float& fov, float& roll) noexcept {
+    if (state.core_cam) {
+        bsx_camera_pose_v1 pose{};
+        pose.struct_size = sizeof(pose);
+        if (state.core_cam->get_pose(state.core_cam->context, &pose, nullptr, 0) == BSX_OK &&
+            (pose.flags & BSX_CAMERA_POSE_VALID) != 0) {
+            x = pose.position[0]; y = pose.position[1]; z = pose.position[2];
+            fx = pose.forward[0]; fy = pose.forward[1]; fz = pose.forward[2];
+            rx = pose.right[0]; ry = pose.right[1]; rz = pose.right[2];
+            ux = pose.up[0]; uy = pose.up[1]; uz = pose.up[2];
+            fov = pose.fov_deg;
+            roll = pose.roll_deg;
+            return true;
+        }
+        return false;
+    }
     for (int attempt = 0; attempt < 8; ++attempt) {
         const uint64_t seq1 = state.cam_pose_seq.load(std::memory_order_acquire);
         if ((seq1 & 1u) != 0u) continue;
@@ -9479,6 +9536,7 @@ bool install_server_queue(void*, std::string& error) {
             }
         }
     }
+    if (!ensure_core_camera()) {
     if (!state.fov_store_hook && cdal_build_supports(cdal::ids::ViewRenderer::ComposeCamera_FovStore, 0)) {
         const auto addr = cdal_address(cdal::ids::ViewRenderer::ComposeCamera_FovStore);
         if (addr) {
@@ -9525,6 +9583,7 @@ bool install_server_queue(void*, std::string& error) {
             }
         }
     }
+    } // !ensure_core_camera()
     state.install_diag_summary.clear();
     auto note_diag = [](std::string msg) {
         if (!state.install_diag_summary.empty()) state.install_diag_summary += "; ";
@@ -9956,20 +10015,23 @@ bool install_server_queue(void*, std::string& error) {
     }
     (void)opt_off(cdal::ids::PartVisibilityContext::CharacterControl, state.off_partvis_char_ctrl);
     (void)opt_addr(cdal::ids::pa::IndexedStringA::sTable, state.addr_indexed_str_table);
-    {
+    if (ensure_core_camera()) {
+        char cam_err[256]{};
+        (void)state.core_cam_host->ensure_hooks(state.core_cam_host->context, 1, cam_err, sizeof cam_err);
+    } else {
         std::string cam_err;
         (void)ensure_camera_pose_observer(cam_err);
-    }
-    if (!state.cam_get_xform_hook && cdal_build_supports(cdal::ids::ICamera::GetTransform, 0)) {
-        const auto addr = cdal_address(cdal::ids::ICamera::GetTransform);
-        if (addr) {
-            std::string why;
-            const auto orig = cdal::hooks::read_original(addr, 10, nullptr, &why);
-            if (orig.size() == 10 &&
-                orig[0] == 0x48 && orig[1] == 0x89 && orig[2] == 0x5C && orig[3] == 0x24 && orig[4] == 0x10 &&
-                orig[5] == 0x57 && orig[6] == 0x48 && orig[7] == 0x83 && orig[8] == 0xEC && orig[9] == 0x70) {
-                std::string h_err;
-                (void)publish_and_install(state.cam_get_xform_hook, cdal::ids::ICamera::GetTransform, &get_camera_transform_detour, "BSX.Lua.Server", h_err);
+        if (!state.cam_get_xform_hook && cdal_build_supports(cdal::ids::ICamera::GetTransform, 0)) {
+            const auto addr = cdal_address(cdal::ids::ICamera::GetTransform);
+            if (addr) {
+                std::string why;
+                const auto orig = cdal::hooks::read_original(addr, 10, nullptr, &why);
+                if (orig.size() == 10 &&
+                    orig[0] == 0x48 && orig[1] == 0x89 && orig[2] == 0x5C && orig[3] == 0x24 && orig[4] == 0x10 &&
+                    orig[5] == 0x57 && orig[6] == 0x48 && orig[7] == 0x83 && orig[8] == 0xEC && orig[9] == 0x70) {
+                    std::string h_err;
+                    (void)publish_and_install(state.cam_get_xform_hook, cdal::ids::ICamera::GetTransform, &get_camera_transform_detour, "BSX.Lua.Server", h_err);
+                }
             }
         }
     }
@@ -11400,6 +11462,16 @@ bool get_menu_time_scale(void*, float& scale) {
 
 bool set_camera_fov(void*, bool active, float deg, std::string& error) {
     if (!state.initialized) { error = "server command queue not installed"; return false; }
+    if (ensure_core_camera()) {
+        char err_buf[256]{};
+        const bsx_result r = state.core_cam_host->set_ambient_fov(
+            state.core_cam_host->context, state.core_api.self, active ? 1 : 0, deg, err_buf, sizeof err_buf);
+        if (r != BSX_OK) {
+            error = err_buf[0] ? std::string(err_buf) : "camera FOV override failed";
+            return false;
+        }
+        return true;
+    }
     if (!state.fov_store_hook && !state.fov_blend_hook) {
         error = "camera FOV IDs unavailable on this build";
         return false;
@@ -11419,6 +11491,9 @@ bool set_camera_fov(void*, bool active, float deg, std::string& error) {
 }
 
 bool get_camera_fov(void*, float& deg) {
+    if (state.core_cam_host) {
+        return state.core_cam_host->get_ambient_fov(state.core_cam_host->context, &deg) != 0;
+    }
     if (!state.camera_fov_active.load(std::memory_order_acquire)) return false;
     deg = state.camera_fov_deg.load(std::memory_order_relaxed);
     return true;
@@ -11571,6 +11646,16 @@ float get_shop_price_scale(void*) {
 }
 
 bool ensure_camera_pose_observer(std::string& error) {
+    if (ensure_core_camera()) {
+        char err_buf[256]{};
+        const bsx_result r = state.core_cam_host->ensure_hooks(
+            state.core_cam_host->context, 0, err_buf, sizeof err_buf);
+        if (r != BSX_OK) {
+            error = err_buf[0] ? std::string(err_buf) : "camera pose observer unavailable";
+            return false;
+        }
+        return true;
+    }
     if (state.cam_pose_hook && state.compose_cam_hook) return true;
     SrwExclusiveGuard guard(state.cam_obs_lock);
     if (state.cam_obs_attempted && state.cam_pose_hook) return true;
@@ -11645,6 +11730,12 @@ bool ensure_camera_pose_observer(std::string& error) {
 }
 
 void reset_camera_pose_observer() noexcept {
+    if (state.core_cam_host) {
+        state.core_cam_host->reset_lua_state(state.core_cam_host->context, state.core_api.self);
+        state.core_cam_lease.store(0, std::memory_order_release);
+        state.free_cam_enabled.store(false, std::memory_order_release);
+        return;
+    }
     state.main_camera_ptr.store(0, std::memory_order_release);
     {
         const uint64_t seq = state.cam_pose_seq.load(std::memory_order_relaxed);
@@ -11661,6 +11752,29 @@ void reset_camera_pose_observer() noexcept {
 
 bool get_camera_pose(void*, CameraPoseSnapshot& out, std::string& error) {
     out = CameraPoseSnapshot{};
+    if (ensure_core_camera()) {
+        bsx_camera_pose_v1 pose{};
+        pose.struct_size = sizeof(pose);
+        char err_buf[256]{};
+        const bsx_result r = state.core_cam->get_pose(state.core_cam->context, &pose, err_buf, sizeof err_buf);
+        if (r != BSX_OK || (pose.flags & BSX_CAMERA_POSE_VALID) == 0) {
+            error = err_buf[0] ? std::string(err_buf) : "camera pose not yet observed";
+            return false;
+        }
+        out.valid = true;
+        out.x = pose.position[0]; out.y = pose.position[1]; out.z = pose.position[2];
+        out.fwd_x = pose.forward[0]; out.fwd_y = pose.forward[1]; out.fwd_z = pose.forward[2];
+        out.right_x = pose.right[0]; out.right_y = pose.right[1]; out.right_z = pose.right[2];
+        out.up_x = pose.up[0]; out.up_y = pose.up[1]; out.up_z = pose.up[2];
+        out.fov = pose.fov_deg;
+        out.roll_deg = pose.roll_deg;
+        if ((pose.flags & BSX_CAMERA_POSE_HAS_PROJ) != 0) {
+            out.has_proj = true;
+            out.proj_x = pose.proj_x;
+            out.proj_y = pose.proj_y;
+        }
+        return true;
+    }
     if (!state.cam_pose_hook && !ensure_camera_pose_observer(error)) return false;
     if (!state.cam_pose_hook) { error = "camera pose ID unavailable on this build"; return false; }
     if (!read_camera_pose_atomics(out.x, out.y, out.z,
@@ -11682,6 +11796,16 @@ bool get_camera_pose(void*, CameraPoseSnapshot& out, std::string& error) {
 
 bool set_camera_roll(void*, float deg, std::string& error) {
     if (!state.initialized) { error = "server command queue not installed"; return false; }
+    if (ensure_core_camera()) {
+        char err_buf[256]{};
+        const bsx_result r = state.core_cam_host->set_ambient_roll(
+            state.core_cam_host->context, state.core_api.self, deg, err_buf, sizeof err_buf);
+        if (r != BSX_OK) {
+            error = err_buf[0] ? std::string(err_buf) : "camera roll override failed";
+            return false;
+        }
+        return true;
+    }
     if (!state.cam_pose_hook) { error = "camera pose ID unavailable on this build"; return false; }
     if (!std::isfinite(deg) || deg < -180.0f || deg > 180.0f) {
         error = "roll must be a finite angle in -180.0..180.0 degrees";
@@ -11692,11 +11816,50 @@ bool set_camera_roll(void*, float deg, std::string& error) {
 }
 
 float get_camera_roll(void*) {
+    if (state.core_cam_host) {
+        return state.core_cam_host->get_ambient_roll(state.core_cam_host->context);
+    }
     return state.camera_roll_deg.load(std::memory_order_acquire);
 }
 
 bool set_free_cam(void*, bool enabled, std::string& error) {
     if (!state.initialized) { error = "server command queue not installed"; return false; }
+    if (ensure_core_camera()) {
+        if (enabled) {
+            bsx_camera_lease cur = state.core_cam_lease.load(std::memory_order_acquire);
+            if (cur == 0 || !state.core_cam->is_active(state.core_cam->context, cur)) {
+                bsx_camera_lease next_lease = 0;
+                char err_buf[256]{};
+                const bsx_result r = state.core_cam->acquire(
+                    state.core_cam->context, state.core_api.self, "free_cam",
+                    BSX_CAMERA_FLAG_SUPPRESS_INPUT | BSX_CAMERA_FLAG_FREE_CAM_CONTROLS,
+                    &next_lease, err_buf, sizeof err_buf);
+                if (r != BSX_OK || next_lease == 0) {
+                    state.core_cam_lease.store(0, std::memory_order_release);
+                    state.free_cam_enabled.store(false, std::memory_order_release);
+                    error = err_buf[0] ? std::string(err_buf) : "failed to acquire camera lease for Free Cam";
+                    return false;
+                }
+                state.core_cam_lease.store(next_lease, std::memory_order_release);
+            }
+            std::string ignored;
+            (void)ensure_anim_ease_verified(ignored);
+            state.free_cam_enabled.store(true, std::memory_order_release);
+            if (state.time_hook) {
+                TickCommand cmd{};
+                cmd.kind = TickKind::RefreshContainers;
+                enqueue_tick_best_effort(cmd);
+            }
+            return true;
+        }
+        const bsx_camera_lease old_lease = state.core_cam_lease.exchange(0, std::memory_order_acq_rel);
+        if (old_lease != 0) {
+            (void)state.core_cam->release(state.core_cam->context, old_lease);
+        }
+        state.free_cam_enabled.store(false, std::memory_order_release);
+        input_dye_api::set_freecam_block(false);
+        return true;
+    }
     if (!state.cam_pose_hook) { error = "camera pose ID unavailable on this build"; return false; }
     state.last_freecam_qpc.store(0, std::memory_order_release);
     state.freecam_stepped_this_frame.store(false, std::memory_order_release);
@@ -11719,11 +11882,33 @@ bool set_free_cam(void*, bool enabled, std::string& error) {
 }
 
 bool get_free_cam(void*) {
+    if (state.core_cam) {
+        const bsx_camera_lease lease = state.core_cam_lease.load(std::memory_order_acquire);
+        if (lease != 0 && state.core_cam->is_active(state.core_cam->context, lease) != 0) {
+            return true;
+        }
+        if (lease != 0) {
+            state.core_cam_lease.store(0, std::memory_order_release);
+            state.free_cam_enabled.store(false, std::memory_order_release);
+        }
+        return false;
+    }
     return state.free_cam_enabled.load(std::memory_order_acquire);
 }
 
 bool set_free_cam_speed(void*, float speed, std::string& error) {
     if (!state.initialized) { error = "server command queue not installed"; return false; }
+    if (ensure_core_camera()) {
+        char err_buf[256]{};
+        const bsx_camera_lease lease = state.core_cam_lease.load(std::memory_order_acquire);
+        const bsx_result r = state.core_cam_host->set_free_cam_speed(
+            state.core_cam_host->context, lease, speed, err_buf, sizeof err_buf);
+        if (r != BSX_OK) {
+            error = err_buf[0] ? std::string(err_buf) : "failed to set Free Cam speed";
+            return false;
+        }
+        return true;
+    }
     if (!state.cam_pose_hook) { error = "camera pose ID unavailable on this build"; return false; }
     if (!std::isfinite(speed) || speed < 1.0f || speed > 200.0f) {
         error = "speed must be a finite number in 1.0..200.0";
@@ -11734,11 +11919,31 @@ bool set_free_cam_speed(void*, float speed, std::string& error) {
 }
 
 float get_free_cam_speed(void*) {
+    if (state.core_cam_host) {
+        return state.core_cam_host->get_free_cam_speed(state.core_cam_host->context);
+    }
     return state.free_cam_speed.load(std::memory_order_acquire);
 }
 
 bool set_free_cam_pos(void*, float x, float y, float z, const FreeCamDirection* direction, std::string& error) {
     if (!state.initialized) { error = "server command queue not installed"; return false; }
+    if (ensure_core_camera()) {
+        float fwd[3]{0.0f, 0.0f, 1.0f};
+        float right[3]{}, up[3]{};
+        if (direction) {
+            direction->basis(fwd, right, up);
+        }
+        char err_buf[256]{};
+        const bsx_camera_lease lease = state.core_cam_lease.load(std::memory_order_acquire);
+        const bsx_result r = state.core_cam_host->set_free_cam_pos(
+            state.core_cam_host->context, lease, x, y, z,
+            direction ? 1 : 0, fwd[0], fwd[1], fwd[2], err_buf, sizeof err_buf);
+        if (r != BSX_OK) {
+            error = err_buf[0] ? std::string(err_buf) : "failed to set Free Cam position";
+            return false;
+        }
+        return true;
+    }
     if (!state.cam_pose_hook) { error = "camera pose ID unavailable on this build"; return false; }
     if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z)) {
         error = "free cam position must contain finite numbers";
@@ -11762,6 +11967,19 @@ bool set_free_cam_pos(void*, float x, float y, float z, const FreeCamDirection* 
 bool set_camera_dof(void*, bool override_active, bool enabled, float focus_distance,
                     float focal_length, float aperture, float bokeh_size, std::string& error) {
     if (!state.initialized) { error = "server command queue not installed"; return false; }
+    if (ensure_core_camera()) {
+        char err_buf[256]{};
+        const bsx_result r = state.core_cam_host->set_dof(
+            state.core_cam_host->context, state.core_api.self,
+            override_active ? 1 : 0, enabled ? 1 : 0,
+            focus_distance, focal_length, aperture, bokeh_size,
+            err_buf, sizeof err_buf);
+        if (r != BSX_OK) {
+            error = err_buf[0] ? std::string(err_buf) : "camera DOF override failed";
+            return false;
+        }
+        return true;
+    }
     if (!state.compose_cam_hook) { error = "compose camera ID unavailable on this build"; return false; }
     if (!override_active) {
         state.dof_override_active.store(false, std::memory_order_release);
@@ -11794,7 +12012,26 @@ bool set_camera_dof(void*, bool override_active, bool enabled, float focus_dista
 
 bool get_camera_dof(void*, CameraDofConfig& out) {
     out = CameraDofConfig{};
-    if (!state.initialized || !state.compose_cam_hook) return false;
+    if (!state.initialized) return false;
+    if (ensure_core_camera()) {
+        bsx_camera_dof_v1 dof{};
+        dof.struct_size = sizeof(dof);
+        if (!state.core_cam_host->get_dof(state.core_cam_host->context, &dof)) return false;
+        out.override_active = dof.override_active != 0;
+        out.enabled = dof.enabled != 0;
+        out.focus_distance = dof.focus_distance;
+        out.focal_length = dof.focal_length;
+        out.aperture = dof.aperture;
+        out.bokeh_size = dof.bokeh_size;
+        out.live_valid = dof.live_valid != 0;
+        out.live_enabled = dof.live_enabled != 0;
+        out.live_focus_distance = dof.live_focus_distance;
+        out.live_focal_length = dof.live_focal_length;
+        out.live_aperture = dof.live_aperture;
+        out.live_bokeh_size = dof.live_bokeh_size;
+        return true;
+    }
+    if (!state.compose_cam_hook) return false;
     out.override_active = state.dof_override_active.load(std::memory_order_acquire);
     out.enabled = state.dof_enabled.load(std::memory_order_relaxed);
     out.focus_distance = state.dof_focus_dist.load(std::memory_order_relaxed);
@@ -11844,7 +12081,8 @@ bool query_raycast(void*, float max_dist, RaycastHit& out, std::string& error) {
     float rx = 0.0f, ry = 0.0f, rz = 0.0f;
     float ux = 0.0f, uy = 0.0f, uz = 0.0f;
     float fov = 0.0f, roll = 0.0f;
-    if (!state.cam_pose_hook || !read_camera_pose_atomics(ox, oy, oz, fx, fy, fz, rx, ry, rz, ux, uy, uz, fov, roll)) {
+    if ((!state.core_cam && !state.cam_pose_hook) ||
+        !read_camera_pose_atomics(ox, oy, oz, fx, fy, fz, rx, ry, rz, ux, uy, uz, fov, roll)) {
         error = "camera pose not yet observed";
         return false;
     }
@@ -13048,6 +13286,10 @@ void reset_server_queue(void*) {
     state.parry_window_scale.store(1.0f, std::memory_order_release);
     state.menu_time_scale_active.store(false, std::memory_order_release);
     state.menu_time_scale_value.store(0.3f, std::memory_order_relaxed);
+    if (state.core_cam_host) {
+        state.core_cam_host->reset_lua_state(state.core_cam_host->context, state.core_api.self);
+        state.core_cam_lease.store(0, std::memory_order_release);
+    }
     state.camera_fov_active.store(false, std::memory_order_release);
     state.camera_fov_deg.store(70.0f, std::memory_order_relaxed);
     state.stealth_enabled.store(false, std::memory_order_release);
@@ -19831,7 +20073,12 @@ void reset() noexcept {}
 #endif
 } // namespace ui_state_observer
 }
-Requirements cdal_requirements() {
+Requirements cdal_requirements(const bsx_interface* api) {
+#ifdef CDAL_HAS_HOOKS
+    server_queue::bind_bsx_api(api);
+#else
+    (void)api;
+#endif
     Requirements out{nullptr, require_ids, address, load_pack, value};
     out.set_crash_context = [](const char* ctx) noexcept {
         using Fn = void (*)(const char*);

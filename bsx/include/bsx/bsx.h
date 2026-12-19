@@ -55,7 +55,8 @@ typedef enum bsx_result {
     BSX_E_ARGS = 1,          /* bad argument */
     BSX_E_UNKNOWN_EVENT = 2, /* this BSX doesn't send that event */
     BSX_E_NOT_FOUND = 3,     /* no plugin with that name/index, or no matching subscription */
-    BSX_E_UNAVAILABLE = 4    /* the event's game hook could not be placed on this build (see bsx.log) */
+    BSX_E_UNAVAILABLE = 4,   /* the event's game hook could not be placed on this build (see bsx.log) */
+    BSX_E_BUSY = 5           /* exclusive resource or lease is already owned by another plugin/script */
 } bsx_result;
 
 typedef enum bsx_log_level {

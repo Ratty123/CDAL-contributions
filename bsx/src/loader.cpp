@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-CDAL-BSX-Source-Available-1.0
 #include "loader.hpp"
 #include "focus_ready.hpp"
+#include "camera.hpp"
 #include "locale.hpp"
 #if defined(_WIN32)
 #include "cosave.hpp"
@@ -490,6 +491,21 @@ Loader::Loader(Config config) : config_(std::move(config)), plugin_dir_(utf8(con
         };
         locale_ = std::make_unique<LocaleManager>(std::move(locale_opts));
     }
+    {
+        CameraBackend cam_backend;
+        cam_backend.require_world_ready = config_.camera_require_world_ready;
+        cam_backend.log = [this](bsx_log_level level, const std::string& msg) { log(nullptr, level, msg); };
+        cam_backend.request_lifecycle_event = [this](std::uint32_t ev) {
+            if (config_.enable_event) (void)enable_event(nullptr, ev);
+        };
+        cam_backend.allow_plugin = [](bsx_plugin* plugin) -> bool {
+            return plugin && !plugin->callbacks_off.load(std::memory_order_seq_cst);
+        };
+        cam_backend.plugin_name = [](bsx_plugin* plugin) -> std::string {
+            return plugin ? plugin->name : std::string{};
+        };
+        camera_ = std::make_unique<CameraManager>(std::move(cam_backend));
+    }
     g_loader = this;
 #if defined(_WIN32)
     if (config_.observe_window) window_input_ = std::make_unique<WindowInput>(*this, keys_);
@@ -513,6 +529,7 @@ Loader::~Loader() {
 #if defined(_WIN32)
     cosave_.reset(); // finish worker before unloading callback owners/logging
 #endif
+    camera_.reset(); // release any active camera lease before logging stops
     locale_.reset(); // stop locale logging before BufferedLog is destroyed
     log_.reset(); // flush/join before maintenance's snapshot storage is destroyed
     auto discard = [](Deferred* node) {
@@ -794,6 +811,7 @@ void Loader::decide(bsx_plugin& p, bsx_plugin_state state, std::string reason) {
         }
     }
     if (need_drain_external_menu) drain_external_menu();
+    if (state != BSX_PLUGIN_LOADED && camera_) camera_->on_plugin_stopped(&p, "plugin stopped");
     for (const auto& s : replay_saves) queue_save_replay(&p, s);
     log_dropped(p, dropped);
     if (unload) close_module(unload);  // not under mutex_: its DllMain may call into BSX
@@ -1129,6 +1147,7 @@ void Loader::callback_failed(bsx_plugin& plugin, const std::string& reason) {
         dropped = stop_callbacks_locked(plugin, &need_drain_external_menu);
     }
     if (need_drain_external_menu) drain_external_menu();
+    if (camera_) camera_->on_plugin_stopped(&plugin, "plugin callback failed");
     log_dropped(plugin, dropped);
     // Host fault diagnostics bypass plugin rate limiting and flush all preceding lines.
     if (log_) log_->write(plugin.name, BSX_LOG_ERROR, reason, true);
@@ -1194,6 +1213,7 @@ void Loader::send(std::uint32_t event, const void* data) {
 #if defined(CDAL_HAS_HOOKS)
     if (auto* combat = combat_.load()) combat->on_event(event, data);
 #endif
+    if (camera_) camera_->on_event(event, data);
     if (event == BSX_EVENT_FRAME) {
         drain_keys();
         if (locale_) locale_->poll_if_due();
@@ -1289,6 +1309,8 @@ bsx_result Loader::register_service(bsx_plugin* plugin, const char* name, void* 
         std::strcmp(name, BSX_EXTERNAL_MENU_HOST_SERVICE) == 0 ||
         std::strcmp(name, BSX_LOCALE_SERVICE_V1) == 0 ||
         std::strcmp(name, BSX_LOCALE_CONTROL_SERVICE_V1) == 0 ||
+        std::strcmp(name, BSX_CAMERA_SERVICE_V1) == 0 ||
+        std::strcmp(name, BSX_CAMERA_HOST_SERVICE_V1) == 0 ||
         std::strcmp(name, BSX_COSAVE_SERVICE) == 0 || std::strcmp(name, window_input_service) == 0) return BSX_E_ARGS;
     std::lock_guard<std::mutex> lock(mutex_);
     if (!accepting_work(*plugin)) return BSX_E_ARGS;
@@ -1355,6 +1377,14 @@ void* Loader::get_service(const char* name) {
     if (std::strcmp(name, BSX_EXTERNAL_MENU_HOST_SERVICE) == 0) return &external_menu_host_service;
     if (std::strcmp(name, BSX_LOCALE_SERVICE_V1) == 0) return locale_ ? locale_->service() : nullptr;
     if (std::strcmp(name, BSX_LOCALE_CONTROL_SERVICE_V1) == 0) return locale_ ? locale_->control_service() : nullptr;
+    if (std::strcmp(name, BSX_CAMERA_SERVICE_V1) == 0) {
+        if (!camera_) return nullptr;
+        camera_->note_service_queried();
+        return camera_->service();
+    }
+    if (std::strcmp(name, BSX_CAMERA_HOST_SERVICE_V1) == 0) {
+        return camera_ ? camera_->host_service() : nullptr;
+    }
     if (std::strcmp(name, BSX_EXTERNAL_MENU_STATE_SERVICE_V1) == 0 && external_menu_) {
         std::lock_guard<std::mutex> menu_lock(external_menu_->mutex);
         if (external_menu_->enabled && external_menu_->plugin &&
@@ -1382,11 +1412,35 @@ void* Loader::get_public_service(const char* name) {
 #endif
     if (std::strcmp(name, BSX_EXTERNAL_MENU_HOST_SERVICE) == 0 ||
         std::strcmp(name, BSX_LOCALE_CONTROL_SERVICE_V1) == 0 ||
+        std::strcmp(name, BSX_CAMERA_HOST_SERVICE_V1) == 0 ||
         std::strcmp(name, "BSX.Lua.Approval/1") == 0 ||
         std::strcmp(name, "BSX.Lua.Approval/2") == 0 ||
         std::strcmp(name, "BSX.Lua.Console/1") == 0)
         return nullptr;
     return get_service(name);
+}
+
+void Loader::set_camera_backend(CameraBackend backend) {
+    if (!camera_) return;
+    if (!backend.log) {
+        backend.log = [this](bsx_log_level level, const std::string& msg) { log(nullptr, level, msg); };
+    }
+    if (!backend.request_lifecycle_event) {
+        backend.request_lifecycle_event = [this](std::uint32_t ev) {
+            if (config_.enable_event) (void)enable_event(nullptr, ev);
+        };
+    }
+    if (!backend.allow_plugin) {
+        backend.allow_plugin = [](bsx_plugin* plugin) -> bool {
+            return plugin && !plugin->callbacks_off.load(std::memory_order_seq_cst);
+        };
+    }
+    if (!backend.plugin_name) {
+        backend.plugin_name = [](bsx_plugin* plugin) -> std::string {
+            return plugin ? plugin->name : std::string{};
+        };
+    }
+    camera_->set_backend(std::move(backend));
 }
 
 std::uint32_t Loader::plugin_count() {

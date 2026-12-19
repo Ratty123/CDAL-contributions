@@ -36,6 +36,7 @@
 #endif
 
 #include "loader.hpp"
+#include "camera_native.hpp"
 #include "cdal_preflight.hpp"
 #include "thunk.hpp"
 #include "completion.hpp"
@@ -264,6 +265,7 @@ bsx::Loader& loader() {
         g_stat_change.player_only = ini.get("BSX", "StatChangePlayerOnly", 0) == 1;
         g_combat_events = ini.get("BSX", "CombatEvents", 1) == 1;
         const bool world_ready = ini.get("BSX", "WorldReady", 1) == 1;
+        config.camera_require_world_ready = world_ready;
         bsx::set_world_ready(world_ready);
         bsx::set_completion_trace(ini.get("BSX", "CompletionTrace", 0) == 1);
         bsx::set_split_actor_world_ready(ini.get("BSX", "SplitActorWorldReady", 0) == 1);
@@ -276,6 +278,19 @@ bsx::Loader& loader() {
             config.early_events.push_back(BSX_EVENT_SAVE_LOADED);
         if (world_ready) config.early_events.push_back(BSX_EVENT_WORLD_READY);
         g_loader = new bsx::Loader(config);  // plugins keep pointers into it for the life of the process
+        {
+            const bool cdal_ok = config.cdal_ready;
+            const std::string cdal_err = config.cdal_error;
+            bsx::attach_native_camera(*g_loader.load(), world_ready, [cdal_ok, cdal_err]() -> std::string {
+                if (!cdal_ok) return "CDAL is not ready (" + cdal_err + ")";
+                if (!g_build_gate.empty()) return g_build_gate;
+                if (cdal_build_matched()) {
+                    bool unused = false;
+                    return build_gate(true, g_unchecked_allowed.load(std::memory_order_acquire), unused);
+                }
+                return "CDAL has no database for this game build yet (" + std::string(cdal_build_name()) + ")";
+            });
+        }
         if (!g_build_gate.empty())
             g_loader.load()->log(nullptr, BSX_LOG_WARN, g_build_gate + ". Plugins still load.");
         else if (warn_unchecked)

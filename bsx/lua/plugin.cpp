@@ -42,7 +42,7 @@ extern "C" BSX_EXPORT int bsx_plugin_load(const bsx_interface* api) {
     try {
         const auto scripts = std::filesystem::u8path(api->plugin_dir_utf8).parent_path() / "scripts";
         auto next = std::make_unique<bsx::lua::Host>(*api, scripts,
-            bsx::lua::cdal_requirements(), bsx::lua::configured_limits(*api));
+            bsx::lua::cdal_requirements(api), bsx::lua::configured_limits(*api));
         if (!next->start()) { api->set_status(api->self, "off: FRAME unavailable"); return 0; }
         if (api->register_service(api->self, "BSX.Lua/1", &service) != BSX_OK) {
             api->set_status(api->self, "off: cannot register BSX.Lua/1"); return 0;

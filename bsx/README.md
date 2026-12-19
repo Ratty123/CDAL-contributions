@@ -26,6 +26,7 @@ Lua API 3 can [browse cached item and stat definitions](lua/GAME_READS.md#defini
 | `include/bsx/lua_service.h` | Public `BSX.Lua.*` and `BSX.Overlay.State/1..2` / `BSX.ExternalMenu.State/1` C ABI (`lua/service.h` forwards to it). |
 | `include/bsx/external_menu.h` | Built-in `"BSX.ExternalMenu.Host/1"` C ABI for drainable `"BSX.ExternalMenu.State/1"` registration. |
 | `include/bsx/locale.h` | Built-in `"BSX.Locale/1"` (public read-only) and `"BSX.Locale.Control/1"` (BSX-plugin-only) C ABI for game language detection and override. |
+| `include/bsx/camera.h` | Built-in `"BSX.Camera/1"` public C ABI for camera pose, controlled-player pose, exclusive camera leases, direct pose/FOV/roll control, and Lua Free Cam conflict arbitration (zero `BSX.Lua.dll` dependency). |
 | `src/loader.cpp` | Finds, orders, checks and loads plugins. It doesn't depend on the game, so the tests run it with plugins built as `.so` files. |
 | `src/thunk.cpp` | Generates the small piece of code that lets one CDAL function hook observe a game function of any prototype. |
 | `src/bsx_asi.cpp` | `BSX.asi`: starts CDAL and runs the loader's early phase from `InitializeASI`, and the normal phase after a delay. It hooks the game functions behind the game events. |
@@ -372,6 +373,17 @@ The [overlay guide](overlay/README.md) also documents `get_service("BSX.Overlay.
 - **Services ([`include/bsx/locale.h`](include/bsx/locale.h)):**
   - `"BSX.Locale/1"` (`bsx_locale_service_v1`): public, thread-safe, read-only service available through both `bsx->get_service` and `BSX.asi`'s `bsx_get_service` export (`revision`, `snapshot`, `refresh`, `language_count`, `language_at`). See [world_hud.cpp](examples/world_hud/world_hud.cpp) for a full 15-language native C++ consumer and [INTEROP.md](../docs/guides/INTEROP.md#3-c--asi-plugins-calling-bsx-services) for standalone `.asi` usage.
   - `"BSX.Locale.Control/1"` (`bsx_locale_control_service_v1`): internal BSX-plugin-only control service (hidden from standalone `bsx_get_service` lookups) providing `set_override(context, self, code_or_auto, persist, err_out, err_cap)` to switch language live and atomically persist `[BSX] Language=...` to `BSX/bsx.ini` while preserving comments and UTF-8/UTF-16LE BOM.
+
+## Camera control and `BSX.Camera/1`
+
+`BSX.asi` exposes `"BSX.Camera/1"` (`bsx_camera_service_v1` in [`include/bsx/camera.h`](include/bsx/camera.h)) directly for native C/C++ BSX plugins (`bsx->get_service`) and standalone `.asi` mods (`bsx_get_service`), with zero dependency on `BSX.Lua.dll`.
+
+- **Read-only queries:** `is_available`, `get_pose` (world position, forward/right/up vectors, FOV, roll, and projection diagonals), `get_player_pose` (controlled character world position, yaw, and horizontal facing vector without loading `BSX.Lua.dll`), `get_owner`, and `world_to_screen`.
+- **Exclusive ownership and conflict detection:** `acquire(context, plugin, owner_label, flags, &lease, err, err_cap)`, `release`, `is_active`, and `set_flags`. Only one native plugin or Lua Free Cam session can own the camera at a time; a competing caller gets `BSX_E_BUSY` with the active owner's name in `err`.
+- **Direct pose, framing, and suppression:** `set_pose(position, forward, up_opt)`, `look_at(position_opt, target, up_opt)`, `set_fov` / `reset_fov`, and `set_roll` / `reset_roll`. Built-in Free Cam keyboard/mouse movement bindings stay off by default so editors can implement custom controls; pass `BSX_CAMERA_FLAG_FREE_CAM_CONTROLS` to opt in. Pass `BSX_CAMERA_FLAG_SUPPRESS_ROTATION` to suppress native third-person camera rotation while the lease is active, and `BSX_CAMERA_FLAG_SUPPRESS_INPUT` to block player movement and action input. Overrides apply inside the render/view camera pass (`WriteCameraPose` / `ComposeCamera`), so camera positioning keeps working while gameplay is paused through the fixed-step override.
+- **Thread safety and lazy hooks:** Every function in `"BSX.Camera/1"` is safe to call from UI, render, or worker threads. Game hooks install lazily on the `FRAME` thread under CDAL owner `"BSX.Camera"` after the first lookup or call, subject to exact-build and `bsx_checked` / `[BSX] UncheckedBuild=1` gates. Sessions that never query or use the camera install zero camera hooks.
+- **Automatic restoration:** Active leases release automatically and restore the game camera on live `SAVE_LOAD` (replayed `SAVE_LOAD` events are ignored), `LOAD_REQUEST`, `TITLE_SCREEN`, plugin unload or loader shutdown, and recoverable faults inside BSX plugin callbacks.
+- **Coexistence with BSX Lua:** When `BSX.Lua.dll` is installed, Lua `game.camera.*` and Free Cam (including Crimson Frame) route onto the same core via the internal BSX-plugin-only `"BSX.Camera.Host/1"` service (hidden from `bsx_get_service`), sharing one hook chain and one ownership lock without duplicate camera hooks.
 
 ## Native request research
 

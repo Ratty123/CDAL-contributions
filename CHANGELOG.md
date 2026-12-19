@@ -4,6 +4,11 @@ Library and tool versions follow the `vX.Y.Z` release tags. Database updates for
 
 ## Unreleased
 
+- **Built-in `BSX.Camera/1` native camera service (`bsx/include/bsx/camera.h`, `BSX.asi`, `BSX.Lua.dll`)**:
+  - Exposed `"BSX.Camera/1"` directly from `BSX.asi` via both `bsx->get_service` and `bsx_get_service` with zero dependency on `BSX.Lua.dll`, and appended `BSX_E_BUSY = 5` to `enum bsx_result` in `bsx/include/bsx/bsx.h` (keeping `BSX_API_VERSION` at `3u`).
+  - Added read-only camera pose (`get_pose`, `world_to_screen`), Lua-free controlled-character position and facing (`get_player_pose`), exclusive lease arbitration with conflict reporting (`acquire`, `release`, `is_active`, `get_owner`, `set_flags`), direct pose and framing controls (`set_pose`, `look_at`, `set_fov`/`reset_fov`, `set_roll`/`reset_roll`), opt-in built-in Free Cam movement bindings (`BSX_CAMERA_FLAG_FREE_CAM_CONTROLS`, off by default), native TPS camera rotation suppression (`BSX_CAMERA_FLAG_SUPPRESS_ROTATION`), player input suppression (`BSX_CAMERA_FLAG_SUPPRESS_INPUT`), fixed-step pause compatibility, lazy `FRAME`-thread hook installation safe to call from UI/worker threads, and automatic lease restoration on save load, world transitions, plugin unload, and callback faults.
+  - Wired `BSX.Lua.dll` onto the same core through internal `"BSX.Camera.Host/1"` (hidden from `bsx_get_service`) so native camera plugins and Lua scripts (including **Crimson Frame**) share one hook set and exclusive ownership table without duplicate camera detours.
+
 ## 0.10.0
 
 CDAL 0.10.0 (Public Beta, with **CDAL Companion 0.10.0**, BSX & BSX Lua 0.8.0 Public Alpha, Experimental default-off BSX Overlay 0.8.0, Experimental Lua API 10, and Experimental Test `game.vfx` v2) introduces **CDAL Companion** (replacing CDAL Studio with a player-first setup, drag-and-drop BSX Lua script installer, one-click Changes-tier script approval, scoped file explorer, and Mod author tools one click away), upgrades `Update CDAL.cmd` with BSX updates/installs and clean uninstalls (`-UninstallCdal` / `-UninstallBsx`), ships BSX Lua `0.8.0` (`tweaks.json` v7 localized text overrides and per-slot recipe counts, Safe-tier interaction observers, Wine/Proton support, solo HUD panels, and experimental Lua API 10), adds 127 new IDs (`6543`-`6669`), and adds the **Feature Requests** tab to the CDAL & BSX Hub.

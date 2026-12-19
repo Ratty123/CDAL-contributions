@@ -6,6 +6,7 @@
 #pragma once
 
 #include <bsx/bsx.h>
+#include <bsx/camera.h>
 #include <bsx/external_menu.h>
 #include <bsx/locale.h>
 #include <bsx/status.h>
@@ -58,6 +59,8 @@ struct bsx_plugin {
 
 namespace bsx {
 class BufferedLog;
+class CameraManager;
+struct CameraBackend;
 class CoSave;
 class CombatEvents;
 class LocaleManager;
@@ -85,6 +88,7 @@ struct Config {
     bool locale_use_default_option_file = true;
     std::uint64_t locale_poll_interval_ms = 1000;
     std::function<std::uint64_t()> locale_clock_ms;
+    bool camera_require_world_ready = true;
 };
 
 // One per process: the interface functions plugins call find it through a global.
@@ -126,6 +130,8 @@ public:
                               void*, const char* label, uint64_t* token);
     bsx_result remove_hotkey(bsx_plugin*, uint64_t token);
     KeyObserver& key_observer() { return keys_; }
+    CameraManager* camera() const noexcept { return camera_.get(); }
+    void set_camera_backend(CameraBackend backend);
     // Offline tests replace XInput and the focus check; focused may be null (always focused).
     void set_gamepad_source_for_tests(PadSource source, void* user, bool (*focused)(void*) = nullptr) {
         gamepad_.set_source(source, user); gamepad_focus_ = focused; gamepad_user_ = user; gamepad_tried_ = true;
@@ -224,6 +230,7 @@ private:
     std::uint64_t save_count_ = 0; // save loads seen; 0: none yet
     std::unique_ptr<BufferedLog> log_;
     std::unique_ptr<LocaleManager> locale_;
+    std::unique_ptr<CameraManager> camera_;
 #if defined(_WIN32)
     std::unique_ptr<CoSave> cosave_;
     std::atomic<CoSave*> cosave_visible_{nullptr};

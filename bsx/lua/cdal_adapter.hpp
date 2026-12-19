@@ -2,5 +2,5 @@
 #pragma once
 #include "host.hpp"
 namespace bsx::lua {
-Requirements cdal_requirements();
+Requirements cdal_requirements(const bsx_interface* api = nullptr);
 }
