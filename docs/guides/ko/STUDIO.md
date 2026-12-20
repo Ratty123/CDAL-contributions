@@ -1,4 +1,4 @@
-<!-- translated from STUDIO.md @ 5f72ad9d -->
+<!-- translated from STUDIO.md @ c1a6f60e -->
 # CDAL Companion (구 CDAL Studio)
 
 > 이 페이지는 자동 번역이에요. [영어 원문](../STUDIO.md)이 기준이에요. 오류는 CDAL Discord의 #porting-help에 알려 주세요. 링크된 페이지는 한국어라고 적힌 것 외에는 영어예요.
@@ -68,7 +68,7 @@ CDAL Companion은 기본으로 이 화면으로 열려요. 상단 바의 **모�
 2. **포팅**은 세부 정보를 뺀 매핑이에요: 모드가 쓰는 게임 주소 중 몇 개가 CDAL에 있는지, **게임에서 사라짐** 또는 **아직 CDAL에 없음**인 주소 전부와 그 파일과 줄, 아직 CDAL에 없는 주소를 위한 **ID 찾고 요청하기**, 그리고 **다음: 포팅하기**가 있어요.
 3. **검사**는 내가 손봐야 할 줄만 보여 줘요. 통과한 줄은 **보기**가 달린 한 줄로 접혀요. 그 아래의 **빌드**와 **게임에 넣기**가 포팅한 모드를 빌드해서 `bin64`에 복사해요([빌드해서 게임에 넣기](#빌드해서-게임에-넣기)).
 4. **등록**은 소스의 `require()` 호출에서 기능을 읽고(`cdal::Feature`가 있으면 그 이름으로, 포팅 전이면 포팅의 계획에서), 내 게임 빌드에서의 상태와 **등록 코드 복사하고 Discord 열기**를 보여 줘요: 한 줄짜리 코드가 클립보드에 들어가고 #mod-status에 붙여 넣으면 돼요. 다른 방법은 **GitHub 양식 사용**이에요([모드 등록하기](ENROLL.md), 한국어). 선택 사항인 Discord 사용자 ID는 **옵션 더 보기** 아래에 있어요. 마우스를 올리면 내 ID를 찾는 방법이 나와요.
-5. **Lua 스크립터**(도구 아래)는 기본 모드에서도 BSX Lua 편집기, Visual Flow, Visual UI Builder(`ui.json`), 트윅 팩 편집기를 엽니다. 생성된 hook은 Changes 승인이 필요하며, 사용할 수 없으면 로그를 확인하고 기존 흐름을 다시 컴파일하세요.
+5. **Lua 스크립터**에서 Lua, Visual Flow, 트윅 팩을 엽니다. 메뉴는 **UI 디자이너**에서 만듭니다. 생성된 후크에는 Changes 승인이 필요합니다. 이전에 만든 흐름은 다시 컴파일하세요.
 6. **마지막 게임 실행**(도구 아래)은 기본 모드로도 `bin64` 폴더로 최신 또는 보관한 CDAL 세션, 크래시/응답 중단 노트, 꺼진 기능, 중복 ASI, 외부 훅, 로그 끝부분을 로컬로 확인합니다.
 
 **고급 모드**에서는 아래의 모든 것이 보여요: 다섯 단계 전부, ID 브라우저, 실시간 로그, 인스펙터, 스캔 개수, **ID 추가**가 있는 기능 카드, 계획, 기능별 C++, 스캔 보고서, **계획을 모드 폴더에 저장**, 등록 JSON, 모든 게임 빌드에서의 상태. 사이드바 아래나 설정의 **고급 모드**로 켜세요. Studio가 선택을 기억해요. 두 모드는 똑같이 스캔해요.
@@ -227,7 +227,8 @@ Lua 스크립트는 `script.json`, 동기화된 `uses`/`needs_ids` 번들(`"phot
   - 마지막으로 본 뒤에 추가된 줄만 읽어서, 긴 세션에도 부담이 없어요. 2 MB가 넘는 로그는 마지막 2 MB부터 열어요.
   - 게임이 다시 시작되면 로그도 처음부터 시작돼요: Studio가 알아채고 목록을 비운 뒤 재시작 횟수를 세요.
   - 맨 아래에 있는 동안에는 목록이 새 줄을 따라가요. 읽으려면 위로 스크롤하고, **최신 줄로 이동**으로 돌아오세요.
-- **Lua 스크립터.** [API 10 능력](../BSX_ABILITIES.md)과 승인 조건을 확인합니다. **시작 템플릿**(**트윅 팩**, **Visual Flow**, **Custom UI**, Lua), **실행 예제**([Crimson Frame](../../../bsx/lua/cookbook/crimson_frame/README.md)), **사용자 지정 기능** 또는 **AI Assist**로 모드를 만들고, CodeMirror 6에서 `BSX/scripts/`를 편집(`Ctrl+S`, 자동 완성, 호버, 진단), **전체 API**(`bsx.i18n`, `bsx.custom_ui`, 상호작용)·**레시피**·**가이드** 탐색, `tweaks.json` v7(**트윅** + **실시간 미리보기**), `flow.json`(**Visual Flow** -> `main.lua`, API 9; 수동 작성 `main.lua` 보호), `ui.json`(`bsx.ui/1` 드로어·링·래디얼 및 DevBridge **Push Live to Game**용 **UI Builder**) 사용, 스크립트 관리(**.zip 가져오기**, **활성화**/**비활성화**, **승인**/**취소**, **게임 실행**), **핫 리로드**, **게임 콘솔**(`[Lua] DevMode=1`), **VS Code**, `bsx-lua-run --mock-world`, **.zip 내보내기**를 지원합니다.
+- **Lua 스크립터.** [API 10 능력](../BSX_ABILITIES.md)과 승인 상태를 확인합니다. 템플릿, [Crimson Frame](../../../bsx/lua/cookbook/crimson_frame/README.md), Custom features 또는 AI Assist로 시작하세요. CodeMirror에서 Lua를 편집하고 Full API와 Recipes를 참고할 수 있습니다. `tweaks.json` v7을 미리 보고 `flow.json`을 컴파일해 `main.lua`를 만듭니다. 스크립트를 가져오거나 활성화하고 승인한 뒤 `bsx-lua-run --mock-world`로 테스트하거나 내보낼 수 있습니다. DevMode를 켜면 게임 콘솔과 실시간 도구를 쓸 수 있습니다.
+- **[UI 디자이너](../../../bsx/overlay/README.md#design-a-player-page).** 미리 보기에 게임 해상도와 BSX 배율이 자동으로 적용됩니다. **Display → Match game**으로 이 값을 복원하고 **Follow game**으로 오버레이 테마를 동기화하세요. **Push Live**로 변경 사항을 바로 적용하려면 같은 패키지에 들어 있는 BSX Lua와 Overlay를 사용하세요. 이전 Lua 호스트는 파일을 다시 읽을 수 있습니다. 창 크기를 바꿔 열 배치를 확인하고 행 구분선을 조절하거나 마우스를 올려 도움말을 확인하세요. 로컬 초안 편집에는 [MCP](../../../bsx/overlay/README.md#design-with-mcp)를 사용할 수 있습니다. [Custom UI 스크립트 템플릿](../../../studio/core/templates/lua_custom_ui/README.md)으로 시작하세요.
 - **인스펙터.** `[Lua] DevMode=1`이 활성화된 상태에서(여기서 원클릭 활성화 가능, `[Lua] SnapshotProvider=1`은 기본 활성화이며 MCP `inspect_game` / `search_items`로도 읽기 전용 제공) 실시간 플레이어/월드 상태, **UI 상태**(`world_map_open`, `main_menu_open`, `menu_open`), XYZ 좌표, 주변 액터(`SnapshotProvider=1`), 실시간 **이벤트 감시**, 모든 실시간 **테이블** 페이지 검색(`items`, `recipes`, **Wwise 오디오**, **관찰된 오디오** 등, `-> 트윅` / `-> 플로우`), 공유 `game.hooks` 재정의(`BSX/lua_overrides.ini`), C++ `.asi` 중첩(`CDAL/hooks.log`)을 확인합니다.
 - **마지막 게임 실행.** `CDAL\session.json`, `CDAL\runs\*` 보관 기록, 크래시/응답 중단/종료 노트(복사 가능한 `Signature:` 줄과 의심 목록 포함), 꺼진 기능(`error_code` 배지 포함), 훅 모듈, 중복 ASI, 외부 훅, 보관 바이너리, `hooks.log` / `bsx.log` 끝부분을 `bin64` 폴더로 로컬로 읽고 일반 텍스트 요약을 복사합니다.
 - **설정.** 고급 모드, 언어([TRANSLATING.md](../../maintainers/TRANSLATING.md)), 게임 및 SDK 폴더, 작성자 이름, ID 카탈로그, 테마, **앱 크기**(`75%–125%`), **스크립트 글꼴 크기**, **MCP 설정 복사**, Studio 로그가 있어요.
