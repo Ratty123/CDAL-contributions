@@ -102,6 +102,51 @@ fn main() {
         }
     }
 
+    // Companion and the game must come from the same overlay build.
+    println!("cargo:rerun-if-env-changed=CDAL_REQUIRE_OVERLAY_SNAP");
+    let snap = "bsx-overlay-snap.exe";
+    let paths = [
+        repo.join("build/bsx/overlay/Release").join(snap),
+        repo.join("build/bsx/overlay/Debug").join(snap),
+        repo.join("bsx/bin").join(snap),
+    ];
+    for path in &paths {
+        println!("cargo:rerun-if-changed={}", path.display());
+    }
+    let dest = res_root.join("bsx/bin").join(snap);
+    if let Some(path) = paths.iter().find(|p| p.is_file()) {
+        std::fs::create_dir_all(dest.parent().unwrap()).expect("prepare preview renderer directory");
+        std::fs::copy(path, &dest).expect("bundle BSX preview renderer");
+        let notice = path.with_file_name("bsx-overlay-snap-LICENSE.txt");
+        println!("cargo:rerun-if-changed={}", notice.display());
+        if notice.is_file() {
+            std::fs::copy(&notice, dest.with_file_name("bsx-overlay-snap-LICENSE.txt"))
+                .expect("bundle ImGui notice for BSX preview renderer");
+        } else if std::env::var("CDAL_REQUIRE_OVERLAY_SNAP").as_deref() == Ok("1") {
+            panic!("Rebuild bsx_overlay_snap to package its ImGui notice");
+        }
+    } else {
+        if dest.exists() {
+            std::fs::remove_file(dest).expect("remove stale generated preview renderer");
+        }
+        if std::env::var("CDAL_REQUIRE_OVERLAY_SNAP").as_deref() == Ok("1") {
+            panic!("Build bsx_overlay_snap before packaging Companion");
+        }
+        println!("cargo:warning=Native UI Designer preview requires bsx_overlay_snap or an SDK with it");
+    }
+
+    // The stdio server is built first for release installers. Keep local app-only builds possible.
+    println!("cargo:rerun-if-env-changed=CDAL_DESIGNER_CLI");
+    let cli = res_root.join("bsx/bin/cdal-studio.exe");
+    if let Some(src) = std::env::var_os("CDAL_DESIGNER_CLI") {
+        let path = PathBuf::from(src);
+        println!("cargo:rerun-if-changed={}", path.display());
+        std::fs::create_dir_all(cli.parent().unwrap()).expect("prepare Designer MCP directory");
+        std::fs::copy(path, &cli).expect("bundle Designer MCP server");
+    } else if cli.is_file() {
+        std::fs::remove_file(cli).expect("remove stale generated MCP server");
+    }
+
     let license_src = repo.join("LICENSE");
     println!("cargo:rerun-if-changed={}", license_src.display());
     if license_src.is_file() {

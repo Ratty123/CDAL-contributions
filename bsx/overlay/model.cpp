@@ -1026,10 +1026,11 @@ std::string hud_pos_key(std::string_view owner, std::string_view title) {
 }
 OverlayHudState load_hud_state(const std::string& path) {
     OverlayHudState state;
+    std::set<std::string> legacy_popouts;
     if (path.empty()) return state;
     std::ifstream in(std::filesystem::u8path(path), std::ios::binary);
     if (!in) return state;
-    enum class Sec { None, HudPositions, HudSizes, Window, Favorites, Popouts, ModDisplay, ModHotkeys } sec = Sec::None;
+    enum class Sec { None, HudPositions, HudSizes, Window, Viewport, Favorites, Popouts, ModDisplay, ModHotkeys } sec = Sec::None;
     bool has_wx = false, has_wy = false, has_ww = false, has_wh = false;
     float wx = 0.0f, wy = 0.0f, ww = 0.0f, wh = 0.0f;
     std::string line;
@@ -1043,6 +1044,7 @@ OverlayHudState load_hud_state(const std::string& path) {
             if (sv == "[HudPositions]") sec = Sec::HudPositions;
             else if (sv == "[HudSizes]") sec = Sec::HudSizes;
             else if (sv == "[Window]") sec = Sec::Window;
+            else if (sv == "[Viewport]") sec = Sec::Viewport;
             else if (sv == "[Favorites]") sec = Sec::Favorites;
             else if (sv == "[Popouts]") sec = Sec::Popouts;
             else if (sv == "[ModDisplay]") sec = Sec::ModDisplay;
@@ -1074,14 +1076,21 @@ OverlayHudState load_hud_state(const std::string& path) {
             } else if (fx >= 120.0f && fy >= 60.0f) {
                 state.sizes[std::string(k)] = {fx, fy};
             }
+        } else if (sec == Sec::Viewport) {
+            int number = 0;
+            const auto parsed = std::from_chars(val.data(), val.data()+val.size(), number);
+            if (parsed.ec != std::errc{} || parsed.ptr != val.data()+val.size()) continue;
+            if (k == "Width") state.viewport.width = number;
+            if (k == "Height") state.viewport.height = number;
+            if (k == "Dpi") state.viewport.dpi = number;
         } else if (sec == Sec::Window) {
             std::string vs(val);
             char* endv = nullptr;
             const float fv = std::strtof(vs.c_str(), &endv);
-            if (endv == vs.c_str() || !std::isfinite(fv) || fv < 0.0f || fv > 16384.0f) continue;
+            if (endv == vs.c_str() || !std::isfinite(fv) || fv < -16384.0f || fv > 16384.0f) continue;
             const std::string kl = to_lower_ascii(k);
-            if (kl == "x") { wx = fv; has_wx = true; }
-            else if (kl == "y") { wy = fv; has_wy = true; }
+            if (kl == "x") { wx = (std::max)(0.0f, fv); has_wx = true; }
+            else if (kl == "y") { wy = (std::max)(0.0f, fv); has_wy = true; }
             else if (kl == "w") { ww = fv; has_ww = true; }
             else if (kl == "h") { wh = fv; has_wh = true; }
         } else if (sec == Sec::Favorites) {
@@ -1090,12 +1099,15 @@ OverlayHudState load_hud_state(const std::string& path) {
             }
         } else if (sec == Sec::Popouts) {
             if (val == "1" || to_lower_ascii(val) == "true") {
-                state.popouts.emplace(k);
+                legacy_popouts.emplace(k);
             }
         } else if (sec == Sec::ModDisplay) {
             const std::string vl = to_lower_ascii(val);
-            if (vl == "solo" || vl == "own" || vl == "window" || vl == "1") {
+            if (vl == "solo" || vl == "play" || vl == "own" || vl == "window" || vl == "1") {
                 state.solo_owners.emplace(k);
+                if (vl == "play") state.play_owners.emplace(k);
+            } else if (vl == "hub") {
+                state.hub_owners.emplace(k);
             }
         } else if (sec == Sec::ModHotkeys) {
             const std::string canon = canonical_hotkey_chord(val);
@@ -1103,6 +1115,11 @@ OverlayHudState load_hud_state(const std::string& path) {
                 state.mod_hotkeys[std::string(k)] = canon;
             }
         }
+    }
+    // Older versions spawned one pop-out per panel. Migrate the preference
+    // to a single tabbed window, without opening anything at startup.
+    for (const auto& owner : legacy_popouts) {
+        if (!state.hub_owners.count(owner)) state.solo_owners.insert(owner);
     }
     if (has_wx && has_wy && has_ww && has_wh && ww >= 260.0f && wh >= 180.0f) {
         state.window = {true, wx, wy, ww, wh};
@@ -1125,6 +1142,10 @@ bool save_hud_state(const std::string& path, const OverlayHudState& state) {
                 char buf[64]{};
                 std::snprintf(buf, sizeof buf, "%.1f,%.1f", pos.first, pos.second);
                 out << k << "=" << buf << "\n";
+            }
+            if (state.viewport.valid()) {
+                out << "\n[Viewport]\nWidth=" << state.viewport.width << "\nHeight=" << state.viewport.height
+                    << "\nDpi=" << state.viewport.dpi << "\n";
             }
             if (!state.sizes.empty()) {
                 out << "\n[HudSizes]\n";
@@ -1153,16 +1174,14 @@ bool save_hud_state(const std::string& path, const OverlayHudState& state) {
                     if (!fav.empty()) out << fav << "=1\n";
                 }
             }
-            if (!state.popouts.empty()) {
-                out << "\n[Popouts]\n";
-                for (const auto& pop : state.popouts) {
-                    if (!pop.empty()) out << pop << "=1\n";
-                }
-            }
-            if (!state.solo_owners.empty()) {
+            if (!state.solo_owners.empty() || !state.hub_owners.empty()) {
                 out << "\n[ModDisplay]\n";
+                for (const auto& owner : state.hub_owners) {
+                    if (!owner.empty()) out << owner << "=hub\n";
+                }
                 for (const auto& owner : state.solo_owners) {
-                    if (!owner.empty()) out << owner << "=solo\n";
+                    if (!owner.empty() && !state.hub_owners.count(owner))
+                        out << owner << (state.play_owners.count(owner) ? "=play\n" : "=solo\n");
                 }
             }
             if (!state.mod_hotkeys.empty()) {

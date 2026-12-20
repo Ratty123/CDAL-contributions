@@ -1,0 +1,261 @@
+{
+  "schema": "bsx.ui/1",
+  "id": "wardrobe_presets",
+  "title": "Outfit shortcuts",
+  "theme": {
+    "bg": "#0D1513FF",
+    "surface": "#152720FF",
+    "accent": "#3ACB99FF",
+    "accent_secondary": "#21B789FF",
+    "text": "#ECFDF5FF",
+    "text_muted": "#A1C3B6FF",
+    "border": "#294C40FF",
+    "preset": "arcane_emerald",
+    "border_width": 1,
+    "radius": 16,
+    "shadow_alpha": 0,
+    "shadow_size": 0,
+    "padding": 18,
+    "spacing": 14,
+    "font": "",
+    "font_size": 15
+  },
+  "fonts": [],
+  "surfaces": [
+    {
+      "id": "wardrobe",
+      "kind": "window",
+      "title": "Outfit shortcuts",
+      "anchor": "center",
+      "x": 0,
+      "y": 0,
+      "w": 478,
+      "h": 282,
+      "interactive": true,
+      "draggable": true,
+      "resizable": true,
+      "visible": true,
+      "show_title_bar": false,
+      "closable": false,
+      "animation": {
+        "enter": "none",
+        "duration_ms": 0
+      },
+      "style": {
+        "top_rule": false
+      },
+      "children": [
+        {
+          "id": "wardrobe_columns",
+          "kind": "grid",
+          "layer_name": "Saved outfits and arrival",
+          "columns": 2,
+          "min_column_width": 354,
+          "style": {
+            "gap": 14
+          },
+          "children": [
+            {
+              "id": "outfits",
+              "kind": "card",
+              "layer_name": "Apply saved outfits",
+              "style": {
+                "bg": "$surface",
+                "border": "$border",
+                "radius": 12,
+                "padding": 16,
+                "spacing": 12,
+                "edge": "round",
+                "border_width": 1
+              },
+              "children": [
+                {
+                  "id": "saved_title",
+                  "kind": "label",
+                  "text": "Wear a saved outfit",
+                  "h": 28,
+                  "style": {
+                    "color": "$text",
+                    "font": "clean",
+                    "font_size": 21,
+                    "vertical_align": "center"
+                  }
+                },
+                {
+                  "id": "slots",
+                  "kind": "row",
+                  "style": {
+                    "gap": 10
+                  },
+                  "children": [
+                    {
+                      "id": "slot_1",
+                      "kind": "button",
+                      "h": 40,
+                      "label": "Town",
+                      "action": "slot_1",
+                      "action_widget": "wardrobe_presets::button:Apply Slot 1 (Town)",
+                      "style": {
+                        "radius": 10,
+                        "edge": "round",
+                        "font_size": 17,
+                        "bg": "$control",
+                        "hover_bg": "$hover",
+                        "pressed_bg": "$pressed",
+                        "border_width": 0,
+                        "color": "$text",
+                        "selected_bg": "$accent",
+                        "selected_color": "$on_accent"
+                      },
+                      "selected_when": "state.slot == 1",
+                      "set_state": {
+                        "slot": 1
+                      }
+                    },
+                    {
+                      "id": "slot_2",
+                      "kind": "button",
+                      "h": 40,
+                      "label": "Combat",
+                      "action": "slot_2",
+                      "action_widget": "wardrobe_presets::button:Apply Slot 2 (Combat)",
+                      "style": {
+                        "radius": 10,
+                        "edge": "round",
+                        "font_size": 17,
+                        "bg": "$control",
+                        "hover_bg": "$hover",
+                        "pressed_bg": "$pressed",
+                        "border_width": 0,
+                        "color": "$text",
+                        "selected_bg": "$accent",
+                        "selected_color": "$on_accent"
+                      },
+                      "selected_when": "state.slot == 2",
+                      "set_state": {
+                        "slot": 2
+                      }
+                    },
+                    {
+                      "id": "slot_3",
+                      "kind": "button",
+                      "h": 40,
+                      "label": "Stealth",
+                      "action": "slot_3",
+                      "action_widget": "wardrobe_presets::button:Apply Slot 3 (Stealth)",
+                      "style": {
+                        "radius": 10,
+                        "edge": "round",
+                        "font_size": 17,
+                        "bg": "$control",
+                        "hover_bg": "$hover",
+                        "pressed_bg": "$pressed",
+                        "border_width": 0,
+                        "color": "$text",
+                        "selected_bg": "$accent",
+                        "selected_color": "$on_accent"
+                      },
+                      "selected_when": "state.slot == 3",
+                      "set_state": {
+                        "slot": 3
+                      }
+                    }
+                  ],
+                  "min_column_width": 88
+                }
+              ]
+            },
+            {
+              "id": "arrival",
+              "kind": "card",
+              "layer_name": "Arrival and appearance",
+              "style": {
+                "bg": "$surface",
+                "border": "$border",
+                "radius": 12,
+                "padding": 16,
+                "spacing": 12,
+                "edge": "round",
+                "border_width": 1
+              },
+              "children": [
+                {
+                  "id": "auto_town",
+                  "kind": "toggle",
+                  "label": "Wear the Town outfit on arrival",
+                  "bind": "auto_town",
+                  "default_value": false,
+                  "bind_widget": "wardrobe_presets::checkbox:Auto-apply Slot 1 on entering town",
+                  "h": 28,
+                  "track_color": "$track",
+                  "fill_color": "$accent",
+                  "switch_style": "pill",
+                  "switch_w": 39,
+                  "switch_h": 22,
+                  "style": {
+                    "font_size": 17,
+                    "radius": 12,
+                    "border_width": 0
+                  }
+                },
+                {
+                  "id": "outfit_actions",
+                  "kind": "row",
+                  "style": {
+                    "gap": 10
+                  },
+                  "children": [
+                    {
+                      "id": "refresh",
+                      "kind": "button",
+                      "h": 40,
+                      "label": "Refresh dyes",
+                      "action": "refresh",
+                      "action_widget": "wardrobe_presets::button:Refresh Dyes & Visuals",
+                      "style": {
+                        "radius": 10,
+                        "edge": "round",
+                        "font_size": 17,
+                        "bg": "$control",
+                        "hover_bg": "$hover",
+                        "pressed_bg": "$pressed",
+                        "border_width": 0,
+                        "color": "$text"
+                      },
+                      "icon": "reset",
+                      "icon_size": 16
+                    },
+                    {
+                      "id": "restore",
+                      "kind": "button",
+                      "h": 40,
+                      "label": "Restore appearance",
+                      "action": "restore",
+                      "action_widget": "wardrobe_presets::button:Reset Native Appearance",
+                      "style": {
+                        "radius": 10,
+                        "edge": "round",
+                        "font_size": 17,
+                        "bg": "$control",
+                        "hover_bg": "$hover",
+                        "pressed_bg": "$pressed",
+                        "border_width": 0,
+                        "color": "$text"
+                      },
+                      "icon": "person",
+                      "icon_size": 16,
+                      "set_state": {
+                        "slot": 0
+                      }
+                    }
+                  ],
+                  "min_column_width": 148
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

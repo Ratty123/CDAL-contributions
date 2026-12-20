@@ -326,14 +326,14 @@ For a complete overlay mod, follow [Crimson Frame](lua/cookbook/crimson_frame/RE
 `BSX.Overlay.dll` is **Experimental and off by default**: the installed DLL remains inert unless `[Overlay] Enabled=1` is set in `BSX/plugins/BSX.Overlay.dll.ini` (not `bsx.ini`). It has crashed when combined with the Steam overlay and FSR frame generation. Default/0/invalid values log one off line and start no worker/watchdog, subscription, hotkey, WndProc, ReShade registration or graphics/frame-generation hook. Restart to change the opt-in.
 
 `BSX.Overlay.dll` ships default-off in `CDAL-BSX-<version>.zip` from `0.8.0` on (or build from source with `CDAL_BUILD_BSX_OVERLAY=ON` on Windows
-x64/MSVC). The [overlay guide](overlay/README.md) covers installation, ini keys,
-services and rendering behavior. The [Havok panels](lua/examples/havok_physics_ragdoll_blood/README.md) and [Adaptive HUD](lua/examples/adaptive_hud_demo) use the overlay toggle.
+x64/MSVC). The [overlay guide](overlay/README.md) covers [player pages and UI Designer](overlay/README.md#design-a-player-page), installation, ini keys,
+services, matching the game display, [automatic columns](overlay/README.md#responsive-columns), scrolling and row dividers. The [Havok panels](lua/examples/havok_physics_ragdoll_blood/README.md) and [Adaptive HUD](lua/examples/adaptive_hud_demo) use the overlay toggle.
 Press F10 by default (`Insert` or F1-F12 can be
 configured in `BSX.Overlay.dll.ini`) or set `[Overlay] StartOpen=1`. The window
 lists BSX/CDAL versions, database build, loaded/disabled plugins and their reasons
 and `set_status` text, Lua script states, and the last configured lines of `bsx.log`.
 `[Overlay] Backend=auto|detached|dx12|reshade` defaults to `auto`, which prefers the Detached DirectComposition window (loading `d3d11.dll` and `dcomp.dll` from `System32`, with zero swap-chain hooks and falling back to `reshade` then `dx12`).
-It also supports `Theme`, `UiScale`, `OverlayAlpha`, `ShowDevTabs`, `Esc`-to-close, favorites/pop-out drawers, and append-only `BSX.Lua.UI/6` panels ([overlay guide](overlay/README.md), [Lua guide](lua/README.md)).
+It also supports `Theme`, `UiScale`, `OverlayAlpha`, `ShowDevTabs`, `Esc`-to-close, favorites and a tabbed standalone window per mod, and append-only `BSX.Lua.UI/6` panels ([overlay guide](overlay/README.md), [Lua guide](lua/README.md)).
 
 Load schedules DXGI discovery without blocking game startup. If the overlay
 times out, check `bsx.log` for the last step reached and whether the first `FRAME`

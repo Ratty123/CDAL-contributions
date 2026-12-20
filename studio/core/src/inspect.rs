@@ -431,7 +431,12 @@ pub(crate) mod tests {
     }
 
     fn write(name: &str, bytes: &[u8]) -> std::path::PathBuf {
-        let d = std::env::temp_dir().join(format!("studio-inspect-{}", std::process::id()));
+        // Both tests clean up their own directory and can run concurrently.
+        let d = std::env::temp_dir().join(format!(
+            "studio-inspect-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
         std::fs::create_dir_all(&d).unwrap();
         let p = d.join(name);
         std::fs::write(&p, bytes).unwrap();

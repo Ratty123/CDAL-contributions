@@ -20,7 +20,9 @@
     store.settings.language && LANGUAGES.includes(store.settings.language) ? store.settings.language : "",
   );
 
+  let mcpCommand = $state("cdal-studio");
   onMount(() => {
+    void api.bsxDesignerCli().then(path=>{if(path)mcpCommand=path;}).catch(()=>{});
     if (store.playerView && !store.player) void store.refreshPlayer();
   });
 
@@ -39,7 +41,7 @@
     if (store.settings.sdk) args.push("--sdk", store.settings.sdk);
     if (store.game) args.push("--game", store.game);
     return JSON.stringify(
-      { mcpServers: { "cdal-studio": { command: "cdal-studio", args } } },
+      { mcpServers: { "cdal-studio": { command: mcpCommand, args } } },
       null,
       2,
     );
@@ -314,6 +316,7 @@
             <CopyButton text={mcpConfig} label={t("Copy MCP config")} small={false} />
           </div>
           <p class="muted">{t("Paste into Cursor or Claude Desktop to use CDAL IDs, checks and offline runs as MCP tools.")}</p>
+          <p class="muted">For editable UI files, open a folder in UI Designer and choose MCP.</p>
           <pre class="log compact">{mcpConfig}</pre>
         </div>
       </div>

@@ -2,6 +2,9 @@
 // for CDAL Studio's Visual Custom UI Builder (schema "bsx.ui/1").
 // Uses strictly erasable TypeScript syntax so Node.js and Vite run it identically.
 
+import {filePalette, getThemePreset} from "./ui_palette";
+import type { UiPanelSnapshot, UiWidgetSnapshot } from "./api";
+
 export const UI_SCHEMA_VERSION = "bsx.ui/1" as const;
 
 export type UiAnchor =
@@ -23,7 +26,19 @@ export type UiButtonVariant = "primary" | "secondary" | "ghost" | "danger";
 
 export type UiBadgeVariant = "default" | "accent" | "ok" | "warn" | "danger";
 
-export type UiShapeKind = "rect" | "circle" | "arc" | "line" | "polygon" | "glow_ring";
+export type UiImageFit = "contain" | "cover" | "stretch" | "tile";
+
+export type UiShapeKind =
+  | "rect"
+  | "circle"
+  | "arc"
+  | "line"
+  | "bezier"
+  | "polyline"
+  | "polygon"
+  | "glow_ring"
+  | "crosshair"
+  | "frame";
 
 export type UiNodeKind =
   // Layout
@@ -44,9 +59,11 @@ export type UiNodeKind =
   | "badge"
   | "button"
   | "toggle"
+  | "checkbox"
   | "slider"
   | "segmented"
   | "dropdown"
+  | "listbox"
   | "color"
   | "input"
   | "hotkey"
@@ -56,6 +73,8 @@ export type UiNodeKind =
   | "bar"
   | "radial_menu"
   | "image"
+  | "chart"
+  | "icon"
   | "shape";
 
 export interface UiNineSlice {
@@ -95,6 +114,24 @@ export interface UiFontDef {
 }
 
 export interface UiStyleOverride {
+  edge?: "round" | "square" | "pill" | "cut";
+  corners?: [number, number, number, number];
+  border_edges?: string;
+  stroke_style?: "solid" | "dashed" | "dotted";
+  gradient_angle?: number;
+  top_rule?: boolean;
+  bg_gradient_dir?: string;
+  hover_bg?: string;
+  pressed_bg?: string;
+  selected_bg?: string;
+  selected_color?: string;
+  text?: string;
+  text_muted?: string;
+  surface?: string;
+  accent_secondary?: string;
+  text_align?: string;
+  text_overflow?: string;
+  vertical_align?: string;
   bg?: string;
   bg_gradient_end?: string;
   color?: string;
@@ -103,7 +140,16 @@ export interface UiStyleOverride {
   border_width?: number;
   radius?: number;
   padding?: number;
+  margin?: number;
   spacing?: number;
+  gap?: number;
+  columns?: number;
+  width?: number;
+  height?: number;
+  min_width?: number;
+  min_height?: number;
+  pos_x?: number;
+  pos_y?: number;
   shadow_alpha?: number;
   shadow_size?: number;
   font?: string;
@@ -123,11 +169,16 @@ export interface UiRadialItem {
   sublabel?: string;
   color?: string;
   action: string;
+  action_widget?: string;
 }
 
 export interface UiNode {
   id: string;
   kind: UiNodeKind;
+  selected_when?: string;
+  toggle_state?: string;
+  step_state?: {key:string;by?:number;min?:number;max?:number;wrap?:boolean};
+  set_state?: Record<string,number|string|boolean>;
   // Shared display / layout properties
   label?: string;
   text?: string;
@@ -135,6 +186,7 @@ export interface UiNode {
   w?: number;
   h?: number;
   flex?: number;
+  min_column_width?: number;
   x?: number;
   y?: number;
   visible_when?: string;
@@ -155,18 +207,63 @@ export interface UiNode {
   level?: 1 | 2 | 3;
   variant?: UiButtonVariant | UiBadgeVariant;
   action?: string;
+  action_widget?: string;
   // Data binding & controls
   bind?: string;
+  bind_widget?: string;
   default_value?: string | number | boolean;
   min?: number;
   max?: number;
   step?: number;
+  slider_vertical?: boolean;
+  vertical?: boolean;
+  dial?: boolean;
+  thumb?: "auto" | "block" | "round" | "meter" | "diamond" | "hollow" | "line" | "fader";
+  icon?: string;
+  icon_size?: number;
+  value_size?: number;
+  plot?: "area" | "line" | "bars" | "dots" | "spokes" | "donut";
+  samples?: number[];
+  compare?: number[];
+  colors?: string[];
+  data_bind?: string;
+  compare_bind?: string;
+  smooth?: boolean;
+  markers?: boolean;
+  hatched?: boolean;
+  area_opacity?: number;
+  grid_lines?: number;
+  thumb_size?: number;
+  thumb_color?: string;
+  thumb_src?: string;
+  switch_style?: "auto" | "pill" | "rocker" | "outline" | "slim" | "power" | "led";
+  switch_w?: number;
+  switch_h?: number;
+  blades?: number;
+  track_style?: "solid" | "bipolar" | "ruler" | "wave" | "dots" | "segments";
+  face?: "plain" | "iris";
+  pointer?: "dot" | "none" | "line" | "needle";
+  segments?: number;
+  segment_gap?: number;
+  round_caps?: boolean;
+  response?: number;
+  reverse?: boolean;
+  offset_x?: number;
+  offset_y?: number;
+  hidden?: boolean;
+  locked?: boolean;
+  layer_name?: string;
+  floating?: boolean;
+  track_size?: number;
+  show_search?: boolean;
   format?: string;
   options?: string[];
   placeholder?: string;
   // XY Pad
   bind_x?: string;
   bind_y?: string;
+  bind_widget_x?: string;
+  bind_widget_y?: string;
   min_x?: number;
   max_x?: number;
   min_y?: number;
@@ -183,6 +280,7 @@ export interface UiNode {
   fill_gradient_end?: string;
   glow?: boolean;
   show_value?: boolean;
+  hide_label?: boolean;
   value?: number;
   ticks?: number;
   // Radial Menu
@@ -195,13 +293,18 @@ export interface UiNode {
   src?: string;
   nine_slice?: UiNineSlice;
   tint?: string;
-  fit?: "contain" | "cover" | "stretch";
+  fit?: UiImageFit;
+  image_fit?: UiImageFit;
   // Shape
   shape_kind?: UiShapeKind;
   fill?: string;
   stroke?: string;
   stroke_width?: number;
   sides?: number;
+  filled?: boolean;
+  x2?: number;
+  y2?: number;
+  points?: ([number, number] | {x:number;y:number})[];
 }
 
 export interface UiSurface {
@@ -213,6 +316,8 @@ export interface UiSurface {
   y: number;
   w: number;
   h: number;
+  w_pct?: number;
+  h_pct?: number;
   x_pct?: number;
   y_pct?: number;
   draggable: boolean;
@@ -221,6 +326,7 @@ export interface UiSurface {
   closable: boolean;
   show_title_bar: boolean;
   hotkey?: string;
+  visible?: boolean;
   visible_when?: string;
   animation: UiAnimation;
   style?: UiStyleOverride;
@@ -231,6 +337,8 @@ export interface UiDocument {
   schema: "bsx.ui/1";
   id: string;
   title: string;
+  replace_default_ui?: boolean;
+  state?: Record<string,unknown>;
   theme: UiTheme;
   fonts: UiFontDef[];
   surfaces: UiSurface[];
@@ -273,13 +381,19 @@ export const UI_ANIMATION_ENTERS: UiAnimationEnter[] = [
 
 export const UI_BUTTON_VARIANTS: UiButtonVariant[] = ["primary", "secondary", "ghost", "danger"];
 
+export const UI_IMAGE_FITS: UiImageFit[] = ["contain", "cover", "stretch", "tile"];
+
 export const UI_SHAPE_KINDS: UiShapeKind[] = [
   "rect",
   "circle",
   "arc",
   "line",
   "polygon",
+  "bezier",
+  "polyline",
   "glow_ring",
+  "crosshair",
+  "frame",
 ];
 
 export const CONTAINER_NODE_KINDS = new Set<UiNodeKind>([
@@ -311,9 +425,11 @@ export const ALL_NODE_KINDS = new Set<UiNodeKind>([
   "badge",
   "button",
   "toggle",
+  "checkbox",
   "slider",
   "segmented",
   "dropdown",
+  "listbox",
   "color",
   "input",
   "hotkey",
@@ -322,41 +438,47 @@ export const ALL_NODE_KINDS = new Set<UiNodeKind>([
   "bar",
   "radial_menu",
   "image",
+  "chart",
+  "icon",
   "shape",
 ]);
 
 export const UI_PALETTE_ITEMS: UiPaletteItem[] = [
   // Layout
   { kind: "column", label: "Column", category: "Layout", shortTag: "COL", description: "Vertical flex stack" },
-  { kind: "row", label: "Row", category: "Layout", shortTag: "ROW", description: "Horizontal flex row" },
-  { kind: "grid", label: "Grid", category: "Layout", shortTag: "GRD", description: "Multi-column grid layout" },
+  { kind: "row", label: "Row", category: "Layout", shortTag: "ROW", description: "Wrap controls by minimum width and share spare space by flex weight" },
+  { kind: "grid", label: "Grid", category: "Layout", shortTag: "GRD", description: "Equal columns that stack when space is tight" },
   { kind: "stack", label: "Free Stack", category: "Layout", shortTag: "STK", description: "Layered x/y free canvas" },
-  { kind: "card", label: "Card", category: "Layout", shortTag: "CRD", description: "Styled surface card container" },
+  { kind: "card", label: "Card", category: "Layout", shortTag: "CRD", description: "Styled surface card or 9-slice frame" },
   { kind: "tabs", label: "Tabs", category: "Layout", shortTag: "TAB", description: "Tabbed page container" },
   { kind: "tab", label: "Tab Page", category: "Layout", shortTag: "PG", description: "Single tab inside Tabs" },
   { kind: "section", label: "Section", category: "Layout", shortTag: "SEC", description: "Titled group section" },
   { kind: "scroll", label: "Scroll Area", category: "Layout", shortTag: "SCR", description: "Scrollable container" },
   { kind: "spacer", label: "Spacer", category: "Layout", shortTag: "SPC", description: "Flexible or fixed gap" },
-  { kind: "divider", label: "Divider", category: "Layout", shortTag: "DIV", description: "Horizontal separator rule" },
+  { kind: "divider", label: "Divider", category: "Layout", shortTag: "DIV", description: "Horizontal or vertical separator with optional text, dashes or dots" },
   // Controls
   { kind: "heading", label: "Heading", category: "Controls", shortTag: "H1", description: "Section or panel heading" },
   { kind: "label", label: "Label", category: "Controls", shortTag: "TXT", description: "Text or live state readout" },
   { kind: "badge", label: "Badge", category: "Controls", shortTag: "BDG", description: "Compact status chip" },
-  { kind: "button", label: "Button", category: "Controls", shortTag: "BTN", description: "Action trigger button" },
-  { kind: "toggle", label: "Toggle Switch", category: "Controls", shortTag: "TGL", description: "Animated pill boolean toggle" },
-  { kind: "slider", label: "Slider", category: "Controls", shortTag: "SLD", description: "Gradient numeric slider" },
-  { kind: "segmented", label: "Segmented", category: "Controls", shortTag: "SEG", description: "Multi-option pill selector" },
+  { kind: "button", label: "Button", category: "Controls", shortTag: "BTN", description: "Action or mod-widget trigger button" },
+  { kind: "toggle", label: "Toggle Switch", category: "Controls", shortTag: "TGL", description: "Crisp boolean switch" },
+  { kind: "checkbox", label: "Checkbox", category: "Controls", shortTag: "CHK", description: "Dear ImGui style boolean checkbox" },
+  { kind: "slider", label: "Slider", category: "Controls", shortTag: "SLD", description: "Horizontal or vertical numeric slider" },
+  { kind: "segmented", label: "Segmented", category: "Controls", shortTag: "SEG", description: "Multi-option segment selector" },
   { kind: "dropdown", label: "Dropdown", category: "Controls", shortTag: "DRP", description: "Select option dropdown" },
+  { kind: "listbox", label: "Searchable List", category: "Controls", shortTag: "LST", description: "Filterable Category|Item list box" },
   { kind: "color", label: "Color Picker", category: "Controls", shortTag: "CLR", description: "RGBA color swatch picker" },
   { kind: "input", label: "Text Input", category: "Controls", shortTag: "INP", description: "Editable text input field" },
   { kind: "hotkey", label: "Hotkey", category: "Controls", shortTag: "KEY", description: "Key chord binding button" },
   { kind: "xy_pad", label: "2D XY Pad", category: "Controls", shortTag: "XY", description: "Interactive 2D vector pad" },
   // Visuals & Rings
-  { kind: "ring", label: "Progress Ring", category: "Visuals & Rings", shortTag: "RNG", description: "Circular arc gauge with glow" },
-  { kind: "bar", label: "Progress Bar", category: "Visuals & Rings", shortTag: "BAR", description: "Gradient meter bar with ticks" },
+  { kind: "ring", label: "Progress Ring", category: "Visuals & Rings", shortTag: "RNG", description: "Circular arc gauge" },
+  { kind: "bar", label: "Progress Bar", category: "Visuals & Rings", shortTag: "BAR", description: "Meter bar with ticks" },
   { kind: "radial_menu", label: "Radial Wheel", category: "Visuals & Rings", shortTag: "RAD", description: "Interactive pie/ring action wheel" },
-  { kind: "image", label: "Image / 9-Slice", category: "Visuals & Rings", shortTag: "IMG", description: "Mod-bundled PNG or 9-slice frame" },
-  { kind: "shape", label: "Vector Shape", category: "Visuals & Rings", shortTag: "SHP", description: "Rect, circle, arc, polygon, or glow ring" },
+  { kind: "image", label: "Image / 9-Slice", category: "Visuals & Rings", shortTag: "IMG", description: "Real PNG/JPG/WebP texture or 9-slice frame" },
+  { kind: "chart", label: "Chart", category: "Visuals & Rings", shortTag: "CHT", description: "Interactive lines, areas, columns, dots, spokes and donuts" },
+  { kind: "icon", label: "Icon", category: "Visuals & Rings", shortTag: "ICO", description: "Scalable symbols for your controls" },
+  { kind: "shape", label: "Vector Shape", category: "Visuals & Rings", shortTag: "SHP", description: "Rect, circle, arc, line, crosshair, frame, or polygon" },
 ];
 
 export function isContainerKind(kind: UiNodeKind): boolean {
@@ -392,56 +514,38 @@ export function uniqueUiId(base: string, existing: Set<string>): string {
 }
 
 export function defaultUiTheme(): UiTheme {
-  return {
-    preset: "cdal_dark",
-    bg: "#0D1015F5",
-    bg_gradient_end: "#11151BF7",
-    surface: "#171B22F5",
-    accent: "#F04B60FF",
-    accent_secondary: "#D7263DFF",
-    text: "#F1F2F4FF",
-    text_muted: "#A0A7B2FF",
-    border: "#2A2F38FF",
-    border_width: 1,
-    radius: 4,
-    shadow_alpha: 0,
-    shadow_size: 0,
-    padding: 14,
-    spacing: 10,
-    font: "",
-    font_size: 14,
-  };
+  return {...getThemePreset("cdal_dark").theme};
 }
 
-export function defaultUiDocument(id = "custom_ui_mod", title = "Custom UI Mod"): UiDocument {
+export function defaultUiDocument(id = "custom_ui_mod", title = "Mod Menu"): UiDocument {
   return {
     schema: UI_SCHEMA_VERSION,
     id: sanitizeUiId(id, "custom_ui_mod"),
-    title: title.trim() || "Custom UI Mod",
+    title: title.trim() || "Mod Menu",
     theme: defaultUiTheme(),
     fonts: [],
     surfaces: [
       {
-        id: "main_drawer",
+        id: "mod_menu",
         kind: "drawer",
-        title: title.trim() || "Custom UI Mod",
+        title: title.trim() || "Mod Menu",
         anchor: "center_right",
-        x: -24,
+        x: -20,
         y: 0,
         w: 360,
-        h: 460,
+        h: 420,
         draggable: true,
         resizable: true,
         interactive: true,
         closable: true,
         show_title_bar: true,
         hotkey: "f8",
-        animation: { enter: "slide_right", duration_ms: 220 },
+        animation: { enter: "slide_right", duration_ms: 160 },
         children: [
           {
-            id: "hdr_overview",
+            id: "hdr_settings",
             kind: "heading",
-            text: "Mod Controls",
+            text: "Mod Menu",
             level: 2,
           },
           {
@@ -450,25 +554,6 @@ export function defaultUiDocument(id = "custom_ui_mod", title = "Custom UI Mod")
             label: "Enable Mod",
             bind: "enabled",
             default_value: true,
-          },
-          {
-            id: "sld_intensity",
-            kind: "slider",
-            label: "Effect Intensity",
-            bind: "intensity",
-            min: 0,
-            max: 2,
-            step: 0.05,
-            format: "%.2fx",
-            default_value: 1.25,
-          },
-          {
-            id: "seg_profile",
-            kind: "segmented",
-            label: "Preset Profile",
-            bind: "profile",
-            options: ["Balanced", "Cinematic", "Combat"],
-            default_value: "Balanced",
           },
           {
             id: "div_actions",
@@ -482,9 +567,9 @@ export function defaultUiDocument(id = "custom_ui_mod", title = "Custom UI Mod")
               {
                 id: "btn_apply",
                 kind: "button",
-                label: "Apply Now",
+                label: "Apply",
                 variant: "primary",
-                action: "apply_settings",
+                action: "apply",
                 flex: 1,
               },
               {
@@ -492,7 +577,7 @@ export function defaultUiDocument(id = "custom_ui_mod", title = "Custom UI Mod")
                 kind: "button",
                 label: "Reset",
                 variant: "secondary",
-                action: "reset_defaults",
+                action: "reset",
               },
             ],
           },
@@ -509,9 +594,9 @@ export function createDefaultNode(kind: UiNodeKind, existingIds?: Set<string>): 
     case "column":
       return { id, kind, spacing: 8, children: [] };
     case "row":
-      return { id, kind, spacing: 8, children: [] };
+      return { id, kind, min_column_width: 160, spacing: 8, children: [] };
     case "grid":
-      return { id, kind, columns: 2, spacing: 8, children: [] };
+      return { id, kind, columns: 2, min_column_width: 240, spacing: 8, children: [] };
     case "stack":
       return { id, kind, h: 160, children: [] };
     case "card":
@@ -535,7 +620,7 @@ export function createDefaultNode(kind: UiNodeKind, existingIds?: Set<string>): 
     case "spacer":
       return { id, kind, size: 12 };
     case "divider":
-      return { id, kind };
+      return { id, kind, thickness: 1 };
     case "heading":
       return { id, kind, text: "Section Title", level: 2 };
     case "label":
@@ -543,9 +628,11 @@ export function createDefaultNode(kind: UiNodeKind, existingIds?: Set<string>): 
     case "badge":
       return { id, kind, text: "ACTIVE", variant: "accent" };
     case "button":
-      return { id, kind, label: "Trigger Action", variant: "primary", action: `on_${id}` };
+      return { id, kind, label: "Button", variant: "primary", action: `on_${id}` };
     case "toggle":
       return { id, kind, label: "Enable Feature", bind: id, default_value: true };
+    case "checkbox":
+      return { id, kind, label: "Enable Option", bind: id, default_value: true };
     case "slider":
       return {
         id,
@@ -576,8 +663,19 @@ export function createDefaultNode(kind: UiNodeKind, existingIds?: Set<string>): 
         options: ["Default", "Performance", "Cinematic"],
         default_value: "Default",
       };
+    case "listbox":
+      return {
+        id,
+        kind,
+        label: "Items",
+        bind: id,
+        options: ["General|Item 1", "General|Item 2", "Extra|Item 3"],
+        show_search: true,
+        h: 160,
+        default_value: 0,
+      };
     case "color":
-      return { id, kind, label: "Accent Tint", bind: id, default_value: "#E23B50FF" };
+      return { id, kind, label: "Accent Tint", bind: id, default_value: "#F04B60FF" };
     case "input":
       return { id, kind, label: "Profile Name", bind: id, placeholder: "Enter text...", default_value: "" };
     case "hotkey":
@@ -601,21 +699,20 @@ export function createDefaultNode(kind: UiNodeKind, existingIds?: Set<string>): 
       return {
         id,
         kind,
-        label: "Health",
+        label: "Gauge",
         start_angle: 135,
         end_angle: 405,
-        thickness: 10,
-        radius: 48,
-        track_color: "#252B3B99",
-        fill_color: "#E23B50FF",
-        fill_gradient_end: "#FF8A65FF",
-        glow: true,
+        thickness: 8,
+        radius: 44,
+        track_color: "$track",
+        fill_color: "$accent",
+        fill_gradient_end: "$accent_secondary",
+        glow: false,
         show_value: true,
         bind: `${id}_pct`,
         value: 0.78,
         min: 0,
         max: 1,
-        format: "%.0f%%",
       };
     case "bar":
       return {
@@ -652,17 +749,25 @@ export function createDefaultNode(kind: UiNodeKind, existingIds?: Set<string>): 
         kind,
         src: "assets/banner.png",
         fit: "contain",
+        image_fit: "contain",
         h: 96,
       };
+    case "chart":
+      return {
+        id, kind, plot: "area", w: 240, h: 128, bind: id, samples: [18, 30, 25, 55, 60, 39, 49, 88, 78],
+        value: 4, show_value: true, markers: true, thickness: 2, format: "%.0f", fill_color: "$accent",
+      };
+    case "icon":
+      return {id,kind,icon:"activity",w:28,h:28};
     case "shape":
       return {
         id,
         kind,
-        shape_kind: "glow_ring",
-        fill: "#E23B5033",
-        stroke: "#E23B50FF",
-        stroke_width: 2,
-        radius: 36,
+        shape_kind: "rect",
+        fill: "$surface",
+        stroke: "$accent",
+        stroke_width: 1,
+        radius: 2,
         w: 84,
         h: 84,
       };
@@ -923,7 +1028,16 @@ function normalizeStyle(raw: unknown): UiStyleOverride | undefined {
   const o = raw as Record<string, unknown>;
   const out: UiStyleOverride = {};
   let any = false;
-  const strKeys = ["bg", "bg_gradient_end", "color", "accent", "border", "font"] as const;
+  if (Array.isArray(o.corners) && o.corners.length === 4 && o.corners.every(Number.isFinite)) {
+    out.corners = o.corners.map(v => Math.max(0, Math.min(4096, v))) as UiStyleOverride["corners"];
+    any = true;
+  }
+  if (["round","square","pill","cut"].includes(String(o.edge))) { out.edge = o.edge as UiStyleOverride["edge"]; any = true; }
+  if (["dashed","dotted","solid"].includes(String(o.stroke_style))) { out.stroke_style = o.stroke_style as UiStyleOverride["stroke_style"]; any = true; }
+  if (typeof o.border_edges === "string" && /^[trbl]{0,4}$/.test(o.border_edges)) { out.border_edges = o.border_edges; any = true; }
+  if (typeof o.top_rule === "boolean") { out.top_rule = o.top_rule; any = true; }
+  const strKeys = ["bg", "bg_gradient_end", "color", "accent", "border", "font", "text", "text_muted",
+    "bg_gradient_dir","hover_bg","pressed_bg","selected_bg","selected_color","text_align","text_overflow","vertical_align","surface","accent_secondary"] as const;
   for (const k of strKeys) {
     const v = optStr(o[k]);
     if (v !== undefined) {
@@ -932,10 +1046,20 @@ function normalizeStyle(raw: unknown): UiStyleOverride | undefined {
     }
   }
   const numKeys = [
+    "gradient_angle",
     "border_width",
     "radius",
     "padding",
+    "margin",
     "spacing",
+    "gap",
+    "columns",
+    "width",
+    "height",
+    "min_width",
+    "min_height",
+    "pos_x",
+    "pos_y",
     "shadow_alpha",
     "shadow_size",
     "font_size",
@@ -957,16 +1081,15 @@ function normalizeStyle(raw: unknown): UiStyleOverride | undefined {
 }
 
 function normalizeTheme(raw: unknown): UiTheme {
-  const base = defaultUiTheme();
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return base;
-  const o = raw as Record<string, unknown>;
+  const o = (raw && typeof raw==="object" && !Array.isArray(raw) ? raw : {}) as Record<string, unknown>;
+  const base:UiTheme = filePalette(o.preset).theme;
   const theme: UiTheme = {
-    preset: optStr(o.preset) ?? base.preset,
+    preset: base.preset,
     bg: strOr(o.bg, base.bg),
-    bg_gradient_end: optStr(o.bg_gradient_end),
+    bg_gradient_end: optStr(o.bg_gradient_end) ?? (o.bg ? undefined : base.bg_gradient_end),
     surface: strOr(o.surface, base.surface),
     accent: strOr(o.accent, base.accent),
-    accent_secondary: optStr(o.accent_secondary),
+    accent_secondary: optStr(o.accent_secondary) ?? base.accent_secondary,
     text: strOr(o.text, base.text),
     text_muted: strOr(o.text_muted, base.text_muted),
     border: strOr(o.border, base.border),
@@ -1004,6 +1127,7 @@ function normalizeNode(raw: unknown, usedIds: Set<string>, warnings: string[]): 
     "w",
     "h",
     "flex",
+    "min_column_width",
     "x",
     "y",
     "columns",
@@ -1023,6 +1147,20 @@ function normalizeNode(raw: unknown, usedIds: Set<string>, warnings: string[]): 
     "start_angle",
     "end_angle",
     "thickness",
+    "track_size",
+    "thumb_size",
+    "switch_w",
+    "switch_h",
+    "value_size",
+    "icon_size",
+    "area_opacity",
+    "grid_lines",
+    "blades",
+    "response",
+    "segments",
+    "segment_gap",
+    "offset_x",
+    "offset_y",
     "radius",
     "value",
     "ticks",
@@ -1031,6 +1169,8 @@ function normalizeNode(raw: unknown, usedIds: Set<string>, warnings: string[]): 
     "gap_deg",
     "stroke_width",
     "sides",
+    "x2",
+    "y2",
   ] as const;
   for (const k of optNums) {
     const v = optNum(o[k]);
@@ -1042,14 +1182,26 @@ function normalizeNode(raw: unknown, usedIds: Set<string>, warnings: string[]): 
   const optStrs = [
     "visible_when",
     "disabled_when",
+    "selected_when",
+    "toggle_state",
     "tooltip",
     "action",
+    "action_widget",
     "bind",
+    "bind_widget",
     "format",
     "placeholder",
     "bind_x",
     "bind_y",
+    "bind_widget_x",
+    "bind_widget_y",
     "track_color",
+    "thumb_color",
+    "icon",
+    "data_bind",
+    "compare_bind",
+    "thumb_src",
+    "layer_name",
     "fill_color",
     "fill_gradient_end",
     "center_label",
@@ -1064,12 +1216,47 @@ function normalizeNode(raw: unknown, usedIds: Set<string>, warnings: string[]): 
       (node as unknown as Record<string, unknown>)[k] = v;
     }
   }
+  if (!node.src) {
+    const imgPath = optStr(o.image);
+    if (imgPath) node.src = imgPath;
+  }
 
   if (typeof o.draggable === "boolean") node.draggable = o.draggable;
   if (typeof o.collapsible === "boolean") node.collapsible = o.collapsible;
   if (typeof o.default_open === "boolean") node.default_open = o.default_open;
   if (typeof o.glow === "boolean") node.glow = o.glow;
+  if (typeof o.hide_label === "boolean") node.hide_label=o.hide_label;
   if (typeof o.show_value === "boolean") node.show_value = o.show_value;
+  if (kind === "chart") {
+    if (["area","line","bars","dots","donut","spokes"].includes(String(o.plot))) node.plot = o.plot as UiNode["plot"];
+    for (const key of ["samples", "compare"] as const) {
+      const row = o[key];
+      if (Array.isArray(row)) node[key] = row.slice(0,128).filter(x=>Number.isFinite(x) && Math.abs(x)<=1e12);
+    }
+    if (Array.isArray(o.colors)) node.colors = o.colors.slice(0,128).filter(c=>typeof c==="string");
+    for (const key of ["smooth","markers","hatched"] as const) if (typeof o[key] === "boolean") node[key] = o[key];
+  }
+  if (typeof o.dial === "boolean") node.dial = o.dial;
+  if (["auto","round","block","meter","diamond","hollow","line","fader"].includes(String(o.thumb))) node.thumb = o.thumb as UiNode["thumb"];
+  if (["solid","bipolar","ruler","dots","wave","segments"].includes(String(o.track_style))) node.track_style = o.track_style as UiNode["track_style"];
+  if (["auto","pill","rocker","outline","slim","power","led"].includes(String(o.switch_style)))
+    node.switch_style = o.switch_style as UiNode["switch_style"];
+  if (["plain","iris"].includes(String(o.face))) node.face = o.face as UiNode["face"];
+  if (["dot","none","line","needle"].includes(String(o.pointer))) node.pointer = o.pointer as UiNode["pointer"];
+  if (typeof o.reverse === "boolean") node.reverse = o.reverse;
+  if (typeof o.round_caps === "boolean") node.round_caps = o.round_caps;
+  if (typeof o.hidden === "boolean") node.hidden = o.hidden;
+  if (typeof o.floating === "boolean") node.floating = o.floating;
+  if (typeof o.locked === "boolean") node.locked = o.locked;
+  if (typeof o.slider_vertical === "boolean") node.slider_vertical = o.slider_vertical;
+  if (kind === "divider") {
+    node.vertical = o.vertical === true || o.orientation === "vertical" || o.slider_vertical === true;
+    delete node.slider_vertical;
+    node.thickness = node.thickness ?? node.stroke_width ?? 1;
+    delete node.stroke_width;
+    node.stroke = optStr(o.stroke_color) ?? node.stroke;
+  }
+  if (typeof o.show_search === "boolean") node.show_search = o.show_search;
   if (
     typeof o.default_value === "string" ||
     typeof o.default_value === "number" ||
@@ -1079,9 +1266,27 @@ function normalizeNode(raw: unknown, usedIds: Set<string>, warnings: string[]): 
   }
   if (o.level === 1 || o.level === 2 || o.level === 3) node.level = o.level;
   if (typeof o.variant === "string") node.variant = o.variant as UiButtonVariant | UiBadgeVariant;
-  if (o.fit === "contain" || o.fit === "cover" || o.fit === "stretch") node.fit = o.fit;
-  if (typeof o.shape_kind === "string" && UI_SHAPE_KINDS.includes(o.shape_kind as UiShapeKind)) {
-    node.shape_kind = o.shape_kind as UiShapeKind;
+  const rawFit = typeof o.image_fit === "string" ? o.image_fit : typeof o.fit === "string" ? o.fit : undefined;
+  if (rawFit === "contain" || rawFit === "cover" || rawFit === "stretch" || rawFit === "tile") {
+    node.image_fit = rawFit;
+    node.fit = rawFit;
+  }
+  if (typeof o.filled === "boolean") node.filled = o.filled;
+  if (kind === "button" && o.step_state && typeof o.step_state==="object" && !Array.isArray(o.step_state))
+    node.step_state = o.step_state as UiNode["step_state"];
+  if (kind === "button" && o.set_state && typeof o.set_state === "object" && !Array.isArray(o.set_state))
+    node.set_state = o.set_state as UiNode["set_state"];
+  if (Array.isArray(o.points)) node.points = o.points.slice(0,64);
+  if (kind === "shape") {
+    node.stroke_width = node.thickness ?? node.stroke_width;
+    node.fill = node.fill_color ?? node.fill;
+    node.stroke = optStr(o.stroke_color) ?? node.stroke;
+    delete node.thickness;
+    delete node.fill_color;
+  }
+  const rawShape = typeof o.shape_kind === "string" ? o.shape_kind : typeof o.shape === "string" ? o.shape : undefined;
+  if (rawShape && UI_SHAPE_KINDS.includes(rawShape as UiShapeKind)) {
+    node.shape_kind = rawShape as UiShapeKind;
   }
   if (Array.isArray(o.options)) {
     node.options = o.options.map((v) => String(v));
@@ -1095,6 +1300,7 @@ function normalizeNode(raw: unknown, usedIds: Set<string>, warnings: string[]): 
         ...(optStr(it.sublabel) ? { sublabel: optStr(it.sublabel) } : {}),
         ...(optStr(it.color) ? { color: optStr(it.color) } : {}),
         action: strOr(it.action, `radial_${idx + 1}`),
+        ...(optStr(it.action_widget) ? { action_widget: optStr(it.action_widget) } : {}),
       }));
   }
   const ns = normalizeNineSlice(o.nine_slice);
@@ -1134,10 +1340,11 @@ function normalizeSurface(raw: unknown, idx: number, usedIds: Set<string>, warni
     kind,
     title: strOr(o.title, `Surface ${idx + 1}`),
     anchor,
+    ...(typeof o.visible === "boolean" ? {visible:o.visible} : {}),
     x: numOr(o.x, 0),
     y: numOr(o.y, 0),
-    w: Math.max(80, numOr(o.w, kind === "radial" ? 340 : 340)),
-    h: Math.max(60, numOr(o.h, kind === "radial" ? 340 : 420)),
+    w: Math.max(1, numOr(o.w, kind === "radial" ? 320 : 360)),
+    h: Math.max(0, numOr(o.h, kind === "radial" ? 320 : 0)),
     draggable: o.draggable !== false,
     resizable: o.resizable !== false,
     interactive: o.interactive !== undefined ? Boolean(o.interactive) : kind !== "hud",
@@ -1150,6 +1357,8 @@ function normalizeSurface(raw: unknown, idx: number, usedIds: Set<string>, warni
     children: [],
   };
 
+  if (typeof o.w_pct==="number") surface.w_pct=o.w_pct;
+  if (typeof o.h_pct==="number") surface.h_pct=o.h_pct;
   const xPct = optNum(o.x_pct);
   const yPct = optNum(o.y_pct);
   if (xPct !== undefined) surface.x_pct = xPct;
@@ -1207,6 +1416,8 @@ export function parseUiDocument(rawJson: string): {
       schema: UI_SCHEMA_VERSION,
       id: sanitizeUiId(strOr(o.id, "custom_ui_mod"), "custom_ui_mod"),
       title: strOr(o.title, "Custom UI Mod").trim() || "Custom UI Mod",
+      ...(o.state && typeof o.state==="object" && !Array.isArray(o.state) ? {state:o.state as Record<string,unknown>} : {}),
+      ...(o.replace_default_ui === true ? { replace_default_ui: true } : {}),
       theme: normalizeTheme(o.theme),
       fonts,
       surfaces,
@@ -1231,20 +1442,22 @@ export function extractBindDefaults(doc: UiDocument): Record<string, unknown> {
       if (n.bind) {
         if (n.default_value !== undefined) {
           state[n.bind] = n.default_value;
-        } else if (n.kind === "toggle") {
-          state[n.bind] = true;
+        } else if (n.kind === "toggle" || n.kind === "checkbox") {
+          state[n.bind] = Boolean(n.value);
         } else if (n.kind === "slider") {
           const min = n.min ?? 0;
           const max = n.max ?? 1;
-          state[n.bind] = Number(((min + max) / 2).toFixed(2));
+          state[n.bind] = Math.max(min, Math.min(max,n.value ?? 0));
         } else if (n.kind === "segmented" || n.kind === "dropdown") {
           state[n.bind] = n.options?.[0] ?? "";
+        } else if (n.kind === "listbox") {
+          state[n.bind] = 0;
         } else if (n.kind === "color") {
-          state[n.bind] = "#E23B50FF";
+          state[n.bind] = "#F04B60FF";
         } else if (n.kind === "hotkey") {
           state[n.bind] = "f8";
         } else if (n.kind === "ring" || n.kind === "bar") {
-          state[n.bind] = n.value ?? 0.72;
+          state[n.bind] = n.value ?? n.min ?? 0;
         } else if (n.kind === "tabs") {
           state[n.bind] = n.children?.[0]?.id ?? "";
         } else if (!(n.bind in state)) {
@@ -1261,7 +1474,7 @@ export function extractBindDefaults(doc: UiDocument): Record<string, unknown> {
   for (const s of doc.surfaces) {
     walk(s.children);
   }
-  return state;
+  return { ...state, ...doc.state };
 }
 
 export function collectActionNames(doc: UiDocument): string[] {
@@ -1425,4 +1638,92 @@ export function formatNumericValue(value: number, fmt?: string): string {
     const p = prec !== undefined ? Number(prec) : 0;
     return displayVal.toFixed(p);
   }).replace(/%%/g, "%");
+}
+
+// ---------- Asset & Live Mod Widget Binding Helpers ----------
+
+/** Resolves a relative texture path against the companion asset data-URL cache. */
+export function resolveAssetUrl(
+  relPath: string | undefined | null,
+  assetUrls?: Record<string, string>,
+): string | undefined {
+  if (!relPath || !assetUrls) return undefined;
+  const cleaned = relPath.trim().replace(/\\/g, "/").replace(/^\.\//, "");
+  if (!cleaned) return undefined;
+  if (assetUrls[cleaned]) return assetUrls[cleaned];
+  if (assetUrls[relPath]) return assetUrls[relPath];
+  const noAssets = cleaned.replace(/^assets\//i, "");
+  if (assetUrls[noAssets]) return assetUrls[noAssets];
+  const withAssets = cleaned.startsWith("assets/") ? cleaned : `assets/${cleaned}`;
+  if (assetUrls[withAssets]) return assetUrls[withAssets];
+  const base = cleaned.split("/").pop();
+  if (base && assetUrls[base]) return assetUrls[base];
+  const low = cleaned.toLowerCase();
+  const lowBase = (base || "").toLowerCase();
+  for (const [k, v] of Object.entries(assetUrls)) {
+    const nk = k.replace(/\\/g, "/").toLowerCase();
+    if (nk === low || nk === `assets/${low}` || nk.replace(/^assets\//, "") === low || (lowBase && nk.split("/").pop() === lowBase)) {
+      return v;
+    }
+  }
+  return undefined;
+}
+
+/** Parses a `bind_widget` / `action_widget` reference ("owner::key" or bare "key"). */
+export function parseWidgetRef(ref: string | undefined | null): { owner: string | null; key: string } | null {
+  if (!ref || !ref.trim()) return null;
+  const trimmed = ref.trim();
+  const sep = trimmed.indexOf("::");
+  if (sep > 0) {
+    const owner = trimmed.slice(0, sep).trim();
+    const key = trimmed.slice(sep + 2).trim();
+    return key ? { owner: owner || null, key } : null;
+  }
+  return { owner: null, key: trimmed };
+}
+
+/** Finds the live BSX.Lua.UI/6 widget snapshot matching a `bind_widget` / `action_widget` reference. */
+export function resolveBoundModWidget(
+  ref: string | undefined | null,
+  modPanels?: UiPanelSnapshot[],
+  defaultOwner?: string,
+): UiWidgetSnapshot | null {
+  if (!modPanels || modPanels.length === 0) return null;
+  const parsed = parseWidgetRef(ref);
+  if (!parsed) return null;
+  const targetOwner = (parsed.owner || defaultOwner || "").toLowerCase();
+  if (targetOwner) {
+    for (const p of modPanels) {
+      if ((p.owner || "").toLowerCase() !== targetOwner) continue;
+      const hit = p.widgets.find((w) => w.key === parsed.key);
+      if (hit) return hit;
+    }
+  }
+  for (const p of modPanels) {
+    const hit = p.widgets.find((w) => w.key === parsed.key);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+/** Collects all `bind_widget`, `bind_widget_x`, `bind_widget_y`, and `action_widget` refs in a document. */
+export function collectBoundWidgetRefs(doc: UiDocument): string[] {
+  const out = new Set<string>();
+  function walk(nodes: UiNode[] | undefined) {
+    if (!nodes) return;
+    for (const n of nodes) {
+      if (n.bind_widget?.trim()) out.add(n.bind_widget.trim());
+      if (n.bind_widget_x?.trim()) out.add(n.bind_widget_x.trim());
+      if (n.bind_widget_y?.trim()) out.add(n.bind_widget_y.trim());
+      if (n.action_widget?.trim()) out.add(n.action_widget.trim());
+      if (n.items) {
+        for (const it of n.items) {
+          if (it.action_widget?.trim()) out.add(it.action_widget.trim());
+        }
+      }
+      if (n.children) walk(n.children);
+    }
+  }
+  for (const s of doc.surfaces) walk(s.children);
+  return [...out];
 }

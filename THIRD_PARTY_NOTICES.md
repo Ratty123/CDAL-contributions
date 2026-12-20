@@ -16,12 +16,12 @@ The build copies the complete notice beside the overlay DLL as
 together with the other applicable CDAL/BSX notices. This dependency licence
 does not change the licence of CDAL/BSX or its new source files.
 
-## Dear ImGui and ReShade headers (BSX Overlay only)
+## Dear ImGui and ReShade headers (BSX Overlay and Companion preview)
 
 The optional overlay pins Dear ImGui **1.91.9b-docking**, commit
 `52fe0a05a7b1aa180a202bb24f0f2a049a9c1b7d`, and ReShade **6.5.1** headers,
-commit `f1332dfe8fb1c61a726d53af069cc2a2fcacae7f`. ImGui's Win32 and DX12
-backends are included. ReShade binaries are not built or redistributed.
+commit `f1332dfe8fb1c61a726d53af069cc2a2fcacae7f`. The overlay includes ImGui's Win32, DX11 and DX12 backends. Companion's
+BSX preview renderer also uses Dear ImGui and its DX11 backend. ReShade binaries are not built or redistributed.
 
 The DX12 backend is compiled through `bsx/overlay/imgui_dx12.cpp`, which replaces
 backend assertions with exceptions and bounds blocking GPU waits; upstream source

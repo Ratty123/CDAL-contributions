@@ -342,6 +342,20 @@ inline void build_overlay_font_atlas(ImFontAtlas* atlas, FontProfile profile,
     out_fonts[BSX_LUA_FONT_CUSTOM] = custom_font ? custom_font
         : load_draw(24.0f, {L"bahnschrift.ttf", L"seguisb.ttf", L"segoeui.ttf"}, font_detail::kDrawExtendedRanges);
 
+    // Numeric callouts need a larger raster source than the menu font.
+    // Keep this small Latin subset separate from a locale's full glyph set.
+    if (out_custom_fonts) {
+        static constexpr ImWchar readout_ranges[] = {
+            0x20, 0x7e, 0xb0, 0xb1, 0xd7, 0xd7, 0x2013, 0x2014, 0x20ac, 0x20ac, 0
+        };
+        const auto size = std::clamp(std::round(32.f * safe_scale), 24.f, 64.f);
+        if (auto* f = font_detail::add_first_candidate(atlas, fonts_dir, size,
+                {{L"seguisb.ttf", 0}, {L"segoeui.ttf", 0}, {L"arial.ttf", 0}},
+                readout_ranges, false, 1, 1, false)) {
+            (*out_custom_fonts)["#readout"] = f;
+        }
+    }
+
     // 4. Mod-bundled custom UI fonts (already path-confined inside each doc's asset_root).
     if (custom_fonts && out_custom_fonts) {
         size_t added = 0;

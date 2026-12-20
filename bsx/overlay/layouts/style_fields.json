@@ -1,0 +1,7 @@
+{
+  "chart": ["plot", "colors", "value_size", "smooth", "markers", "hatched", "area_opacity", "grid_lines", "start_angle", "end_angle"],
+  "paint": ["value_size", "fill_color", "fill_gradient_end", "track_color", "thumb", "thumb_size", "thumb_color", "track_size", "track_style", "segment_gap", "segments", "face", "pointer", "thumb_src", "src", "blades", "switch_style", "switch_w", "switch_h", "round_caps", "ticks", "thickness", "glow", "variant", "fill", "stroke", "stroke_width", "filled"],
+  "shape": ["shape_kind", "sides", "x2", "y2", "points", "radius", "start_angle", "end_angle"],
+  "meter": ["start_angle", "end_angle", "slider_vertical", "hide_label", "show_value"],
+  "preserve": ["pos_x", "pos_y", "width", "height", "min_width", "min_height", "margin", "gap", "columns"]
+}

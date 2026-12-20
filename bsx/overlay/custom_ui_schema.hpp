@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-CDAL-BSX-Source-Available-1.0
 #pragma once
 #include <bsx/custom_ui.h>
+#include <array>
 #include <atomic>
 #include <cstdint>
 #include <deque>
@@ -81,6 +82,18 @@ bool parse_json(std::string_view input, JsonValue& out, std::string& err,
 std::string escape_json_string(std::string_view s);
 std::string serialize_json(const JsonValue& v);
 
+inline constexpr uint64_t kMaxAssetFileBytes = 8ull * 1024ull * 1024ull;
+
+enum class UiImageFit : uint8_t {
+    Contain = 0,
+    Cover,
+    Stretch,
+    Tile
+};
+
+bool parse_ui_image_fit(std::string_view s, UiImageFit& out) noexcept;
+const char* ui_image_fit_name(UiImageFit fit) noexcept;
+
 struct UiColor {
     float r = 1.0f;
     float g = 1.0f;
@@ -96,6 +109,11 @@ struct UiColor {
 
 bool parse_ui_color(const JsonValue& v, UiColor& out);
 bool parse_ui_color_string(std::string_view s, UiColor& out);
+std::string ui_color_to_hex(const UiColor& c);
+// Foreground for filled surfaces, including titles and selected controls.
+UiColor ui_ink_on(const UiColor& bg) noexcept;
+// Mix toward the foreground, in sync with Designer's ui_palette.ts swatches.
+constexpr float kControlFill = .16f, kControlHover = .23f, kControlPressed = .29f, kControlTrack = .24f;
 
 struct UiNineSlice {
     std::string image;
@@ -106,6 +124,9 @@ struct UiNineSlice {
     UiColor tint = UiColor::rgba(1.0f, 1.0f, 1.0f, 1.0f);
     bool active = false;
 };
+
+bool parse_ui_nine_slice(const JsonValue& v, UiNineSlice& out, std::string& err);
+JsonValue serialize_ui_nine_slice(const UiNineSlice& ns);
 
 struct UiTheme {
     std::string preset = "crimson_dark";
@@ -129,6 +150,17 @@ struct UiTheme {
 };
 
 struct UiStyleOverride {
+    // Per-box finishing. Corners are TL, TR, BR, BL in logical pixels.
+    std::string edge;
+    std::optional<std::array<float, 4>> corners;
+    std::optional<float> gradient_angle;
+    std::string border_edges = "trbl";
+    std::string stroke_style = "solid";
+    bool top_rule = true;
+    UiColor hover_bg, pressed_bg, selected_bg, selected_color;
+    bool shaped() const noexcept {
+        return !edge.empty() || corners || gradient_angle || border_edges != "trbl" || stroke_style != "solid";
+    }
     UiColor bg;
     UiColor bg_gradient_end;
     UiColor surface;
@@ -149,9 +181,16 @@ struct UiStyleOverride {
     std::optional<float> height;
     std::optional<float> min_width;
     std::optional<float> min_height;
+    std::optional<float> pos_x;
+    std::optional<float> pos_y;
+    std::optional<float> margin;
+    std::optional<int> columns;
+    std::optional<float> gap;
     std::optional<float> opacity;
     std::optional<std::string> bg_gradient_dir; // "vertical" | "horizontal"
     std::optional<std::string> text_align;      // "left" | "center" | "right"
+    std::string text_overflow;                // wrap, clip, ellipsis, shrink
+    std::string vertical_align;               // top, center, bottom
     std::optional<UiNineSlice> nine_slice;
 };
 
@@ -177,6 +216,9 @@ enum class UiAnchor : uint8_t {
     BottomCenter,
     BottomRight
 };
+
+bool parse_ui_anchor(std::string_view s, UiAnchor& out) noexcept;
+const char* ui_anchor_name(UiAnchor anchor) noexcept;
 
 enum class UiEnterAnim : uint8_t { None = 0, Fade, SlideRight, SlideLeft, Scale };
 
@@ -204,9 +246,11 @@ enum class UiNodeKind : uint8_t {
     Badge,
     Button,
     Toggle,
+    Checkbox,
     Slider,
     Segmented,
     Dropdown,
+    Listbox,
     Color,
     Input,
     Hotkey,
@@ -216,7 +260,9 @@ enum class UiNodeKind : uint8_t {
     Bar,
     RadialMenu,
     Image,
-    Shape
+    Shape,
+    Chart,
+    Icon
 };
 
 struct UiRadialItem {
@@ -225,6 +271,7 @@ struct UiRadialItem {
     std::string sublabel;
     UiColor color;
     std::string action;
+    std::string action_widget;
 };
 
 struct UiNode {
@@ -238,19 +285,66 @@ struct UiNode {
     std::string format;
     std::string tooltip;
     std::string bind;
+    std::vector<std::pair<std::string, JsonValue>> click_values;
     std::string bind_x;
     std::string bind_y;
     std::string action;
+    std::string bind_widget;
+    std::string bind_widget_x;
+    std::string bind_widget_y;
+    std::string action_widget;
     std::string visible_when;
     std::string disabled_when;
+    std::string selected_when;
+    std::string toggle_state, step_state;
+    double increment = 1.0, floor = 0.0, ceiling = 100.0;
+    bool wrap = false;
     std::string variant = "secondary";
     std::string image_path;
+    UiImageFit image_fit = UiImageFit::Contain;
     UiNineSlice nine_slice;
     std::string shape_kind = "rect";
     bool filled = true;
     bool show_value = true;
+    bool hide_label = false;
     bool glow = false;
     bool default_open = true;
+    bool slider_vertical = false;
+    bool dial = false;  // A ring stays read-only unless explicitly opted in.
+    std::string icon;
+    float icon_size = 16.f;
+    float value_size = 0.f;
+    std::string plot = "area";
+    std::vector<float> samples, compare;
+    std::vector<UiColor> colors;
+    std::string data_bind, compare_bind;
+    int grid_lines = 0;
+    bool smooth = true, hatched = false, markers = true;
+    float area_opacity = .38f;
+    std::string thumb = "auto";
+    std::string thumb_src;
+    std::string switch_style = "auto";
+    float switch_w = 36.f, switch_h = 20.f;
+    int blades = 8;
+    float track_size = 6.0f;
+    float thumb_size = 0.0f;
+    UiColor thumb_color;
+    std::string track_style = "solid";
+    std::string face = "plain";
+    std::string pointer = "dot";
+    int segments = 0;
+    float segment_gap = 2.0f;
+    bool round_caps = false;
+    float response = 1.f;
+    bool reverse = false;
+    bool hidden = false;
+    bool floating = false;  // A root layer positioned from the content origin.
+    // Offsets keep the control's original slot in a flowing layout.
+    float flex = 1.0f;
+    float min_column_width = 0.f; // Flow containers, in logical px. Zero keeps a fixed layout.
+    float offset_x = 0.0f;
+    float offset_y = 0.0f;
+    bool show_search = true;
     int columns = 2;
     int ticks = 0;
     float x = 0.0f;
@@ -296,6 +390,7 @@ struct UiSurface {
     UiAnchor anchor = UiAnchor::TopLeft;
     float x = 0.0f;
     float y = 0.0f;
+    std::optional<float> w_pct, h_pct;
     float w = 360.0f;
     float h = 0.0f;
     bool has_w = false;
@@ -323,10 +418,46 @@ struct CustomUiDoc {
     std::string id;
     std::string title;
     std::string asset_root;
+    bool replace_default_ui = false;
     UiTheme theme;
     std::vector<UiFontDef> fonts;
     std::vector<UiSurface> surfaces;
     JsonValue initial_state = JsonValue::make_object();
+};
+
+// Live retained BSX.Lua.UI/6 widget snapshot & write payload for CustomUI bind_widget / action_widget.
+struct BoundWidgetSnapshot {
+    uint64_t panel_id = 0;
+    uint64_t widget_id = 0;
+    uint32_t kind = 0;
+    std::string owner;
+    std::string key;
+    std::string label;
+    bool bool_value = false;
+    float float_value = 0.0f;
+    float min_value = 0.0f;
+    float max_value = 1.0f;
+    int32_t int_value = 0;
+    std::string text_value;
+    float color[4]{1.0f, 1.0f, 1.0f, 1.0f};
+    std::vector<std::string> items;
+};
+
+struct BoundWidgetWrite {
+    enum class Field : uint8_t {
+        Action = 0,
+        Bool,
+        Float,
+        Int,
+        Text,
+        Color
+    };
+    Field field = Field::Action;
+    bool bool_value = false;
+    float float_value = 0.0f;
+    int32_t int_value = 0;
+    std::string text_value;
+    float color[4]{1.0f, 1.0f, 1.0f, 1.0f};
 };
 
 bool parse_custom_ui_doc(std::string_view json_utf8,
@@ -346,6 +477,8 @@ void set_state_path(JsonValue& state, std::string_view path, JsonValue value);
 
 // Safe asset path confinement strictly inside asset_root_utf8.
 enum class AssetKind : uint8_t { Any = 0, Font, Image };
+bool is_reparse_point_path(const std::filesystem::path& p) noexcept;
+bool is_allowed_image_extension(std::string_view ext_lower) noexcept;
 bool resolve_confined_asset_path(std::string_view asset_root_utf8,
                                  std::string_view rel_path_utf8,
                                  AssetKind kind,
@@ -471,6 +604,7 @@ public:
     bool has_interactive_surface() const noexcept { return has_interactive_.load(std::memory_order_relaxed); }
     uint64_t font_generation() const noexcept { return font_generation_.load(std::memory_order_acquire); }
     bool consume_hotkeys_dirty() noexcept { return hotkeys_dirty_.exchange(false, std::memory_order_acq_rel); }
+    bool owner_replaces_default_ui(std::string_view owner) const;
 
     std::vector<CustomUiRenderDoc> snapshot_for_render() const;
     std::vector<CustomUiSurfaceSummary> list_surfaces(std::string_view owner_filter = "") const;

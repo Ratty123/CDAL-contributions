@@ -11,7 +11,7 @@
     "nav.log": "21e49eb2",
     "nav.all": "a52ace42",
     "nav.all_view": "c901d974",
-    "top.playing_badge": "42f403ee",
+    "top.playing_badge": "b779592c",
     "top.play_btn": "50a3f8a8",
     "top.play_tip": "49e47178",
     "top.pinned": "f20c8794",
@@ -205,7 +205,13 @@
     "hotkeys.conflict_badge": "bf92555f",
     "hotkeys.conflict_tip": "75f2d5d6",
     "hotkeys.mod_invalid": "544ba5a8",
-    "hotkeys.none_match": "a8ec6cda"
+    "hotkeys.none_match": "a8ec6cda",
+    "nav.advanced": "9f088dbe",
+    "nav.player": "64aee8c6",
+    "mods.open_page": "ed077f3d",
+    "mods.hide_page": "ac20a57b",
+    "mods.options": "98c0ff8a",
+    "mods.bind_key": "ef3f5505"
   },
   "window.title": "CDAL / BSX",
   "banner.fg_warning": "Generowanie klatek jest włączone: nakładka może migotać; wyłącz je, aby korzystać z nakładki",
@@ -218,7 +224,7 @@
   "nav.log": "Log",
   "nav.all": "Wszystkie",
   "nav.all_view": "Widok zbiorczy",
-  "top.playing_badge": "[GRA | {key}: Edycja | Shift+{key}: Ukryj]",
+  "top.playing_badge": "GRA     {key}  Edycja     Shift+{key}  Ukryj",
   "top.play_btn": "Graj ({key})",
   "top.play_tip": "Oddaje mysz i klawiaturę grze, pozostawiając menu widoczne.",
   "top.pinned": "Przypięto",
@@ -412,5 +418,11 @@
   "hotkeys.conflict_badge": "[Konflikt]",
   "hotkeys.conflict_tip": "Współdzielony z: {others}",
   "hotkeys.mod_invalid": "Nieobsługiwany klawisz. Naciśnij klawisz klawiatury lub myszy (Backspace usuwa).",
-  "hotkeys.none_match": "(brak pasujących skrótów lub modów)"
+  "hotkeys.none_match": "(brak pasujących skrótów lub modów)",
+  "nav.advanced": "Zaawansowane",
+  "nav.player": "Gracz",
+  "mods.open_page": "Otwórz",
+  "mods.hide_page": "Ukryj",
+  "mods.options": "Ustawienia moda",
+  "mods.bind_key": "Ustaw skrót"
 }

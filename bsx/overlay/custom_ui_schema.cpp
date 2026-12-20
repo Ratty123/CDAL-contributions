@@ -1,13 +1,27 @@
 // SPDX-License-Identifier: LicenseRef-CDAL-BSX-Source-Available-1.0
 #include "custom_ui_schema.hpp"
+#include "palettes.hpp"
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <Windows.h>
 #include <algorithm>
 #include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <utility>
 
 namespace bsx::overlay {
+
+UiColor ui_ink_on(const UiColor& bg) noexcept {
+    const auto linear = [](float c) {
+        return c <= .04045f ? c / 12.92f : std::pow((c + .055f) / 1.055f, 2.4f);
+    };
+    const float l = .2126f * linear(bg.r) + .7152f * linear(bg.g) + .0722f * linear(bg.b);
+    return l > .18f ? UiColor::rgba(.015f,.018f,.023f) : UiColor::rgba(1,1,1);
+}
 
 namespace {
 
@@ -371,7 +385,44 @@ bool parse_nine_slice(const JsonValue& v, UiNineSlice& out, std::string& err) {
     return true;
 }
 
-bool parse_style_override(const JsonValue& obj, UiStyleOverride& out, std::string& err) {
+// Resolve only declared paint fields. Labels, state values and image paths are
+// literal data even when they start with '$'. Links always use the document
+// palette, so a group can override its own fill without shifting its children.
+bool read_paint(const JsonValue& v, UiColor& out, const UiTheme* theme, std::string& err) {
+    if (!v.is_string() || v.str_val.empty() || v.str_val[0] != '$') return parse_ui_color(v, out);
+    if (!theme) {
+        err = "A theme color must be a literal, not a link";
+        return false;
+    }
+    const auto& t = *theme;
+    const auto mix = [&](float k) {
+        return UiColor::rgba(t.surface.r + (t.text.r - t.surface.r) * k,
+                             t.surface.g + (t.text.g - t.surface.g) * k,
+                             t.surface.b + (t.text.b - t.surface.b) * k);
+    };
+    const auto& key = v.str_val;
+    if (key == "$bg") out = t.bg;
+    else if (key == "$surface") out = t.surface;
+    else if (key == "$accent") out = t.accent;
+    else if (key == "$accent_secondary") out = t.accent_secondary;
+    else if (key == "$text") out = t.text;
+    else if (key == "$text_muted") out = t.text_muted;
+    else if (key == "$border") out = t.border;
+    else if (key == "$control") out = mix(kControlFill);
+    else if (key == "$hover") out = mix(kControlHover);
+    else if (key == "$pressed") out = mix(kControlPressed);
+    else if (key == "$track") out = mix(kControlTrack);
+    else if (key == "$on_accent") out = ui_ink_on(t.accent);
+    else if (key == "$on_text") out = ui_ink_on(t.text);
+    else {
+        err = "Unknown theme color " + key.substr(0, 64);
+        return false;
+    }
+    return true;
+}
+
+bool parse_style_override(const JsonValue& obj, UiStyleOverride& out, std::string& err,
+                          const UiTheme* palette = nullptr) {
     if (!obj.is_object()) {
         err = "style must be an object";
         return false;
@@ -379,7 +430,7 @@ bool parse_style_override(const JsonValue& obj, UiStyleOverride& out, std::strin
     auto read_color = [&](std::string_view key, UiColor& dst) {
         if (const auto* v = obj.find(key)) {
             UiColor c;
-            if (parse_ui_color(*v, c)) dst = c;
+            if (read_paint(*v, c, palette, err)) dst = c;
         }
     };
     auto read_float = [&](std::string_view key, std::optional<float>& dst, float lo, float hi) {
@@ -398,16 +449,60 @@ bool parse_style_override(const JsonValue& obj, UiStyleOverride& out, std::strin
     read_color("text_muted", out.text_muted);
     read_color("border", out.border);
     read_float("border_width", out.border_width, 0.0f, 16.0f);
-    read_float("radius", out.radius, 0.0f, 64.0f);
+    read_float("radius", out.radius, 0.0f, 4096.0f);
+    read_float("gradient_angle", out.gradient_angle, -360.0f, 360.0f);
+    read_color("hover_bg", out.hover_bg);
+    read_color("pressed_bg", out.pressed_bg);
+    read_color("selected_bg", out.selected_bg);
+    read_color("selected_color", out.selected_color);
+    if (!err.empty()) return false;
+    if (const auto* v = obj.find("top_rule")) out.top_rule = v->as_bool(true);
+    if (const auto* v = obj.find("edge")) {
+        out.edge = v->as_string();
+        if (out.edge != "round" && out.edge != "square" && out.edge != "cut" && out.edge != "pill") {
+            err = "edge must be round, square, cut or pill"; return false;
+        }
+    }
+    if (const auto* v = obj.find("stroke_style")) {
+        out.stroke_style = v->as_string();
+        if (out.stroke_style != "solid" && out.stroke_style != "dashed" && out.stroke_style != "dotted") {
+            err = "unknown stroke_style"; return false;
+        }
+    }
+    if (const auto* v = obj.find("border_edges")) {
+        if (!v->is_string() || v->str_val.size() > 4 || v->str_val.find_first_not_of("trbl") != std::string::npos) {
+            err = "border_edges accepts t, r, b and l"; return false;
+        }
+        out.border_edges = v->str_val;
+    }
+    if (const auto* v = obj.find("corners")) {
+        if (!v->is_array() || v->arr_val.size() != 4) {
+            err = "corners requires four radii in clockwise order"; return false;
+        }
+        std::array<float, 4> corners{};
+        for (size_t i = 0; i < corners.size(); ++i) {
+            const double n = v->arr_val[i].as_number(-1);
+            if (!(n >= 0.0 && n <= 4096.0)) { err = "corner radius outside 0..4096"; return false; }
+            corners[i] = static_cast<float>(n);
+        }
+        out.corners = corners;
+    }
     read_float("shadow_alpha", out.shadow_alpha, 0.0f, 1.0f);
     read_float("shadow_size", out.shadow_size, 0.0f, 64.0f);
     read_float("padding", out.padding, 0.0f, 64.0f);
     read_float("spacing", out.spacing, 0.0f, 64.0f);
     read_float("font_size", out.font_size, 8.0f, 96.0f);
-    read_float("width", out.width, 0.0f, 4096.0f);
-    read_float("height", out.height, 0.0f, 4096.0f);
+    read_float("width", out.width, 0.0f, 8192.0f);
+    read_float("height", out.height, 0.0f, 8192.0f);
     read_float("min_width", out.min_width, 0.0f, 4096.0f);
     read_float("min_height", out.min_height, 0.0f, 4096.0f);
+    read_float("pos_x", out.pos_x, -8192.0f, 8192.0f);
+    read_float("pos_y", out.pos_y, -8192.0f, 8192.0f);
+    read_float("margin", out.margin, 0.0f, 64.0f);
+    read_float("gap", out.gap, 0.0f, 64.0f);
+    if (const auto* cols = obj.find("columns"); cols && cols->is_number() && std::isfinite(cols->num_val)) {
+        out.columns = std::clamp(static_cast<int>(cols->num_val), 1, 8);
+    }
     read_float("opacity", out.opacity, 0.0f, 1.0f);
     if (const auto* font = obj.find("font"); font && font->is_string() && !font->str_val.empty()) {
         out.font = font->str_val;
@@ -417,6 +512,22 @@ bool parse_style_override(const JsonValue& obj, UiStyleOverride& out, std::strin
     }
     if (const auto* ta = obj.find("text_align"); ta && ta->is_string()) {
         out.text_align = to_lower_ascii(ta->str_val);
+    }
+    if (const auto* v = obj.find("text_overflow")) {
+        out.text_overflow = to_lower_ascii(v->as_string());
+        const auto& mode = out.text_overflow;
+        if (mode != "wrap" && mode != "clip" && mode != "ellipsis" && mode != "shrink") {
+            err = "style.text_overflow must be wrap, clip, ellipsis or shrink";
+            return false;
+        }
+    }
+    if (const auto* v = obj.find("vertical_align")) {
+        out.vertical_align = to_lower_ascii(v->as_string());
+        const auto& pos = out.vertical_align;
+        if (pos != "top" && pos != "center" && pos != "bottom") {
+            err = "style.vertical_align must be top, center or bottom";
+            return false;
+        }
     }
     if (const auto* ns = obj.find("nine_slice")) {
         UiNineSlice slice;
@@ -487,10 +598,12 @@ bool parse_node_kind(std::string_view s, UiNodeKind& out) noexcept {
     if (low == "heading") { out = UiNodeKind::Heading; return true; }
     if (low == "badge") { out = UiNodeKind::Badge; return true; }
     if (low == "button") { out = UiNodeKind::Button; return true; }
-    if (low == "toggle" || low == "switch" || low == "checkbox") { out = UiNodeKind::Toggle; return true; }
+    if (low == "toggle" || low == "switch") { out = UiNodeKind::Toggle; return true; }
+    if (low == "checkbox") { out = UiNodeKind::Checkbox; return true; }
     if (low == "slider") { out = UiNodeKind::Slider; return true; }
     if (low == "segmented") { out = UiNodeKind::Segmented; return true; }
     if (low == "dropdown" || low == "combo" || low == "select") { out = UiNodeKind::Dropdown; return true; }
+    if (low == "listbox" || low == "list" || low == "searchable_list") { out = UiNodeKind::Listbox; return true; }
     if (low == "color" || low == "color_picker") { out = UiNodeKind::Color; return true; }
     if (low == "input" || low == "text_input") { out = UiNodeKind::Input; return true; }
     if (low == "hotkey") { out = UiNodeKind::Hotkey; return true; }
@@ -499,11 +612,13 @@ bool parse_node_kind(std::string_view s, UiNodeKind& out) noexcept {
     if (low == "bar" || low == "progress") { out = UiNodeKind::Bar; return true; }
     if (low == "radial_menu" || low == "radial") { out = UiNodeKind::RadialMenu; return true; }
     if (low == "image") { out = UiNodeKind::Image; return true; }
+    if (low == "chart") { out = UiNodeKind::Chart; return true; }
+    if (low == "icon") { out = UiNodeKind::Icon; return true; }
     if (low == "shape") { out = UiNodeKind::Shape; return true; }
     return false;
 }
 
-bool parse_node_tree(const JsonValue& obj, UiNode& out, size_t& total_nodes, size_t depth, std::string& err) {
+bool parse_node_tree(const JsonValue& obj, UiNode& out, size_t& total_nodes, size_t depth, const UiTheme* palette, std::string& err) {
     if (depth > 24) {
         err = "UI node nesting exceeds maximum depth of 24";
         return false;
@@ -542,7 +657,7 @@ bool parse_node_tree(const JsonValue& obj, UiNode& out, size_t& total_nodes, siz
     auto read_col = [&](std::string_view key, UiColor& dst) {
         if (const auto* v = obj.find(key)) {
             UiColor c;
-            if (parse_ui_color(*v, c)) dst = c;
+            if (read_paint(*v, c, palette, err)) dst = c;
         }
     };
 
@@ -558,24 +673,207 @@ bool parse_node_tree(const JsonValue& obj, UiNode& out, size_t& total_nodes, siz
     read_str("bind_x", out.bind_x);
     read_str("bind_y", out.bind_y);
     read_str("action", out.action);
+    const auto state_key = [](const std::string& key) {
+        return !key.empty() && key.size() <= 96 &&
+            key.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.") == std::string::npos &&
+            key.front() != '.' && key.back() != '.' && key.find("..") == std::string::npos &&
+            std::count(key.begin(),key.end(),'.') <= 7 && key != "state";
+    };
+    if (out.kind == UiNodeKind::Button) {
+        read_str("selected_when", out.selected_when);
+        if (const auto* key = obj.find("toggle_state")) {
+            if (!key->is_string() || !state_key(key->str_val)) {err = "Expected a state key to toggle";return false;}
+            out.toggle_state = key->str_val;
+        }
+        if (const auto* step = obj.find("step_state")) {
+            const auto* key = step->find("key");
+            if (!key || !key->is_string() || !state_key(key->str_val)) {err = "Expected a step_state key";return false;}
+            out.step_state = key->str_val;
+            const auto number = [&](const char* field, double& value) {
+                if (const auto* v = step->find(field)) {
+                    if (!v->is_number() || !std::isfinite(v->num_val) || std::fabs(v->num_val)>1e12) return false;
+                    value = v->num_val;
+                }
+                return true;
+            };
+            if (!number("by",out.increment) || !number("min",out.floor) || !number("max",out.ceiling) ||
+                out.floor>out.ceiling || out.increment==0) {err="Invalid step_state range or increment";return false;}
+            if (const auto* v = step->find("wrap")) out.wrap = v->as_bool(false);
+        }
+    }
+    if (const auto* on = obj.find("set_state")) {
+        if (out.kind != UiNodeKind::Button || !on->is_object() || on->obj_val.size() > 16) {
+            err = "button set_state accepts up to 16 local fields"; return false;
+        }
+        for (const auto& entry : on->obj_val) {
+            const auto& key = entry.first;
+            const auto& val = entry.second;
+            if (!state_key(key) || val.is_array() || val.is_object() || val.is_null() || val.str_val.size() > 256) {
+                err = "set_state needs short dotted paths and boolean, numeric or text values"; return false;
+            }
+            out.click_values.push_back(entry);
+        }
+    }
+    read_str("bind_widget", out.bind_widget);
+    read_str("bind_widget_x", out.bind_widget_x);
+    read_str("bind_widget_y", out.bind_widget_y);
+    read_str("action_widget", out.action_widget);
     read_str("visible_when", out.visible_when);
     read_str("disabled_when", out.disabled_when);
     read_str("variant", out.variant);
     read_str("image", out.image_path);
     if (out.image_path.empty()) read_str("src", out.image_path);
+    if (const auto* fitv = obj.find("image_fit"); fitv && fitv->is_string()) {
+        (void)parse_ui_image_fit(fitv->str_val, out.image_fit);
+    } else if (const auto* fitv2 = obj.find("fit"); fitv2 && fitv2->is_string()) {
+        (void)parse_ui_image_fit(fitv2->str_val, out.image_fit);
+    }
     if (const auto* sk = obj.find("shape"); sk && sk->is_string()) out.shape_kind = to_lower_ascii(sk->str_val);
     else if (const auto* sk2 = obj.find("shape_kind"); sk2 && sk2->is_string()) out.shape_kind = to_lower_ascii(sk2->str_val);
 
     read_b("filled", out.filled);
     read_b("show_value", out.show_value);
+    read_b("hide_label", out.hide_label);
     read_b("glow", out.glow);
     read_b("default_open", out.default_open);
+    read_b("slider_vertical", out.slider_vertical);
+    read_b("dial", out.dial);
+    read_str("icon", out.icon);
+    read_f("icon_size", out.icon_size);
+    out.icon_size = std::clamp(out.icon_size, 6.f, 512.f);
+    read_f("value_size", out.value_size);
+    out.value_size = std::clamp(out.value_size, 0.f, 128.f);
+    if (out.kind == UiNodeKind::Chart) {
+        read_str("plot", out.plot);
+        if (out.plot != "area" && out.plot != "line" && out.plot != "bars" &&
+            out.plot != "dots" && out.plot != "donut" && out.plot != "spokes") {
+            err = "Unknown chart type";
+            return false;
+        }
+        auto read_series = [&](const char* key, std::vector<float>& values) {
+            const auto* v = obj.find(key);
+            if (!v) return true;
+            if (!v->is_array() || v->arr_val.size() > 128) return false;
+            for (const auto& entry : v->arr_val) {
+                if (!entry.is_number() || !std::isfinite(entry.num_val) || std::fabs(entry.num_val) > 1e12) return false;
+                values.push_back(static_cast<float>(entry.num_val));
+            }
+            return true;
+        };
+        if (!read_series("samples", out.samples) || !read_series("compare", out.compare)) {
+            err = "A series accepts up to 128 numbers in the range -1e12 to 1e12";
+            return false;
+        }
+        if (const auto* colors = obj.find("colors")) {
+            if (!colors->is_array() || colors->arr_val.size() > 128) {
+                err = "A chart accepts up to 128 colors";
+                return false;
+            }
+            for (const auto& v : colors->arr_val) {
+                UiColor c;
+                if (!read_paint(v, c, palette, err)) { err = "Invalid chart color"; return false; }
+                out.colors.push_back(c);
+            }
+        }
+        read_str("data_bind", out.data_bind);
+        read_str("compare_bind", out.compare_bind);
+        read_b("smooth", out.smooth);
+        read_b("hatched", out.hatched);
+        read_b("markers", out.markers);
+        read_b("round_caps", out.round_caps);
+        read_f("segment_gap", out.segment_gap);
+        out.segment_gap = std::clamp(out.segment_gap, 0.f, 32.f);
+        read_f("area_opacity", out.area_opacity);
+        out.area_opacity = std::clamp(out.area_opacity, 0.f, 1.f);
+        if (const auto* lines = obj.find("grid_lines"); lines && lines->is_number()) {
+            out.grid_lines = static_cast<int>(std::clamp(lines->num_val, 0.0, 12.0));
+        }
+    }
+    read_b("hidden", out.hidden);
+    read_b("floating", out.floating);
+    if (const auto* min = obj.find("min_column_width")) {
+        if (!min->is_number() || !std::isfinite(min->num_val) || min->num_val < 0 || min->num_val > 4096) {
+            err = "min_column_width must be between 0 and 4096";
+            return false;
+        }
+        out.min_column_width = static_cast<float>(min->num_val);
+    }
+    read_f("flex", out.flex);
+    out.flex = std::clamp(out.flex, .01f, 1000.f);
+    read_f("offset_x", out.offset_x);
+    read_f("offset_y", out.offset_y);
+    out.offset_x = std::clamp(out.offset_x, -8192.f, 8192.f);
+    out.offset_y = std::clamp(out.offset_y, -8192.f, 8192.f);
+    if (out.kind == UiNodeKind::Toggle) {
+        read_str("switch_style", out.switch_style);
+        if (out.switch_style != "auto" && out.switch_style != "pill" && out.switch_style != "rocker" &&
+            out.switch_style != "outline" && out.switch_style != "slim" && out.switch_style != "power" &&
+            out.switch_style != "led") {
+            err = "Unknown switch style"; return false;
+        }
+        read_f("switch_w", out.switch_w);
+        read_f("switch_h", out.switch_h);
+        out.switch_w = std::clamp(out.switch_w, 8.f, 512.f);
+        out.switch_h = std::clamp(out.switch_h, 8.f, 256.f);
+    }
+    if (out.kind == UiNodeKind::Slider || out.kind == UiNodeKind::Ring || out.kind == UiNodeKind::Toggle) {
+        read_str("thumb_src", out.thumb_src);
+        read_f("thumb_size", out.thumb_size);
+        out.thumb_size = std::clamp(out.thumb_size, 0.f, 64.f);
+        read_col("thumb_color", out.thumb_color);
+        read_b("round_caps", out.round_caps);
+        read_b("reverse", out.reverse);
+        read_f("response", out.response);
+        out.response = std::clamp(out.response, .125f, 8.f);
+        read_f("segment_gap", out.segment_gap);
+        out.segment_gap = std::clamp(out.segment_gap, 0.f, 20.f);
+        if (const auto* n = obj.find("segments"); n && n->is_number() && std::isfinite(n->num_val))
+            out.segments = static_cast<int>(std::clamp(n->num_val, 0.0, 128.0));
+    }
+    if (out.kind == UiNodeKind::Ring) {
+        read_str("face", out.face);
+        if (const auto* n = obj.find("blades"); n && n->is_number() && std::isfinite(n->num_val))
+            out.blades = static_cast<int>(std::clamp(n->num_val, 4.0, 16.0));
+        read_str("pointer", out.pointer);
+        if (out.face != "plain" && out.face != "iris") {
+            err = "Unknown dial face"; return false;
+        }
+        if (out.pointer != "dot" && out.pointer != "line" && out.pointer != "needle" && out.pointer != "none") {
+            err = "Unknown dial pointer"; return false;
+        }
+    }
+    if (out.kind == UiNodeKind::Slider) {
+        read_str("thumb", out.thumb);
+        read_str("track_style", out.track_style);
+        if (out.track_style != "solid" && out.track_style != "wave" && out.track_style != "bipolar" && out.track_style != "ruler" &&
+            out.track_style != "dots" && out.track_style != "segments") {
+            err = "Unknown slider track"; return false;
+        }
+        if (out.thumb != "auto" && out.thumb != "round" && out.thumb != "block" && out.thumb != "meter" &&
+            out.thumb != "diamond" && out.thumb != "hollow" && out.thumb != "fader" && out.thumb != "line") {
+            err = "Unknown slider thumb";
+            return false;
+        }
+        read_f("track_size", out.track_size);
+        out.track_size = std::clamp(out.track_size, 2.0f, 32.0f);
+    }
+    if (!out.slider_vertical) read_b("vertical", out.slider_vertical);
+    if (!out.slider_vertical) {
+        if (const auto* ori = obj.find("orientation"); ori && ori->is_string() && to_lower_ascii(ori->str_val) == "vertical") {
+            out.slider_vertical = true;
+        }
+    }
+    read_b("show_search", out.show_search);
 
+    if (!out.style.gap && (out.kind == UiNodeKind::Grid || out.kind == UiNodeKind::Row || out.kind == UiNodeKind::Column)) {
+        if (const auto* gap = obj.find("spacing"); gap && gap->is_number() && std::isfinite(gap->num_val))
+            out.style.gap = static_cast<float>(std::clamp(gap->num_val, 0., 64.));
+    }
     if (const auto* cols = obj.find("columns"); cols && cols->is_number()) {
         out.columns = std::clamp(static_cast<int>(cols->num_val), 1, 12);
     }
     if (const auto* tks = obj.find("ticks"); tks && tks->is_number()) {
-        out.ticks = std::clamp(static_cast<int>(tks->num_val), 0, 32);
+        out.ticks = static_cast<int>(std::clamp(tks->num_val, 0.0, 128.0));
     }
     if (const auto* xv = obj.find("x"); xv && xv->is_number()) { out.x = static_cast<float>(xv->num_val); out.has_x = true; }
     if (const auto* yv = obj.find("y"); yv && yv->is_number()) { out.y = static_cast<float>(yv->num_val); out.has_y = true; }
@@ -588,12 +886,18 @@ bool parse_node_tree(const JsonValue& obj, UiNode& out, size_t& total_nodes, siz
     read_f("max", out.max_val);
     read_f("step", out.step);
     read_f("value", out.value);
+    if (!obj.find("value")) {
+        const auto* initial = obj.find("default_value");
+        if (initial && initial->is_bool()) out.value = initial->as_bool() ? 1.0f : 0.0f;
+        else read_f("default_value", out.value);
+    }
     read_f("min_x", out.min_x);
     read_f("max_x", out.max_x);
     read_f("min_y", out.min_y);
     read_f("max_y", out.max_y);
     read_f("start_angle", out.start_angle);
     read_f("end_angle", out.end_angle);
+    if (out.kind == UiNodeKind::Divider) out.thickness = 1.f;
     if (obj.find("thickness")) read_f("thickness", out.thickness);
     else read_f("stroke_width", out.thickness);
     read_f("radius", out.radius);
@@ -630,6 +934,15 @@ bool parse_node_tree(const JsonValue& obj, UiNode& out, size_t& total_nodes, siz
     }
 
     if (const auto* items = obj.find("items"); items && items->is_array()) {
+        if (out.kind == UiNodeKind::Listbox && out.options.empty()) {
+            out.options.reserve(items->arr_val.size());
+            for (const auto& o : items->arr_val) {
+                if (o.is_string()) out.options.push_back(o.str_val);
+                else if (o.is_object()) {
+                    if (const auto* lbl = o.find("label"); lbl && lbl->is_string()) out.options.push_back(lbl->str_val);
+                }
+            }
+        }
         out.radial_items.reserve(items->arr_val.size());
         size_t idx = 0;
         for (const auto& it : items->arr_val) {
@@ -640,7 +953,8 @@ bool parse_node_tree(const JsonValue& obj, UiNode& out, size_t& total_nodes, siz
             if (const auto* lbl = it.find("label"); lbl && lbl->is_string()) ri.label = lbl->str_val;
             if (const auto* sub = it.find("sublabel"); sub && sub->is_string()) ri.sublabel = sub->str_val;
             if (const auto* act = it.find("action"); act && act->is_string()) ri.action = act->str_val;
-            if (const auto* col = it.find("color")) (void)parse_ui_color(*col, ri.color);
+            if (const auto* aw = it.find("action_widget"); aw && aw->is_string()) ri.action_widget = aw->str_val;
+            if (const auto* col = it.find("color")) (void)read_paint(*col, ri.color, palette, err);
             out.radial_items.push_back(std::move(ri));
             ++idx;
             if (out.radial_items.size() >= 16) break;
@@ -662,8 +976,31 @@ bool parse_node_tree(const JsonValue& obj, UiNode& out, size_t& total_nodes, siz
         }
     }
 
+    for (const auto& p : out.points) {
+        if (!(std::abs(p.first) <= 16384.0f && std::abs(p.second) <= 16384.0f)) {
+            err = "point coordinates must be within 16384 logical pixels"; return false;
+        }
+    }
+    if ((out.shape_kind == "bezier" && out.points.size() != 4) ||
+        (out.shape_kind == "polyline" && out.points.size() < 2)) {
+        err = "bezier needs four points, polyline at least two"; return false;
+    }
+
+    if (!err.empty()) return false;
+    if (out.shape_kind == "polygon" && out.points.empty()) {
+        // Explicit vertex lists win. A side count describes a regular polygon in the node's box.
+        const auto* count = obj.find("sides");
+        const int sides = static_cast<int>(std::clamp(count ? count->as_number(6.0) : 6.0, 3.0, 32.0));
+        const float rx = out.has_w ? out.w * 0.5f : out.radius;
+        const float ry = out.has_h ? out.h * 0.5f : out.radius;
+        for (int i = 0; i < sides; ++i) {
+            const float a = 2.0f * kPi * (static_cast<float>(i) / sides - 0.25f);
+            out.points.emplace_back(rx * (1.0f + std::cos(a)), ry * (1.0f + std::sin(a)));
+        }
+    }
+
     if (const auto* st = obj.find("style")) {
-        if (!parse_style_override(*st, out.style, err)) return false;
+        if (!parse_style_override(*st, out.style, err, palette)) return false;
     }
 
     if (const auto* ch = obj.find("children")) {
@@ -674,7 +1011,7 @@ bool parse_node_tree(const JsonValue& obj, UiNode& out, size_t& total_nodes, siz
         out.children.reserve(ch->arr_val.size());
         for (const auto& c : ch->arr_val) {
             UiNode child;
-            if (!parse_node_tree(c, child, total_nodes, depth + 1, err)) return false;
+            if (!parse_node_tree(c, child, total_nodes, depth + 1, palette, err)) return false;
             out.children.push_back(std::move(child));
         }
     }
@@ -1018,6 +1355,74 @@ std::string serialize_json(const JsonValue& v) {
     return out;
 }
 
+bool parse_ui_image_fit(std::string_view s, UiImageFit& out) noexcept {
+    const std::string low = to_lower_ascii(s);
+    if (low.empty() || low == "contain") { out = UiImageFit::Contain; return true; }
+    if (low == "cover") { out = UiImageFit::Cover; return true; }
+    if (low == "stretch") { out = UiImageFit::Stretch; return true; }
+    if (low == "tile") { out = UiImageFit::Tile; return true; }
+    return false;
+}
+
+const char* ui_image_fit_name(UiImageFit fit) noexcept {
+    switch (fit) {
+    case UiImageFit::Cover: return "cover";
+    case UiImageFit::Stretch: return "stretch";
+    case UiImageFit::Tile: return "tile";
+    case UiImageFit::Contain:
+    default: return "contain";
+    }
+}
+
+bool parse_ui_anchor(std::string_view s, UiAnchor& out) noexcept {
+    return parse_anchor(s, out);
+}
+
+const char* ui_anchor_name(UiAnchor anchor) noexcept {
+    switch (anchor) {
+    case UiAnchor::TopLeft: return "top_left";
+    case UiAnchor::TopCenter: return "top_center";
+    case UiAnchor::TopRight: return "top_right";
+    case UiAnchor::CenterLeft: return "center_left";
+    case UiAnchor::Center: return "center";
+    case UiAnchor::CenterRight: return "center_right";
+    case UiAnchor::BottomLeft: return "bottom_left";
+    case UiAnchor::BottomCenter: return "bottom_center";
+    case UiAnchor::BottomRight: return "bottom_right";
+    default: return "top_left";
+    }
+}
+
+std::string ui_color_to_hex(const UiColor& c) {
+    auto b = [](float f) -> unsigned {
+        if (!std::isfinite(f)) return 0u;
+        return static_cast<unsigned>(std::lround(std::clamp(f, 0.0f, 1.0f) * 255.0f));
+    };
+    char buf[16]{};
+    const unsigned a = b(c.a);
+    if (a == 255u) {
+        std::snprintf(buf, sizeof buf, "#%02X%02X%02X", b(c.r), b(c.g), b(c.b));
+    } else {
+        std::snprintf(buf, sizeof buf, "#%02X%02X%02X%02X", b(c.r), b(c.g), b(c.b), a);
+    }
+    return buf;
+}
+
+bool parse_ui_nine_slice(const JsonValue& v, UiNineSlice& out, std::string& err) {
+    return parse_nine_slice(v, out, err);
+}
+
+JsonValue serialize_ui_nine_slice(const UiNineSlice& ns) {
+    JsonValue obj = JsonValue::make_object();
+    obj.set("image", JsonValue::make_string(ns.image));
+    obj.set("l", JsonValue::make_number(ns.l));
+    obj.set("t", JsonValue::make_number(ns.t));
+    obj.set("r", JsonValue::make_number(ns.r));
+    obj.set("b", JsonValue::make_number(ns.b));
+    if (ns.tint.set) obj.set("tint", JsonValue::make_string(ui_color_to_hex(ns.tint)));
+    return obj;
+}
+
 uint32_t UiColor::to_u32(float alpha_mul) const noexcept {
     const auto to_byte = [](float f) -> uint32_t {
         if (!std::isfinite(f)) return 0u;
@@ -1122,124 +1527,30 @@ UiTheme resolve_theme_preset(std::string_view preset) {
     for (char& ch : p) {
         if (ch == ' ' || ch == '-') ch = '_';
     }
-    UiTheme t{};
-    t.preset = p.empty() ? "crimson_dark" : p;
-    if (p == "cdal_dark" || p == "cdal") {
-        t.preset = "cdal_dark";
-        t.bg = UiColor::rgba(0.051f, 0.063f, 0.082f, 0.96f);              // #0D1015
-        t.bg_gradient_end = UiColor::rgba(0.067f, 0.082f, 0.106f, 0.97f); // #11151B
-        t.surface = UiColor::rgba(0.090f, 0.106f, 0.133f, 0.96f);         // #171B22
-        t.accent = UiColor::rgba(0.941f, 0.294f, 0.376f, 1.00f);          // #F04B60
-        t.accent_secondary = UiColor::rgba(0.843f, 0.149f, 0.239f, 1.00f);// #D7263D
-        t.text = UiColor::rgba(0.945f, 0.949f, 0.957f, 1.00f);            // #F1F2F4
-        t.text_muted = UiColor::rgba(0.627f, 0.655f, 0.698f, 1.00f);      // #A0A7B2
-        t.border = UiColor::rgba(0.165f, 0.184f, 0.220f, 1.00f);          // #2A2F38
-        t.border_width = 1.0f;
-        t.radius = 4.0f;
-        t.shadow_alpha = 0.0f;
-        t.shadow_size = 0.0f;
-        t.padding = 14.0f;
-        t.spacing = 10.0f;
-    } else if (p == "obsidian_gold" || p == "gold" || p == "pywel") {
-        t.preset = "obsidian_gold";
-        t.bg = UiColor::rgba(0.070f, 0.068f, 0.062f, 0.94f);
-        t.bg_gradient_end = UiColor::rgba(0.045f, 0.042f, 0.038f, 0.96f);
-        t.surface = UiColor::rgba(0.115f, 0.110f, 0.098f, 0.94f);
-        t.accent = UiColor::rgba(0.910f, 0.705f, 0.245f, 1.00f);
-        t.accent_secondary = UiColor::rgba(0.720f, 0.505f, 0.165f, 1.00f);
-        t.text = UiColor::rgba(0.945f, 0.930f, 0.895f, 1.00f);
-        t.text_muted = UiColor::rgba(0.620f, 0.595f, 0.545f, 1.00f);
-        t.border = UiColor::rgba(0.450f, 0.370f, 0.200f, 0.72f);
-        t.radius = 6.0f;
-    } else if (p == "slate_glass") {
-        t.preset = "slate_glass";
-        t.bg = UiColor::rgba(0.063f, 0.094f, 0.141f, 0.80f);
-        t.bg_gradient_end = UiColor::rgba(0.086f, 0.133f, 0.204f, 0.78f);
-        t.surface = UiColor::rgba(0.106f, 0.161f, 0.239f, 0.77f);
-        t.accent = UiColor::rgba(0.220f, 0.741f, 0.973f, 1.00f);
-        t.accent_secondary = UiColor::rgba(0.506f, 0.549f, 0.973f, 1.00f);
-        t.text = UiColor::rgba(0.941f, 0.965f, 0.988f, 1.00f);
-        t.text_muted = UiColor::rgba(0.580f, 0.655f, 0.749f, 1.00f);
-        t.border = UiColor::rgba(0.357f, 0.518f, 0.690f, 0.48f);
-        t.radius = 14.0f;
-        t.shadow_alpha = 0.42f;
-        t.shadow_size = 26.0f;
-        t.padding = 15.0f;
-        t.spacing = 10.0f;
-    } else if (p == "arcane_emerald" || p == "emerald") {
-        t.preset = "arcane_emerald";
-        t.bg = UiColor::rgba(0.051f, 0.094f, 0.082f, 0.92f);
-        t.bg_gradient_end = UiColor::rgba(0.067f, 0.141f, 0.125f, 0.92f);
-        t.surface = UiColor::rgba(0.086f, 0.165f, 0.141f, 0.90f);
-        t.accent = UiColor::rgba(0.063f, 0.725f, 0.506f, 1.00f);
-        t.accent_secondary = UiColor::rgba(0.204f, 0.827f, 0.600f, 1.00f);
-        t.text = UiColor::rgba(0.925f, 0.992f, 0.961f, 1.00f);
-        t.text_muted = UiColor::rgba(0.557f, 0.722f, 0.659f, 1.00f);
-        t.border = UiColor::rgba(0.145f, 0.341f, 0.278f, 0.80f);
-        t.radius = 10.0f;
-        t.shadow_alpha = 0.50f;
-        t.shadow_size = 20.0f;
-        t.padding = 14.0f;
-        t.spacing = 10.0f;
-    } else if (p == "slate_neutral" || p == "slate" || p == "tactical") {
-        t.bg = UiColor::rgba(0.080f, 0.092f, 0.115f, 0.95f);
-        t.bg_gradient_end = UiColor::rgba(0.055f, 0.064f, 0.082f, 0.97f);
-        t.surface = UiColor::rgba(0.125f, 0.142f, 0.172f, 0.94f);
-        t.accent = UiColor::rgba(0.320f, 0.680f, 0.960f, 1.00f);
-        t.accent_secondary = UiColor::rgba(0.220f, 0.480f, 0.780f, 1.00f);
-        t.text = UiColor::rgba(0.935f, 0.950f, 0.975f, 1.00f);
-        t.text_muted = UiColor::rgba(0.580f, 0.630f, 0.710f, 1.00f);
-        t.border = UiColor::rgba(0.270f, 0.320f, 0.395f, 0.75f);
-        t.radius = 8.0f;
-    } else if (p == "glass_cyber" || p == "cyber" || p == "neon") {
-        t.bg = UiColor::rgba(0.055f, 0.068f, 0.105f, 0.84f);
-        t.bg_gradient_end = UiColor::rgba(0.032f, 0.042f, 0.075f, 0.90f);
-        t.surface = UiColor::rgba(0.095f, 0.118f, 0.175f, 0.85f);
-        t.accent = UiColor::rgba(0.140f, 0.880f, 0.860f, 1.00f);
-        t.accent_secondary = UiColor::rgba(0.680f, 0.320f, 0.960f, 1.00f);
-        t.text = UiColor::rgba(0.930f, 0.975f, 0.990f, 1.00f);
-        t.text_muted = UiColor::rgba(0.550f, 0.675f, 0.760f, 1.00f);
-        t.border = UiColor::rgba(0.180f, 0.760f, 0.820f, 0.58f);
-        t.radius = 10.0f;
-        t.shadow_size = 18.0f;
-    } else if (p == "high_contrast") {
-        t.bg = UiColor::rgba(0.020f, 0.020f, 0.028f, 0.98f);
-        t.bg_gradient_end = UiColor::rgba(0.015f, 0.015f, 0.022f, 0.99f);
-        t.surface = UiColor::rgba(0.075f, 0.075f, 0.095f, 0.98f);
-        t.accent = UiColor::rgba(1.000f, 0.840f, 0.160f, 1.00f);
-        t.accent_secondary = UiColor::rgba(0.320f, 0.860f, 1.000f, 1.00f);
-        t.text = UiColor::rgba(1.000f, 1.000f, 1.000f, 1.00f);
-        t.text_muted = UiColor::rgba(0.800f, 0.820f, 0.860f, 1.00f);
-        t.border = UiColor::rgba(0.920f, 0.920f, 0.960f, 0.95f);
-        t.border_width = 1.5f;
-        t.radius = 4.0f;
-    } else if (p == "minimal_hud" || p == "hud") {
-        t.bg = UiColor::rgba(0.040f, 0.045f, 0.058f, 0.68f);
-        t.bg_gradient_end = UiColor::rgba(0.025f, 0.028f, 0.038f, 0.72f);
-        t.surface = UiColor::rgba(0.090f, 0.100f, 0.125f, 0.72f);
-        t.accent = UiColor::rgba(0.920f, 0.340f, 0.360f, 1.00f);
-        t.accent_secondary = UiColor::rgba(0.950f, 0.720f, 0.280f, 1.00f);
-        t.text = UiColor::rgba(0.960f, 0.965f, 0.980f, 1.00f);
-        t.text_muted = UiColor::rgba(0.680f, 0.710f, 0.770f, 1.00f);
-        t.border = UiColor::rgba(0.300f, 0.330f, 0.400f, 0.42f);
-        t.radius = 6.0f;
-        t.shadow_size = 10.0f;
-        t.padding = 8.0f;
-        t.spacing = 6.0f;
-    } else {
-        // Default: crimson_dark
-        t.preset = "crimson_dark";
-        t.bg = UiColor::rgba(0.075f, 0.082f, 0.105f, 0.95f);
-        t.bg_gradient_end = UiColor::rgba(0.048f, 0.052f, 0.070f, 0.97f);
-        t.surface = UiColor::rgba(0.115f, 0.125f, 0.155f, 0.94f);
-        t.accent = UiColor::rgba(0.880f, 0.275f, 0.325f, 1.00f);
-        t.accent_secondary = UiColor::rgba(0.920f, 0.640f, 0.240f, 1.00f);
-        t.text = UiColor::rgba(0.940f, 0.948f, 0.968f, 1.00f);
-        t.text_muted = UiColor::rgba(0.600f, 0.640f, 0.720f, 1.00f);
-        t.border = UiColor::rgba(0.250f, 0.275f, 0.335f, 0.72f);
-        t.radius = 8.0f;
-    }
-    return t;
+    // Keep file defaults and historical aliases identical across BSX,
+    // the Designer and MCP. Build the small table once, outside drawing.
+    static const auto presets = [] {
+        std::vector<std::pair<std::string, UiTheme>> result;
+        JsonValue rows;
+        std::string err;
+        if (parse_json(kDesignerPalettes, rows, err)) {
+            for (const auto& row : rows.arr_val) {
+                const auto* id = row.find("id");
+                const auto* style = row.find("theme");
+                UiStyleOverride patch;
+                if (!id || !style || !parse_style_override(*style, patch, err)) continue;
+                auto theme = merge_ui_style(UiTheme{}, patch);
+                theme.preset = id->str_val;
+                result.emplace_back(theme.preset, theme);
+                if (const auto* aliases = row.find("aliases"))
+                    for (const auto& alias : aliases->arr_val) result.emplace_back(alias.str_val, theme);
+            }
+        }
+        return result;
+    }();
+    for (const auto& item : presets) if (item.first == p) return item.second;
+    for (const auto& item : presets) if (item.first == "crimson_dark") return item.second;
+    return UiTheme{};
 }
 
 UiTheme merge_ui_style(const UiTheme& base, const UiStyleOverride& ov) {
@@ -1300,6 +1611,13 @@ bool parse_custom_ui_doc(std::string_view json_utf8,
         out.title = tv->str_val;
     } else {
         out.title = out.id;
+    }
+    if (const auto* rep = root.find("replace_default_ui"); rep && !rep->is_null()) {
+        if (!rep->is_bool()) {
+            err = "replace_default_ui must be a boolean";
+            return false;
+        }
+        out.replace_default_ui = rep->bool_val;
     }
 
     // Theme
@@ -1424,6 +1742,15 @@ bool parse_custom_ui_doc(std::string_view json_utf8,
         if (const auto* yv = s_obj.find("y"); yv && yv->is_number()) surf.y = static_cast<float>(yv->num_val);
         if (const auto* wv = s_obj.find("w"); wv && wv->is_number()) { surf.w = static_cast<float>(wv->num_val); surf.has_w = true; }
         if (const auto* hv = s_obj.find("h"); hv && hv->is_number()) { surf.h = static_cast<float>(hv->num_val); surf.has_h = true; }
+        auto fraction = [&](const char* name, std::optional<float>& dst) {
+            if (const auto* v = s_obj.find(name)) {
+                const auto f = v->as_number(-1.);
+                if (!(f > 0 && f <= 1)) { err = std::string(name) + " must be a fraction in (0,1]"; return false; }
+                dst = static_cast<float>(f);
+            }
+            return true;
+        };
+        if (!fraction("w_pct", surf.w_pct) || !fraction("h_pct", surf.h_pct)) return false;
         if (const auto* xpv = s_obj.find("x_pct"); xpv && xpv->is_number()) { surf.x_pct = static_cast<float>(xpv->num_val); surf.has_x_pct = true; }
         if (const auto* ypv = s_obj.find("y_pct"); ypv && ypv->is_number()) { surf.y_pct = static_cast<float>(ypv->num_val); surf.has_y_pct = true; }
         if (const auto* dr = s_obj.find("draggable"); dr && dr->is_bool()) surf.draggable = dr->bool_val;
@@ -1444,7 +1771,7 @@ bool parse_custom_ui_doc(std::string_view json_utf8,
             }
         }
         if (const auto* st = s_obj.find("style")) {
-            if (!parse_style_override(*st, surf.style, err)) return false;
+            if (!parse_style_override(*st, surf.style, err, &out.theme)) return false;
         }
         if (const auto* ch = s_obj.find("children")) {
             if (!ch->is_array()) {
@@ -1454,13 +1781,25 @@ bool parse_custom_ui_doc(std::string_view json_utf8,
             surf.children.reserve(ch->arr_val.size());
             for (const auto& c : ch->arr_val) {
                 UiNode node;
-                if (!parse_node_tree(c, node, total_nodes, 0, err)) return false;
+                if (!parse_node_tree(c, node, total_nodes, 0, &out.theme, err)) return false;
                 surf.children.push_back(std::move(node));
             }
         }
         out.surfaces.push_back(std::move(surf));
     }
     return true;
+}
+
+// A chart sample can be read by a label and written by a slider. Only
+// address existing elements. A typo must never grow or replace the array.
+static bool sample_index(std::string_view seg, size_t count, size_t& index) noexcept {
+    if (seg.empty() || seg.size() > 8) return false;
+    index = 0;
+    for (char c : seg) {
+        if (c < '0' || c > '9') return false;
+        index = index*10 + static_cast<size_t>(c-'0');
+    }
+    return index < count;
 }
 
 const JsonValue* resolve_state_path(const JsonValue& state, std::string_view path) noexcept {
@@ -1471,7 +1810,13 @@ const JsonValue* resolve_state_path(const JsonValue& state, std::string_view pat
     while (!path.empty() && cur) {
         const size_t dot = path.find('.');
         const std::string_view seg = dot == std::string_view::npos ? path : path.substr(0, dot);
-        cur = cur->find(seg);
+        if (cur->is_array()) {
+            size_t index = 0;
+            if (!sample_index(seg, cur->arr_val.size(), index)) return nullptr;
+            cur = &cur->arr_val[index];
+        } else {
+            cur = cur->find(seg);
+        }
         if (dot == std::string_view::npos) break;
         path.remove_prefix(dot + 1);
     }
@@ -1486,17 +1831,30 @@ void set_state_path(JsonValue& state, std::string_view path, JsonValue value) {
     JsonValue* cur = &state;
     while (true) {
         const size_t dot = path.find('.');
-        if (dot == std::string_view::npos) {
-            cur->set(std::string(path), std::move(value));
-            return;
+        const bool last = dot == std::string_view::npos;
+        const auto seg = path.substr(0, dot);
+        if (cur->is_array()) {
+            size_t index = 0;
+            if (!sample_index(seg, cur->arr_val.size(), index)) return;
+            auto& item = cur->arr_val[index];
+            if (last) {
+                item = std::move(value);
+                return;
+            }
+            if (!item.is_array() && !item.is_object()) return;
+            cur = &item;
+        } else {
+            if (last) {
+                cur->set(std::string(seg), std::move(value));
+                return;
+            }
+            JsonValue* next = cur->find_mut(seg);
+            if (!next || (!next->is_object() && !next->is_array())) {
+                cur->set(std::string(seg), JsonValue::make_object());
+                next = cur->find_mut(seg);
+            }
+            cur = next;
         }
-        const std::string seg(path.substr(0, dot));
-        JsonValue* next = cur->find_mut(seg);
-        if (!next || !next->is_object()) {
-            cur->set(seg, JsonValue::make_object());
-            next = cur->find_mut(seg);
-        }
-        cur = next;
         path.remove_prefix(dot + 1);
     }
 }
@@ -1521,6 +1879,17 @@ bool eval_ui_condition(std::string_view expr, const JsonValue& state, bool empty
     return valid && res.truthy();
 }
 
+bool is_reparse_point_path(const std::filesystem::path& p) noexcept {
+    if (p.empty()) return false;
+    const DWORD attrs = GetFileAttributesW(p.c_str());
+    return attrs != INVALID_FILE_ATTRIBUTES && (attrs & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
+}
+
+bool is_allowed_image_extension(std::string_view ext_lower) noexcept {
+    return ext_lower == ".png" || ext_lower == ".jpg" || ext_lower == ".jpeg" ||
+           ext_lower == ".bmp" || ext_lower == ".webp";
+}
+
 bool resolve_confined_asset_path(std::string_view asset_root_utf8,
                                  std::string_view rel_path_utf8,
                                  AssetKind kind,
@@ -1542,15 +1911,15 @@ bool resolve_confined_asset_path(std::string_view asset_root_utf8,
         write_err(out_err, "absolute asset paths are forbidden");
         return false;
     }
-    // Reject any ".." segment lexically across both slash types.
+    // Reject any ".." or "." or empty segment lexically across both slash types.
     size_t pos = 0;
     while (pos <= rel_path_utf8.size()) {
         size_t next = rel_path_utf8.find_first_of("/\\", pos);
         const std::string_view seg = (next == std::string_view::npos)
             ? rel_path_utf8.substr(pos)
             : rel_path_utf8.substr(pos, next - pos);
-        if (seg == "..") {
-            write_err(out_err, "path traversal ('..') is forbidden");
+        if (seg.empty() || seg == "." || seg == "..") {
+            write_err(out_err, "path traversal or empty segment is forbidden");
             return false;
         }
         if (next == std::string_view::npos) break;
@@ -1573,8 +1942,24 @@ bool resolve_confined_asset_path(std::string_view asset_root_utf8,
                 return false;
             }
         } else if (kind == AssetKind::Image) {
-            if (ext != ".png" && ext != ".jpg" && ext != ".jpeg" && ext != ".bmp") {
+            if (!is_allowed_image_extension(ext)) {
                 write_err(out_err, "unsupported image extension");
+                return false;
+            }
+        }
+    }
+
+    // Reject symlinks/junctions/reparse points on root and every existing segment before canonicalization.
+    if (is_reparse_point_path(root)) {
+        write_err(out_err, "asset root cannot be a symlink or reparse point");
+        return false;
+    }
+    {
+        std::filesystem::path walk = root;
+        for (const auto& part : rel) {
+            walk /= part;
+            if (is_reparse_point_path(walk)) {
+                write_err(out_err, "symlinks and reparse points are forbidden in asset paths");
                 return false;
             }
         }
@@ -1610,6 +1995,23 @@ bool resolve_confined_asset_path(std::string_view asset_root_utf8,
         write_err(out_err, "asset path cannot refer to root directory itself");
         return false;
     }
+
+    if (is_reparse_point_path(candidate)) {
+        write_err(out_err, "asset file cannot be a symlink or reparse point");
+        return false;
+    }
+    if (std::filesystem::exists(candidate, ec) && !ec) {
+        if (!std::filesystem::is_regular_file(candidate, ec) || ec) {
+            write_err(out_err, "asset path must refer to a regular file");
+            return false;
+        }
+        const auto sz = std::filesystem::file_size(candidate, ec);
+        if (ec || sz > kMaxAssetFileBytes) {
+            write_err(out_err, "asset file exceeds 8 MiB limit");
+            return false;
+        }
+    }
+
     out_path = candidate;
     return true;
 }
@@ -2285,6 +2687,17 @@ std::vector<CustomUiFontRequest> CustomUiStore::collect_custom_fonts() const {
         }
     }
     return out;
+}
+
+bool CustomUiStore::owner_replaces_default_ui(std::string_view owner) const {
+    if (owner.empty()) return false;
+    std::lock_guard<std::mutex> lock(mutex_);
+    for (const auto& md : docs_) {
+        if (md.doc && md.doc->owner == owner && md.doc->replace_default_ui) {
+            return true;
+        }
+    }
+    return false;
 }
 
 std::vector<CustomUiSurfaceHotkey> CustomUiStore::collect_surface_hotkeys() const {

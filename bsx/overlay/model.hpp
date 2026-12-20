@@ -18,13 +18,24 @@ struct WindowGeometry {
     bool valid = false;
     float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
 };
+// Render target in physical pixels, independent of the draggable menu.
+struct OverlayViewport {
+    int width = 0, height = 0, dpi = 0;
+    bool valid() const noexcept {
+        return width >= 320 && width <= 16384 && height >= 240 && height <= 16384 &&
+               dpi >= 48 && dpi <= 480;
+    }
+    bool operator==(const OverlayViewport& other) const noexcept {
+        return width == other.width && height == other.height && dpi == other.dpi;
+    }
+};
 struct OverlayHudState {
+    OverlayViewport viewport;
     std::map<std::string, std::pair<float, float>> positions;
     std::map<std::string, std::pair<float, float>> sizes;
     WindowGeometry window;
     std::set<std::string> favorites;
-    std::set<std::string> popouts;
-    std::set<std::string> solo_owners;
+    std::set<std::string> hub_owners, solo_owners, play_owners;
     std::map<std::string, std::string> mod_hotkeys;
 };
 struct Config {
@@ -38,7 +49,7 @@ struct Config {
     std::string language = "auto";
     OverlayBackend backend = OverlayBackend::Auto;
     OverlayTheme theme = OverlayTheme::CrimsonDark;
-    int ui_scale_pct = 0; // 0 = auto, or 85..175
+    int ui_scale_pct = 100; // 0 = auto, or 85..175
     int overlay_alpha = 96; // 50..100
     bool show_dev_tabs = false;
 };

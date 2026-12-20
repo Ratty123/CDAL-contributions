@@ -1,0 +1,3 @@
+// Shared by the native renderer, the Designer and the MCP server.
+#pragma once
+inline constexpr char kDesignerPalettes[] = R"BSX_UI(@BSX_DESIGNER_PALETTES@)BSX_UI";

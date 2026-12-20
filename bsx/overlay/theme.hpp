@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-CDAL-BSX-Source-Available-1.0
 #pragma once
 #include "model.hpp"
+#include "ui_skin.hpp"
+#include "bidi_arabic.hpp"
 #include <imgui.h>
 #include <Windows.h>
 #include <algorithm>
@@ -88,7 +90,7 @@ inline BsxPalette bsx_palette(OverlayTheme theme) noexcept {
     p.tab_rounding = 5.0f;
     p.window_border_size = 1.0f;
     p.child_border_size = 1.0f;
-    p.frame_border_size = 0.0f;
+    p.frame_border_size = 1.0f;
     p.window_padding = ImVec2(12.0f, 10.0f);
     p.frame_padding = ImVec2(8.0f, 5.0f);
     p.item_spacing = ImVec2(8.0f, 6.0f);
@@ -99,39 +101,39 @@ inline BsxPalette bsx_palette(OverlayTheme theme) noexcept {
     switch (theme) {
     case OverlayTheme::SlateNeutral:
         p.text = ImVec4(0.930f, 0.945f, 0.965f, 1.00f);
-        p.text_disabled = ImVec4(0.540f, 0.575f, 0.635f, 1.00f);
+        p.text_disabled = ImVec4(0.725f, 0.776f, 0.839f, 1.00f);
         p.window_bg = ImVec4(0.082f, 0.092f, 0.110f, 0.96f);
         p.child_bg = ImVec4(0.102f, 0.114f, 0.136f, 0.94f);
         p.popup_bg = ImVec4(0.095f, 0.106f, 0.128f, 0.98f);
-        p.border = ImVec4(0.250f, 0.285f, 0.340f, 0.70f);
-        p.frame_bg = ImVec4(0.145f, 0.162f, 0.192f, 1.00f);
-        p.frame_bg_hovered = ImVec4(0.200f, 0.228f, 0.275f, 1.00f);
-        p.frame_bg_active = ImVec4(0.175f, 0.250f, 0.330f, 1.00f);
+        p.border = ImVec4(0.353f, 0.416f, 0.494f, 1.00f);
+        p.frame_bg = ImVec4(0.153f, 0.192f, 0.243f, 1.00f);
+        p.frame_bg_hovered = ImVec4(0.204f, 0.275f, 0.353f, 1.00f);
+        p.frame_bg_active = ImVec4(0.200f, 0.306f, 0.412f, 1.00f);
         p.title_bg = ImVec4(0.062f, 0.070f, 0.086f, 1.00f);
         p.title_bg_active = ImVec4(0.110f, 0.155f, 0.215f, 1.00f);
         p.title_bg_collapsed = ImVec4(0.062f, 0.070f, 0.086f, 0.80f);
         p.scrollbar_bg = ImVec4(0.065f, 0.075f, 0.090f, 0.60f);
-        p.scrollbar_grab = ImVec4(0.280f, 0.315f, 0.375f, 0.85f);
-        p.scrollbar_grab_hovered = ImVec4(0.360f, 0.420f, 0.505f, 0.95f);
+        p.scrollbar_grab = ImVec4(0.396f, 0.486f, 0.580f, 1.00f);
+        p.scrollbar_grab_hovered = ImVec4(0.522f, 0.604f, 0.702f, 1.00f);
         p.scrollbar_grab_active = ImVec4(0.320f, 0.540f, 0.760f, 1.00f);
         p.check_mark = ImVec4(0.360f, 0.680f, 0.940f, 1.00f);
         p.slider_grab = ImVec4(0.320f, 0.620f, 0.880f, 1.00f);
         p.slider_grab_active = ImVec4(0.450f, 0.750f, 0.980f, 1.00f);
-        p.button = ImVec4(0.185f, 0.205f, 0.245f, 1.00f);
-        p.button_hovered = ImVec4(0.240f, 0.440f, 0.640f, 1.00f);
-        p.button_active = ImVec4(0.290f, 0.520f, 0.740f, 1.00f);
-        p.header = ImVec4(0.210f, 0.235f, 0.280f, 0.90f);
-        p.header_hovered = ImVec4(0.240f, 0.420f, 0.600f, 0.75f);
-        p.header_active = ImVec4(0.290f, 0.500f, 0.710f, 0.92f);
+        p.button = ImVec4(0.224f, 0.282f, 0.349f, 1.00f);
+        p.button_hovered = ImVec4(0.282f, 0.384f, 0.494f, 1.00f);
+        p.button_active = ImVec4(0.200f, 0.357f, 0.510f, 1.00f);
+        p.header = ImVec4(0.173f, 0.224f, 0.282f, 1.00f);
+        p.header_hovered = ImVec4(0.227f, 0.294f, 0.380f, 1.00f);
+        p.header_active = ImVec4(0.212f, 0.325f, 0.443f, 1.00f);
         p.separator = ImVec4(0.260f, 0.290f, 0.345f, 0.65f);
         p.separator_hovered = ImVec4(0.340f, 0.580f, 0.820f, 0.85f);
         p.separator_active = ImVec4(0.420f, 0.680f, 0.940f, 1.00f);
         p.resize_grip = ImVec4(0.300f, 0.340f, 0.410f, 0.45f);
         p.resize_grip_hovered = ImVec4(0.340f, 0.600f, 0.850f, 0.80f);
         p.resize_grip_active = ImVec4(0.420f, 0.700f, 0.960f, 1.00f);
-        p.tab = ImVec4(0.130f, 0.145f, 0.175f, 1.00f);
-        p.tab_hovered = ImVec4(0.260f, 0.470f, 0.680f, 0.88f);
-        p.tab_selected = ImVec4(0.210f, 0.390f, 0.575f, 1.00f);
+        p.tab = ImVec4(0.153f, 0.200f, 0.259f, 1.00f);
+        p.tab_hovered = ImVec4(0.231f, 0.314f, 0.408f, 1.00f);
+        p.tab_selected = ImVec4(0.188f, 0.306f, 0.420f, 1.00f);
         p.tab_dimmed = ImVec4(0.105f, 0.118f, 0.142f, 1.00f);
         p.tab_dimmed_selected = ImVec4(0.165f, 0.260f, 0.370f, 1.00f);
         p.table_header_bg = ImVec4(0.140f, 0.156f, 0.186f, 1.00f);
@@ -142,50 +144,49 @@ inline BsxPalette bsx_palette(OverlayTheme theme) noexcept {
         p.plot_histogram = ImVec4(0.320f, 0.620f, 0.880f, 1.00f);
         p.nav_highlight = ImVec4(0.420f, 0.700f, 0.960f, 1.00f);
         p.accent_text = ImVec4(0.460f, 0.760f, 0.980f, 1.00f);
-        p.muted_text = ImVec4(0.600f, 0.640f, 0.710f, 1.00f);
+        p.muted_text = ImVec4(0.725f, 0.776f, 0.839f, 1.00f);
         p.ok_text = ImVec4(0.360f, 0.860f, 0.540f, 1.00f);
         p.warn_text = ImVec4(0.960f, 0.730f, 0.280f, 1.00f);
         p.err_text = ImVec4(0.950f, 0.380f, 0.420f, 1.00f);
         p.native_text = ImVec4(0.540f, 0.820f, 0.980f, 1.00f);
         break;
     case OverlayTheme::HighContrast:
-        p.frame_border_size = 1.0f;
         p.window_border_size = 1.5f;
         p.child_border_size = 1.0f;
         p.text = ImVec4(1.000f, 1.000f, 1.000f, 1.00f);
-        p.text_disabled = ImVec4(0.760f, 0.780f, 0.820f, 1.00f);
+        p.text_disabled = ImVec4(0.820f, 0.839f, 0.878f, 1.00f);
         p.window_bg = ImVec4(0.025f, 0.025f, 0.032f, 0.98f);
         p.child_bg = ImVec4(0.045f, 0.045f, 0.058f, 0.98f);
         p.popup_bg = ImVec4(0.035f, 0.035f, 0.048f, 0.99f);
-        p.border = ImVec4(0.880f, 0.880f, 0.920f, 0.92f);
-        p.frame_bg = ImVec4(0.100f, 0.100f, 0.125f, 1.00f);
-        p.frame_bg_hovered = ImVec4(0.180f, 0.180f, 0.220f, 1.00f);
-        p.frame_bg_active = ImVec4(0.300f, 0.220f, 0.040f, 1.00f);
+        p.border = ImVec4(0.706f, 0.733f, 0.784f, 1.00f);
+        p.frame_bg = ImVec4(0.137f, 0.149f, 0.188f, 1.00f);
+        p.frame_bg_hovered = ImVec4(0.224f, 0.247f, 0.314f, 1.00f);
+        p.frame_bg_active = ImVec4(0.329f, 0.271f, 0.133f, 1.00f);
         p.title_bg = ImVec4(0.020f, 0.020f, 0.028f, 1.00f);
         p.title_bg_active = ImVec4(0.140f, 0.110f, 0.020f, 1.00f);
         p.title_bg_collapsed = ImVec4(0.020f, 0.020f, 0.028f, 0.90f);
         p.scrollbar_bg = ImVec4(0.040f, 0.040f, 0.050f, 0.90f);
-        p.scrollbar_grab = ImVec4(0.680f, 0.680f, 0.720f, 0.95f);
-        p.scrollbar_grab_hovered = ImVec4(0.950f, 0.780f, 0.140f, 1.00f);
+        p.scrollbar_grab = ImVec4(0.725f, 0.753f, 0.800f, 1.00f);
+        p.scrollbar_grab_hovered = ImVec4(0.949f, 0.780f, 0.141f, 1.00f);
         p.scrollbar_grab_active = ImVec4(1.000f, 0.860f, 0.250f, 1.00f);
         p.check_mark = ImVec4(1.000f, 0.840f, 0.160f, 1.00f);
         p.slider_grab = ImVec4(1.000f, 0.800f, 0.120f, 1.00f);
         p.slider_grab_active = ImVec4(1.000f, 0.910f, 0.360f, 1.00f);
-        p.button = ImVec4(0.130f, 0.130f, 0.160f, 1.00f);
-        p.button_hovered = ImVec4(0.760f, 0.580f, 0.060f, 1.00f);
-        p.button_active = ImVec4(0.920f, 0.720f, 0.100f, 1.00f);
-        p.header = ImVec4(0.160f, 0.160f, 0.195f, 1.00f);
-        p.header_hovered = ImVec4(0.720f, 0.550f, 0.060f, 0.95f);
-        p.header_active = ImVec4(0.880f, 0.690f, 0.100f, 1.00f);
+        p.button = ImVec4(0.235f, 0.259f, 0.306f, 1.00f);
+        p.button_hovered = ImVec4(0.333f, 0.373f, 0.439f, 1.00f);
+        p.button_active = ImVec4(0.412f, 0.318f, 0.071f, 1.00f);
+        p.header = ImVec4(0.184f, 0.204f, 0.247f, 1.00f);
+        p.header_hovered = ImVec4(0.271f, 0.306f, 0.380f, 1.00f);
+        p.header_active = ImVec4(0.373f, 0.290f, 0.102f, 1.00f);
         p.separator = ImVec4(0.720f, 0.720f, 0.760f, 0.90f);
         p.separator_hovered = ImVec4(1.000f, 0.840f, 0.160f, 1.00f);
         p.separator_active = ImVec4(1.000f, 0.920f, 0.400f, 1.00f);
         p.resize_grip = ImVec4(0.780f, 0.780f, 0.820f, 0.75f);
         p.resize_grip_hovered = ImVec4(1.000f, 0.840f, 0.160f, 1.00f);
         p.resize_grip_active = ImVec4(1.000f, 0.920f, 0.400f, 1.00f);
-        p.tab = ImVec4(0.110f, 0.110f, 0.135f, 1.00f);
-        p.tab_hovered = ImVec4(0.820f, 0.640f, 0.080f, 1.00f);
-        p.tab_selected = ImVec4(0.620f, 0.470f, 0.040f, 1.00f);
+        p.tab = ImVec4(0.141f, 0.161f, 0.204f, 1.00f);
+        p.tab_hovered = ImVec4(0.271f, 0.306f, 0.380f, 1.00f);
+        p.tab_selected = ImVec4(0.337f, 0.263f, 0.090f, 1.00f);
         p.tab_dimmed = ImVec4(0.080f, 0.080f, 0.100f, 1.00f);
         p.tab_dimmed_selected = ImVec4(0.380f, 0.290f, 0.030f, 1.00f);
         p.table_header_bg = ImVec4(0.130f, 0.130f, 0.160f, 1.00f);
@@ -196,7 +197,7 @@ inline BsxPalette bsx_palette(OverlayTheme theme) noexcept {
         p.plot_histogram = ImVec4(1.000f, 0.800f, 0.120f, 1.00f);
         p.nav_highlight = ImVec4(1.000f, 0.860f, 0.200f, 1.00f);
         p.accent_text = ImVec4(1.000f, 0.860f, 0.240f, 1.00f);
-        p.muted_text = ImVec4(0.800f, 0.820f, 0.860f, 1.00f);
+        p.muted_text = ImVec4(0.820f, 0.839f, 0.878f, 1.00f);
         p.ok_text = ImVec4(0.450f, 1.000f, 0.580f, 1.00f);
         p.warn_text = ImVec4(1.000f, 0.820f, 0.250f, 1.00f);
         p.err_text = ImVec4(1.000f, 0.440f, 0.440f, 1.00f);
@@ -212,45 +213,44 @@ inline BsxPalette bsx_palette(OverlayTheme theme) noexcept {
         p.tab_rounding = 4.0f;
         p.window_border_size = 1.0f;
         p.child_border_size = 1.0f;
-        p.frame_border_size = 0.0f;
         p.window_padding = ImVec2(14.0f, 12.0f);
         p.frame_padding = ImVec2(9.0f, 6.0f);
         p.item_spacing = ImVec2(8.0f, 7.0f);
         p.item_inner_spacing = ImVec2(6.0f, 4.0f);
         p.text = ImVec4(0.935f, 0.925f, 0.900f, 1.00f);
-        p.text_disabled = ImVec4(0.565f, 0.545f, 0.505f, 1.00f);
+        p.text_disabled = ImVec4(0.780f, 0.749f, 0.686f, 1.00f);
         p.window_bg = ImVec4(0.070f, 0.070f, 0.066f, 0.94f);
         p.child_bg = ImVec4(0.090f, 0.088f, 0.082f, 0.92f);
         p.popup_bg = ImVec4(0.082f, 0.080f, 0.075f, 0.98f);
-        p.border = ImVec4(0.240f, 0.225f, 0.195f, 0.65f);
-        p.frame_bg = ImVec4(0.140f, 0.136f, 0.126f, 1.00f);
-        p.frame_bg_hovered = ImVec4(0.195f, 0.186f, 0.165f, 1.00f);
-        p.frame_bg_active = ImVec4(0.260f, 0.215f, 0.130f, 1.00f);
+        p.border = ImVec4(0.384f, 0.357f, 0.298f, 1.00f);
+        p.frame_bg = ImVec4(0.169f, 0.161f, 0.145f, 1.00f);
+        p.frame_bg_hovered = ImVec4(0.231f, 0.220f, 0.188f, 1.00f);
+        p.frame_bg_active = ImVec4(0.302f, 0.259f, 0.188f, 1.00f);
         p.title_bg = ImVec4(0.058f, 0.056f, 0.052f, 1.00f);
         p.title_bg_active = ImVec4(0.115f, 0.105f, 0.082f, 1.00f);
         p.title_bg_collapsed = ImVec4(0.058f, 0.056f, 0.052f, 0.80f);
         p.scrollbar_bg = ImVec4(0.055f, 0.054f, 0.050f, 0.55f);
-        p.scrollbar_grab = ImVec4(0.320f, 0.295f, 0.245f, 0.85f);
-        p.scrollbar_grab_hovered = ImVec4(0.660f, 0.515f, 0.220f, 0.95f);
+        p.scrollbar_grab = ImVec4(0.494f, 0.459f, 0.392f, 1.00f);
+        p.scrollbar_grab_hovered = ImVec4(0.643f, 0.588f, 0.498f, 1.00f);
         p.scrollbar_grab_active = ImVec4(0.890f, 0.690f, 0.250f, 1.00f);
         p.check_mark = ImVec4(0.910f, 0.705f, 0.245f, 1.00f);
         p.slider_grab = ImVec4(0.890f, 0.680f, 0.230f, 1.00f);
         p.slider_grab_active = ImVec4(0.980f, 0.785f, 0.340f, 1.00f);
-        p.button = ImVec4(0.165f, 0.160f, 0.148f, 1.00f);
-        p.button_hovered = ImVec4(0.420f, 0.335f, 0.160f, 1.00f);
-        p.button_active = ImVec4(0.620f, 0.475f, 0.180f, 1.00f);
-        p.header = ImVec4(0.175f, 0.168f, 0.152f, 0.92f);
-        p.header_hovered = ImVec4(0.380f, 0.300f, 0.145f, 0.82f);
-        p.header_active = ImVec4(0.540f, 0.420f, 0.175f, 0.94f);
+        p.button = ImVec4(0.271f, 0.255f, 0.216f, 1.00f);
+        p.button_hovered = ImVec4(0.365f, 0.333f, 0.259f, 1.00f);
+        p.button_active = ImVec4(0.380f, 0.286f, 0.137f, 1.00f);
+        p.header = ImVec4(0.196f, 0.184f, 0.161f, 1.00f);
+        p.header_hovered = ImVec4(0.278f, 0.255f, 0.204f, 1.00f);
+        p.header_active = ImVec4(0.325f, 0.275f, 0.184f, 1.00f);
         p.separator = ImVec4(0.255f, 0.238f, 0.205f, 0.62f);
         p.separator_hovered = ImVec4(0.700f, 0.540f, 0.210f, 0.85f);
         p.separator_active = ImVec4(0.910f, 0.705f, 0.250f, 1.00f);
         p.resize_grip = ImVec4(0.340f, 0.310f, 0.245f, 0.45f);
         p.resize_grip_hovered = ImVec4(0.750f, 0.580f, 0.220f, 0.82f);
         p.resize_grip_active = ImVec4(0.920f, 0.720f, 0.260f, 1.00f);
-        p.tab = ImVec4(0.118f, 0.114f, 0.105f, 1.00f);
-        p.tab_hovered = ImVec4(0.450f, 0.355f, 0.165f, 0.90f);
-        p.tab_selected = ImVec4(0.360f, 0.285f, 0.130f, 1.00f);
+        p.tab = ImVec4(0.176f, 0.165f, 0.145f, 1.00f);
+        p.tab_hovered = ImVec4(0.275f, 0.247f, 0.200f, 1.00f);
+        p.tab_selected = ImVec4(0.314f, 0.271f, 0.188f, 1.00f);
         p.tab_dimmed = ImVec4(0.095f, 0.092f, 0.085f, 1.00f);
         p.tab_dimmed_selected = ImVec4(0.225f, 0.185f, 0.105f, 1.00f);
         p.table_header_bg = ImVec4(0.125f, 0.120f, 0.110f, 1.00f);
@@ -261,7 +261,7 @@ inline BsxPalette bsx_palette(OverlayTheme theme) noexcept {
         p.plot_histogram = ImVec4(0.890f, 0.680f, 0.230f, 1.00f);
         p.nav_highlight = ImVec4(0.920f, 0.720f, 0.260f, 1.00f);
         p.accent_text = ImVec4(0.930f, 0.735f, 0.295f, 1.00f);
-        p.muted_text = ImVec4(0.610f, 0.590f, 0.550f, 1.00f);
+        p.muted_text = ImVec4(0.780f, 0.749f, 0.686f, 1.00f);
         p.ok_text = ImVec4(0.420f, 0.850f, 0.540f, 1.00f);
         p.warn_text = ImVec4(0.960f, 0.750f, 0.280f, 1.00f);
         p.err_text = ImVec4(0.940f, 0.410f, 0.390f, 1.00f);
@@ -270,7 +270,7 @@ inline BsxPalette bsx_palette(OverlayTheme theme) noexcept {
     case OverlayTheme::CrimsonDark:
     default:
         // Official CDAL brand dark palette ("0xCD" / look A "Cursor", docs/brand/tokens.json + studio/app/src/app.css):
-        // Cool ink greys (#0D1015 / #11151B / #171B22 / #1C2129), crisp hairline borders (#232831 / #2A2F38),
+        // Cool ink surfaces (#0D1015 / #11151B), lifted controls with a crisp 1px edge,
         // small radii (4px / 3px), status colours only for status, and CDAL crimson (#F04B60 / #D7263D)
         // reserved for active navigation, selection indicators, and primary actions.
         p.window_rounding = 4.0f;
@@ -282,45 +282,44 @@ inline BsxPalette bsx_palette(OverlayTheme theme) noexcept {
         p.tab_rounding = 3.0f;
         p.window_border_size = 1.0f;
         p.child_border_size = 1.0f;
-        p.frame_border_size = 1.0f;
         p.window_padding = ImVec2(14.0f, 12.0f);
         p.frame_padding = ImVec2(8.0f, 5.0f);
         p.item_spacing = ImVec2(8.0f, 6.0f);
         p.item_inner_spacing = ImVec2(6.0f, 4.0f);
         p.text = ImVec4(0.945f, 0.949f, 0.957f, 1.00f);              // #F1F2F4
-        p.text_disabled = ImVec4(0.420f, 0.447f, 0.490f, 1.00f);     // #6B727D
+        p.text_disabled = ImVec4(0.686f, 0.722f, 0.776f, 1.00f);        // #AFB8C6
         p.window_bg = ImVec4(0.051f, 0.063f, 0.082f, 0.97f);         // #0D1015
         p.child_bg = ImVec4(0.067f, 0.082f, 0.106f, 0.96f);          // #11151B
         p.popup_bg = ImVec4(0.067f, 0.082f, 0.106f, 0.99f);          // #11151B
-        p.border = ImVec4(0.165f, 0.184f, 0.220f, 1.00f);            // #2A2F38
-        p.frame_bg = ImVec4(0.090f, 0.106f, 0.133f, 1.00f);          // #171B22
-        p.frame_bg_hovered = ImVec4(0.110f, 0.129f, 0.161f, 1.00f);  // #1C2129
-        p.frame_bg_active = ImVec4(0.137f, 0.157f, 0.192f, 1.00f);   // #232831
+        p.border = ImVec4(0.302f, 0.345f, 0.408f, 1.00f);               // #4D5868
+        p.frame_bg = ImVec4(0.125f, 0.153f, 0.192f, 1.00f);             // #202731
+        p.frame_bg_hovered = ImVec4(0.188f, 0.235f, 0.298f, 1.00f);     // #303C4C
+        p.frame_bg_active = ImVec4(0.212f, 0.259f, 0.325f, 1.00f);      // #364253
         p.title_bg = ImVec4(0.067f, 0.082f, 0.106f, 1.00f);          // #11151B
         p.title_bg_active = ImVec4(0.067f, 0.082f, 0.106f, 1.00f);   // #11151B
         p.title_bg_collapsed = ImVec4(0.051f, 0.063f, 0.082f, 0.90f);// #0D1015
         p.scrollbar_bg = ImVec4(0.051f, 0.063f, 0.082f, 0.65f);      // #0D1015
-        p.scrollbar_grab = ImVec4(0.165f, 0.184f, 0.220f, 0.95f);    // #2A2F38
-        p.scrollbar_grab_hovered = ImVec4(0.227f, 0.255f, 0.306f, 1.00f);
+        p.scrollbar_grab = ImVec4(0.349f, 0.404f, 0.475f, 1.00f);       // #596779
+        p.scrollbar_grab_hovered = ImVec4(0.463f, 0.525f, 0.600f, 1.00f);// #768699
         p.scrollbar_grab_active = ImVec4(0.941f, 0.294f, 0.376f, 1.00f); // #F04B60
         p.check_mark = ImVec4(0.941f, 0.294f, 0.376f, 1.00f);        // #F04B60
         p.slider_grab = ImVec4(0.941f, 0.294f, 0.376f, 1.00f);       // #F04B60
         p.slider_grab_active = ImVec4(0.843f, 0.149f, 0.239f, 1.00f);// #D7263D
-        p.button = ImVec4(0.090f, 0.106f, 0.133f, 1.00f);            // #171B22
-        p.button_hovered = ImVec4(0.110f, 0.129f, 0.161f, 1.00f);    // #1C2129
-        p.button_active = ImVec4(0.137f, 0.157f, 0.192f, 1.00f);     // #232831
-        p.header = ImVec4(0.090f, 0.106f, 0.133f, 1.00f);            // #171B22
-        p.header_hovered = ImVec4(0.110f, 0.129f, 0.161f, 1.00f);    // #1C2129
-        p.header_active = ImVec4(0.137f, 0.157f, 0.192f, 1.00f);     // #232831
+        p.button = ImVec4(0.196f, 0.235f, 0.294f, 1.00f);               // #323C4B
+        p.button_hovered = ImVec4(0.271f, 0.325f, 0.408f, 1.00f);       // #455368
+        p.button_active = ImVec4(0.376f, 0.200f, 0.267f, 1.00f);        // #603344
+        p.header = ImVec4(0.145f, 0.176f, 0.224f, 1.00f);               // #252D39
+        p.header_hovered = ImVec4(0.204f, 0.247f, 0.314f, 1.00f);       // #343F50
+        p.header_active = ImVec4(0.255f, 0.298f, 0.365f, 1.00f);        // #414C5D
         p.separator = ImVec4(0.137f, 0.157f, 0.192f, 1.00f);         // #232831
         p.separator_hovered = ImVec4(0.184f, 0.208f, 0.251f, 1.00f); // #2F3540
         p.separator_active = ImVec4(0.941f, 0.294f, 0.376f, 1.00f);  // #F04B60
         p.resize_grip = ImVec4(0.184f, 0.208f, 0.251f, 0.55f);       // #2F3540
         p.resize_grip_hovered = ImVec4(0.941f, 0.294f, 0.376f, 0.85f);
         p.resize_grip_active = ImVec4(0.843f, 0.149f, 0.239f, 1.00f);
-        p.tab = ImVec4(0.067f, 0.082f, 0.106f, 1.00f);               // #11151B
-        p.tab_hovered = ImVec4(0.110f, 0.129f, 0.161f, 1.00f);       // #1C2129
-        p.tab_selected = ImVec4(0.843f, 0.149f, 0.239f, 1.00f);      // #D7263D
+        p.tab = ImVec4(0.129f, 0.157f, 0.200f, 1.00f);                  // #212833
+        p.tab_hovered = ImVec4(0.208f, 0.259f, 0.325f, 1.00f);          // #354253
+        p.tab_selected = ImVec4(0.239f, 0.275f, 0.337f, 1.00f);         // #3D4656
         p.tab_dimmed = ImVec4(0.051f, 0.063f, 0.082f, 1.00f);        // #0D1015
         p.tab_dimmed_selected = ImVec4(0.110f, 0.129f, 0.161f, 1.00f);
         p.table_header_bg = ImVec4(0.090f, 0.106f, 0.133f, 1.00f);   // #171B22
@@ -331,7 +330,7 @@ inline BsxPalette bsx_palette(OverlayTheme theme) noexcept {
         p.plot_histogram = ImVec4(0.941f, 0.294f, 0.376f, 1.00f);    // #F04B60
         p.nav_highlight = ImVec4(0.941f, 0.294f, 0.376f, 1.00f);     // #F04B60
         p.accent_text = ImVec4(0.941f, 0.294f, 0.376f, 1.00f);       // #F04B60
-        p.muted_text = ImVec4(0.627f, 0.655f, 0.698f, 1.00f);        // #A0A7B2
+        p.muted_text = ImVec4(0.690f, 0.729f, 0.788f, 1.00f);           // #B0BAC9
         p.ok_text = ImVec4(0.424f, 0.753f, 0.541f, 1.00f);           // #6CC08A
         p.warn_text = ImVec4(0.851f, 0.663f, 0.169f, 1.00f);         // #D9A92B
         p.err_text = ImVec4(0.941f, 0.478f, 0.416f, 1.00f);          // #F07A6A
@@ -439,7 +438,32 @@ inline ImGuiCol map_overlay_style_color(int kind) noexcept {
     case 16: return ImGuiCol_Tab;
     case 17: return ImGuiCol_TabHovered;
     case 18: return ImGuiCol_TabSelected;
+    case kOverlayColorTitleBg: return ImGuiCol_TitleBg;
+    case kOverlayColorFrameBgHovered: return ImGuiCol_FrameBgHovered;
+    case kOverlayColorFrameBgActive: return ImGuiCol_FrameBgActive;
+    case kOverlayColorPopupBg: return ImGuiCol_PopupBg;
+    case kOverlayColorSeparator: return ImGuiCol_Separator;
+    case kOverlayColorPlotHistogram: return ImGuiCol_PlotHistogram;
     default: return ImGuiCol_Text;
+    }
+}
+
+inline ImGuiStyleVar map_overlay_style_var(int kind) noexcept {
+    switch (static_cast<OverlayStyleVar>(kind)) {
+    case OverlayStyleVar::WindowRounding: return ImGuiStyleVar_WindowRounding;
+    case OverlayStyleVar::ChildRounding: return ImGuiStyleVar_ChildRounding;
+    case OverlayStyleVar::FrameRounding: return ImGuiStyleVar_FrameRounding;
+    case OverlayStyleVar::PopupRounding: return ImGuiStyleVar_PopupRounding;
+    case OverlayStyleVar::GrabRounding: return ImGuiStyleVar_GrabRounding;
+    case OverlayStyleVar::TabRounding: return ImGuiStyleVar_TabRounding;
+    case OverlayStyleVar::ScrollbarRounding: return ImGuiStyleVar_ScrollbarRounding;
+    case OverlayStyleVar::WindowBorderSize: return ImGuiStyleVar_WindowBorderSize;
+    case OverlayStyleVar::ChildBorderSize: return ImGuiStyleVar_ChildBorderSize;
+    case OverlayStyleVar::FrameBorderSize: return ImGuiStyleVar_FrameBorderSize;
+    case OverlayStyleVar::WindowPadding: return ImGuiStyleVar_WindowPadding;
+    case OverlayStyleVar::FramePadding: return ImGuiStyleVar_FramePadding;
+    case OverlayStyleVar::ItemSpacing: return ImGuiStyleVar_ItemSpacing;
+    default: return ImGuiStyleVar_FrameRounding;
     }
 }
 
@@ -636,7 +660,63 @@ private:
 
 // Render the official CDAL 0xCD brand lockup ("cd" + crimson block cursor in a light tile,
 // followed by "cdal / bsx" in lowercase, docs/brand/README.md) with zero shadows or gradients.
-inline void draw_cdal_brand_header(float ui_scale, const char* version_hint = nullptr) noexcept {
+// Shared by Detached, DX12 and the offscreen designer. Keep all geometry relative to
+// the active font so a player's display scale also scales the artwork.
+inline void draw_player_header(void* title_font, const char* title, const char* caption, const char* emblem,
+                               const float* accent) {
+    const auto name = shape_imgui_text(title);
+    const auto sub = shape_imgui_text(caption);
+    const std::string_view mark(emblem);
+    const float s = ImGui::GetFontSize() / 16.0f;
+    const auto p = ImGui::GetCursorScreenPos();
+    const float w = (std::max)(1.0f, ImGui::GetContentRegionAvail().x);
+    const float h = (caption[0] ? 64.0f : 52.0f) * s;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImVec4 ink(accent[0], accent[1], accent[2], 1.0f);
+    const auto col = ImGui::GetColorU32(ink);
+    const auto wash = ImGui::GetColorU32(ImVec4(ink.x, ink.y, ink.z, 0.13f));
+    const auto clear = ImGui::GetColorU32(ImVec4(ink.x, ink.y, ink.z, 0.015f));
+    dl->PushClipRect(p, {p.x + w, p.y + h}, true);
+    dl->AddRectFilledMultiColor(p, {p.x + w, p.y + h}, wash, clear, clear, wash);
+    dl->AddRectFilled(p, {p.x + 3*s, p.y + h}, col);
+    const ImVec2 c(p.x + 31*s, p.y + h/2);
+    auto at = [&](float x, float y) { return ImVec2(c.x + x*s, c.y + y*s); };
+    if (mark == "camera") {
+        dl->AddRect(at(-14,-9), at(14,11), col, 3*s, 0, 2*s);
+        dl->AddCircle(at(0,1), 6*s, col, 24, 2*s);
+        dl->AddLine(at(-6,-12), at(6,-12), col, 2*s);
+        dl->AddCircleFilled(at(10,-5), 1.4f*s, col);
+    } else if (mark == "compass") {
+        dl->AddCircle(c, 13*s, col, 40, 1.6f*s);
+        dl->AddTriangleFilled(at(7,-9), at(2,3), at(-3,-2), col);
+        dl->AddTriangle(at(-7,9), at(2,3), at(-3,-2), col, 1.4f*s);
+    } else if (mark == "spark") {
+        dl->AddQuadFilled(at(0,-15), at(4,0), at(0,15), at(-4,0), col);
+        dl->AddQuadFilled(at(-14,0), at(0,-4), at(14,0), at(0,4), col);
+        dl->AddCircleFilled(at(9,-9), 2*s, col);
+    } else {
+        for (int i = -1; i <= 1; ++i) {
+            const float y = i * 8.0f;
+            dl->AddLine(at(-12,y), at(12,y), col, 1.8f*s);
+            dl->AddCircleFilled(at(i == 0 ? 6.0f : -5.0f,y), 3.2f*s, col);
+        }
+    }
+    const float x = p.x + 58*s;
+    if (x < p.x + w) {
+        const std::string_view text(name.c_str());
+        const bool latin = std::all_of(text.begin(), text.end(), [](unsigned char ch) { return ch < 128; });
+        ImFont* f = latin && title_font ? static_cast<ImFont*>(title_font) : ImGui::GetFont();
+        float px = latin && title_font ? f->FontSize : ImGui::GetFontSize();
+        const float tw = f->CalcTextSizeA(px, FLT_MAX, 0, name.c_str()).x;
+        if (tw > w - 68*s) px = (std::max)(16*s, px * (w - 68*s) / tw);
+        dl->AddText(f, px, {x, c.y - px/2 - (caption[0] ? 10*s : 0)}, ImGui::GetColorU32(ImGuiCol_Text), name.c_str());
+        if (caption[0]) dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), {x, c.y + 3*s}, ImGui::GetColorU32(ImGuiCol_TextDisabled), sub.c_str());
+    }
+    dl->PopClipRect();
+    ImGui::Dummy({w,h});
+}
+
+inline void draw_cdal_brand_header(float ui_scale, const char* version_hint = nullptr, const char* wordmark = nullptr) noexcept {
     const float s = clamp_ui_scale(ui_scale);
     ImDrawList* dl = ImGui::GetWindowDrawList();
     if (!dl) return;
@@ -675,7 +755,9 @@ inline void draw_cdal_brand_header(float ui_scale, const char* version_hint = nu
     const float word_px = std::round(15.5f * s);
     float x = tile_max.x + std::round(9.0f * s);
     const float word_y = p0.y + (tile - word_px) * 0.5f;
-    if (font) {
+    if (font && wordmark && *wordmark) {
+        dl->AddText(font, word_px, ImVec2(x, word_y), col_word, wordmark);
+    } else if (font) {
         dl->AddText(font, word_px, ImVec2(x, word_y), col_word, "cdal");
         x += font->CalcTextSizeA(word_px, FLT_MAX, 0.0f, "cdal").x + std::round(6.0f * s);
         dl->AddText(font, word_px, ImVec2(x, word_y), col_slash, "/");

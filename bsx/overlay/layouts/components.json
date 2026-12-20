@@ -1,0 +1,2185 @@
+[
+  {
+    "key": "aperture",
+    "title": "Progress",
+    "group": "Dials",
+    "node": {
+      "id": "aperture",
+      "kind": "ring",
+      "w": 112,
+      "h": 112,
+      "label": "",
+      "bind": "aperture",
+      "dial": true,
+      "radius": 44,
+      "thickness": 10,
+      "show_value": true,
+      "min": 0,
+      "max": 100,
+      "value": 64,
+      "step": 1,
+      "format": "%.0f%%",
+      "face": "plain",
+      "pointer": "none",
+      "fill_color": "$accent",
+      "fill_gradient_end": "$accent_secondary",
+      "thumb_size": 2.4,
+      "track_color": "$track",
+      "round_caps": true,
+      "segments": 0,
+      "segment_gap": 2,
+      "ticks": 0,
+      "start_angle": -90,
+      "end_angle": 270,
+      "value_size": 23
+    }
+  },
+  {
+    "key": "shuttle",
+    "title": "Radial steps",
+    "group": "Dials",
+    "node": {
+      "id": "shuttle",
+      "kind": "ring",
+      "w": 112,
+      "h": 112,
+      "label": "",
+      "bind": "shuttle",
+      "dial": true,
+      "radius": 37,
+      "thickness": 17,
+      "show_value": true,
+      "min": 0,
+      "max": 100,
+      "value": 38,
+      "step": 1,
+      "format": "%.0f%%",
+      "face": "plain",
+      "pointer": "none",
+      "fill_color": "$accent",
+      "fill_gradient_end": "$accent_secondary",
+      "thumb_size": 2.2,
+      "track_color": "$track",
+      "round_caps": false,
+      "segments": 46,
+      "segment_gap": 2,
+      "ticks": 0,
+      "start_angle": -90,
+      "end_angle": 270,
+      "value_size": 23
+    }
+  },
+  {
+    "key": "sweep",
+    "title": "Clean arc",
+    "group": "Dials",
+    "node": {
+      "id": "sweep",
+      "kind": "ring",
+      "w": 112,
+      "h": 112,
+      "label": "",
+      "bind": "sweep",
+      "dial": true,
+      "radius": 49,
+      "thickness": 5,
+      "show_value": true,
+      "min": 0,
+      "max": 100,
+      "value": 71,
+      "step": 1,
+      "format": "%.0f%%",
+      "face": "plain",
+      "pointer": "dot",
+      "fill_color": "$accent",
+      "fill_gradient_end": "$accent_secondary",
+      "thumb_size": 11,
+      "track_color": "$track",
+      "round_caps": true,
+      "segments": 0,
+      "segment_gap": 2,
+      "ticks": 0,
+      "start_angle": 130.0,
+      "end_angle": 410.0,
+      "value_size": 23,
+      "thumb_color": "$text"
+    }
+  },
+  {
+    "key": "balance",
+    "title": "Needle",
+    "group": "Dials",
+    "node": {
+      "id": "balance",
+      "kind": "ring",
+      "w": 112,
+      "h": 112,
+      "label": "",
+      "bind": "balance",
+      "dial": true,
+      "radius": 47,
+      "thickness": 7,
+      "show_value": false,
+      "min": 0,
+      "max": 100,
+      "value": 34,
+      "step": 1,
+      "format": "%.0f%%",
+      "face": "plain",
+      "pointer": "needle",
+      "fill_color": "$accent",
+      "fill_gradient_end": "$accent_secondary",
+      "thumb_size": 2,
+      "track_color": "$track",
+      "round_caps": false,
+      "segments": 32,
+      "segment_gap": 2,
+      "ticks": 0,
+      "start_angle": 160.0,
+      "end_angle": 380.0,
+      "value_size": 23
+    }
+  },
+  {
+    "key": "ticks",
+    "title": "Split ring",
+    "group": "Dials",
+    "node": {
+      "id": "ticks",
+      "kind": "ring",
+      "w": 112,
+      "h": 112,
+      "label": "",
+      "bind": "ticks",
+      "dial": true,
+      "radius": 43,
+      "thickness": 11,
+      "show_value": true,
+      "min": 0,
+      "max": 100,
+      "value": 76,
+      "step": 1,
+      "format": "%.0f%%",
+      "face": "plain",
+      "pointer": "none",
+      "fill_color": "$accent",
+      "fill_gradient_end": "$accent_secondary",
+      "thumb_size": 1,
+      "track_color": "$track",
+      "round_caps": false,
+      "segments": 48,
+      "segment_gap": 2,
+      "ticks": 0,
+      "start_angle": -90,
+      "end_angle": 270,
+      "value_size": 23
+    }
+  },
+  {
+    "key": "timer",
+    "title": "Orbit",
+    "group": "Dials",
+    "node": {
+      "id": "timer",
+      "kind": "ring",
+      "w": 112,
+      "h": 112,
+      "label": "",
+      "bind": "timer",
+      "dial": true,
+      "radius": 49,
+      "thickness": 5,
+      "show_value": true,
+      "min": 0,
+      "max": 100,
+      "value": 80,
+      "step": 1,
+      "format": "%.0f%%",
+      "face": "plain",
+      "pointer": "dot",
+      "fill_color": "$accent",
+      "fill_gradient_end": "$accent_secondary",
+      "thumb_size": 10,
+      "track_color": "$track",
+      "round_caps": true,
+      "segments": 0,
+      "segment_gap": 2,
+      "ticks": 0,
+      "start_angle": -90,
+      "end_angle": 270,
+      "value_size": 23
+    }
+  },
+  {
+    "key": "fine",
+    "title": "Fine",
+    "group": "Sliders",
+    "node": {
+      "id": "fine",
+      "kind": "slider",
+      "w": 210,
+      "h": 54,
+      "label": "Level",
+      "bind": "fine",
+      "min": 0,
+      "max": 100,
+      "value": 64,
+      "step": 1,
+      "format": "%.0f%%",
+      "thumb": "round",
+      "thumb_size": 13,
+      "track_style": "solid",
+      "track_size": 4,
+      "segments": 0,
+      "segment_gap": 2,
+      "fill_color": "$accent",
+      "fill_gradient_end": "$accent_secondary",
+      "track_color": "$track",
+      "style": {
+        "radius": 8,
+        "border_width": 0,
+        "font_size": 16
+      }
+    }
+  },
+  {
+    "key": "center",
+    "title": "Bipolar",
+    "group": "Sliders",
+    "node": {
+      "id": "center",
+      "kind": "slider",
+      "w": 210,
+      "h": 54,
+      "label": "Balance",
+      "bind": "center",
+      "min": -100,
+      "max": 100,
+      "value": 43,
+      "step": 1,
+      "format": "%+.0f",
+      "thumb": "hollow",
+      "thumb_size": 16,
+      "track_style": "bipolar",
+      "track_size": 5,
+      "segments": 0,
+      "segment_gap": 2,
+      "fill_color": "$accent",
+      "fill_gradient_end": "$accent_secondary",
+      "track_color": "$track",
+      "style": {
+        "radius": 8,
+        "border_width": 0,
+        "font_size": 16
+      }
+    }
+  },
+  {
+    "key": "steps",
+    "title": "Stepped",
+    "group": "Sliders",
+    "node": {
+      "id": "steps",
+      "kind": "slider",
+      "w": 210,
+      "h": 54,
+      "label": "Level",
+      "bind": "steps",
+      "min": 0,
+      "max": 100,
+      "value": 56,
+      "step": 1,
+      "format": "%.0f%%",
+      "thumb": "line",
+      "thumb_size": 21,
+      "track_style": "segments",
+      "track_size": 12,
+      "segments": 28,
+      "segment_gap": 2,
+      "fill_color": "$accent",
+      "fill_gradient_end": "$accent_secondary",
+      "track_color": "$track",
+      "style": {
+        "radius": 2,
+        "border_width": 0,
+        "font_size": 16
+      }
+    }
+  },
+  {
+    "key": "sample",
+    "title": "Waveform",
+    "group": "Sliders",
+    "node": {
+      "id": "sample",
+      "kind": "slider",
+      "w": 210,
+      "h": 54,
+      "label": "Level",
+      "bind": "sample",
+      "min": 0,
+      "max": 100,
+      "value": 37,
+      "step": 1,
+      "format": "%.0f%%",
+      "thumb": "line",
+      "thumb_size": 31,
+      "track_style": "wave",
+      "track_size": 26,
+      "segments": 44,
+      "segment_gap": 2,
+      "fill_color": "$accent",
+      "fill_gradient_end": "$accent_secondary",
+      "track_color": "$track",
+      "style": {
+        "radius": 2,
+        "border_width": 0,
+        "font_size": 16
+      }
+    }
+  },
+  {
+    "key": "points",
+    "title": "Dots",
+    "group": "Sliders",
+    "node": {
+      "id": "points",
+      "kind": "slider",
+      "w": 210,
+      "h": 54,
+      "label": "Level",
+      "bind": "points",
+      "min": 0,
+      "max": 100,
+      "value": 68,
+      "step": 1,
+      "format": "%.0f%%",
+      "thumb": "diamond",
+      "thumb_size": 13,
+      "track_style": "dots",
+      "track_size": 6,
+      "segments": 21,
+      "segment_gap": 2,
+      "fill_color": "$accent",
+      "fill_gradient_end": "$accent_secondary",
+      "track_color": "$track",
+      "style": {
+        "radius": 2,
+        "border_width": 0,
+        "font_size": 16
+      }
+    }
+  },
+  {
+    "key": "fader",
+    "title": "Grip",
+    "group": "Sliders",
+    "node": {
+      "id": "fader",
+      "kind": "slider",
+      "w": 210,
+      "h": 54,
+      "label": "Level",
+      "bind": "fader",
+      "min": 0,
+      "max": 100,
+      "value": 52,
+      "step": 1,
+      "format": "%.0f%%",
+      "thumb": "fader",
+      "thumb_size": 23,
+      "track_style": "solid",
+      "track_size": 7,
+      "segments": 0,
+      "segment_gap": 2,
+      "fill_color": "$accent",
+      "fill_gradient_end": "$accent_secondary",
+      "track_color": "$track",
+      "style": {
+        "radius": 8,
+        "border_width": 0,
+        "font_size": 16
+      }
+    }
+  },
+  {
+    "key": "vertical",
+    "title": "Vertical",
+    "group": "Sliders",
+    "node": {
+      "id": "vertical",
+      "kind": "slider",
+      "w": 60,
+      "h": 126,
+      "label": "Level",
+      "bind": "vertical",
+      "min": 0,
+      "max": 100,
+      "value": 48,
+      "step": 1,
+      "format": "%.0f%%",
+      "thumb": "fader",
+      "thumb_size": 20,
+      "track_style": "solid",
+      "track_size": 7,
+      "segments": 0,
+      "segment_gap": 2,
+      "fill_color": "$accent",
+      "fill_gradient_end": "$accent_secondary",
+      "track_color": "$track",
+      "style": {
+        "radius": 8,
+        "border_width": 0,
+        "font_size": 16
+      },
+      "slider_vertical": true
+    }
+  },
+  {
+    "key": "meter",
+    "title": "Level",
+    "group": "Sliders",
+    "node": {
+      "id": "meter",
+      "kind": "slider",
+      "w": 210,
+      "h": 54,
+      "label": "Level",
+      "bind": "meter",
+      "min": 0,
+      "max": 100,
+      "value": 80,
+      "step": 1,
+      "format": "%.0f%%",
+      "thumb": "meter",
+      "thumb_size": 14,
+      "track_style": "segments",
+      "track_size": 16,
+      "segments": 16,
+      "segment_gap": 2,
+      "fill_color": "$accent",
+      "fill_gradient_end": "$accent_secondary",
+      "track_color": "$track",
+      "style": {
+        "radius": 2,
+        "border_width": 0,
+        "font_size": 16
+      }
+    }
+  },
+  {
+    "key": "disc",
+    "title": "Disc",
+    "group": "Shapes",
+    "node": {
+      "id": "disc",
+      "kind": "shape",
+      "shape_kind": "circle",
+      "w": 94,
+      "h": 94,
+      "filled": true,
+      "fill": "#95A6FDFF",
+      "stroke": "#F15569FF",
+      "stroke_width": 3,
+      "radius": 40,
+      "fill_gradient_end": "#7361EBFF"
+    }
+  },
+  {
+    "key": "outline",
+    "title": "Outline",
+    "group": "Shapes",
+    "node": {
+      "id": "outline",
+      "kind": "shape",
+      "shape_kind": "circle",
+      "w": 94,
+      "h": 94,
+      "filled": false,
+      "fill": "#00000000",
+      "stroke": "$accent",
+      "stroke_width": 3,
+      "radius": 40
+    }
+  },
+  {
+    "key": "arc",
+    "title": "Progress arc",
+    "group": "Shapes",
+    "node": {
+      "id": "arc",
+      "kind": "shape",
+      "shape_kind": "arc",
+      "w": 94,
+      "h": 94,
+      "filled": false,
+      "fill": "#00000000",
+      "stroke": "$accent",
+      "stroke_width": 8,
+      "radius": 40,
+      "start_angle": 135,
+      "end_angle": 398
+    }
+  },
+  {
+    "key": "box",
+    "title": "Panel",
+    "group": "Shapes",
+    "node": {
+      "id": "box",
+      "kind": "shape",
+      "shape_kind": "rect",
+      "w": 180,
+      "h": 76,
+      "filled": true,
+      "fill": "$surface",
+      "stroke": "$border",
+      "stroke_width": 1,
+      "radius": 40,
+      "style": {
+        "edge": "round",
+        "corners": [
+          12,
+          12,
+          12,
+          12
+        ]
+      }
+    }
+  },
+  {
+    "key": "hair",
+    "title": "Reticle",
+    "group": "Shapes",
+    "node": {
+      "id": "hair",
+      "kind": "shape",
+      "shape_kind": "crosshair",
+      "w": 94,
+      "h": 94,
+      "filled": false,
+      "fill": "#00000000",
+      "stroke": "$accent",
+      "stroke_width": 3,
+      "radius": 40
+    }
+  },
+  {
+    "key": "bracket",
+    "title": "Frame",
+    "group": "Shapes",
+    "node": {
+      "id": "bracket",
+      "kind": "shape",
+      "shape_kind": "frame",
+      "w": 94,
+      "h": 94,
+      "filled": false,
+      "fill": "#00000000",
+      "stroke": "$accent",
+      "stroke_width": 3,
+      "radius": 40
+    }
+  },
+  {
+    "key": "matrix",
+    "title": "XY pad",
+    "group": "Inputs",
+    "node": {
+      "id": "matrix",
+      "kind": "xy_pad",
+      "label": "Pan",
+      "w": 154,
+      "h": 96,
+      "bind_x": "pan_x",
+      "bind_y": "pan_y",
+      "min_x": -1,
+      "max_x": 1,
+      "min_y": -1,
+      "max_y": 1
+    }
+  },
+  {
+    "key": "switch",
+    "title": "Switch",
+    "group": "Inputs",
+    "node": {
+      "id": "switch",
+      "kind": "toggle",
+      "label": "Enabled",
+      "w": 184,
+      "h": 32,
+      "default_value": true,
+      "bind": "switch",
+      "switch_style": "pill",
+      "switch_w": 43,
+      "switch_h": 23,
+      "style": {
+        "accent": "$accent",
+        "accent_secondary": "$accent_secondary",
+        "radius": 14
+      },
+      "track_color": "$track"
+    }
+  },
+  {
+    "key": "choice",
+    "title": "Segments",
+    "group": "Inputs",
+    "node": {
+      "id": "choice",
+      "kind": "segmented",
+      "label": "Lens",
+      "w": 204,
+      "options": [
+        "24",
+        "35",
+        "50",
+        "85"
+      ],
+      "bind": "choice",
+      "default_value": "50",
+      "h": 30,
+      "style": {
+        "radius": 14,
+        "surface": "$control",
+        "text_muted": "$text_muted",
+        "accent": "$accent",
+        "accent_secondary": "$accent_secondary",
+        "color": "$on_accent",
+        "border": "$border"
+      }
+    }
+  },
+  {
+    "key": "launch",
+    "title": "Button",
+    "group": "Inputs",
+    "node": {
+      "id": "launch",
+      "kind": "button",
+      "label": "Apply",
+      "w": 168,
+      "h": 36,
+      "action": "apply",
+      "variant": "primary",
+      "style": {
+        "edge": "round",
+        "radius": 8,
+        "bg": "$accent",
+        "color": "$on_accent",
+        "border_width": 0,
+        "hover_bg": "$accent_secondary",
+        "pressed_bg": "$accent_secondary"
+      }
+    }
+  },
+  {
+    "key": "iris",
+    "title": "Optical iris",
+    "group": "Dials",
+    "node": {
+      "id": "iris",
+      "kind": "ring",
+      "w": 112,
+      "h": 112,
+      "label": "",
+      "bind": "iris",
+      "dial": true,
+      "radius": 51,
+      "thickness": 3,
+      "show_value": false,
+      "min": 0,
+      "max": 100,
+      "value": 47,
+      "step": 1,
+      "format": "%.0f%%",
+      "face": "iris",
+      "pointer": "dot",
+      "fill_color": "$accent",
+      "fill_gradient_end": "$accent_secondary",
+      "thumb_size": 8,
+      "track_color": "$track",
+      "round_caps": true,
+      "segments": 0,
+      "segment_gap": 2,
+      "ticks": 0,
+      "start_angle": 135.0,
+      "end_angle": 405.0,
+      "blades": 9,
+      "hide_label": true,
+      "value_size": 23
+    }
+  },
+  {
+    "key": "bearing",
+    "title": "Bearing",
+    "group": "Dials",
+    "node": {
+      "id": "bearing",
+      "kind": "ring",
+      "w": 112,
+      "h": 112,
+      "label": "",
+      "bind": "bearing",
+      "dial": true,
+      "radius": 51,
+      "thickness": 2,
+      "show_value": false,
+      "min": 0,
+      "max": 100,
+      "value": 29,
+      "step": 1,
+      "format": "%.0f%%",
+      "face": "plain",
+      "pointer": "needle",
+      "fill_color": "$accent",
+      "fill_gradient_end": "$accent_secondary",
+      "thumb_size": 1.5,
+      "track_color": "$track",
+      "round_caps": true,
+      "segments": 0,
+      "segment_gap": 2,
+      "ticks": 48,
+      "start_angle": -90,
+      "end_angle": 270,
+      "thumb_color": "$text",
+      "value_size": 23
+    }
+  },
+  {
+    "key": "ruler",
+    "title": "Ruler",
+    "group": "Sliders",
+    "node": {
+      "id": "ruler",
+      "kind": "slider",
+      "w": 210,
+      "h": 54,
+      "label": "Scale",
+      "bind": "ruler",
+      "min": 0,
+      "max": 100,
+      "value": 32.5,
+      "step": 2.5,
+      "format": "%.0f%%",
+      "thumb": "line",
+      "thumb_size": 21,
+      "track_style": "ruler",
+      "track_size": 16,
+      "segments": 40,
+      "segment_gap": 2,
+      "fill_color": "$accent",
+      "fill_gradient_end": "$accent_secondary",
+      "track_color": "$track",
+      "style": {
+        "radius": 2,
+        "border_width": 0,
+        "font_size": 16
+      },
+      "thumb_color": "$text"
+    }
+  },
+  {
+    "key": "cut",
+    "title": "Diamond",
+    "group": "Sliders",
+    "node": {
+      "id": "cut",
+      "kind": "slider",
+      "w": 210,
+      "h": 54,
+      "label": "Signal",
+      "bind": "cut",
+      "min": 0,
+      "max": 100,
+      "value": 64,
+      "step": 1,
+      "format": "%.0f%%",
+      "thumb": "diamond",
+      "thumb_size": 13,
+      "track_style": "solid",
+      "track_size": 2,
+      "segments": 0,
+      "segment_gap": 2,
+      "fill_color": "$accent",
+      "fill_gradient_end": "$accent_secondary",
+      "track_color": "$track",
+      "style": {
+        "radius": 8,
+        "border_width": 0,
+        "font_size": 16
+      },
+      "thumb_color": "$accent"
+    }
+  },
+  {
+    "key": "slim",
+    "title": "Slim",
+    "group": "Inputs",
+    "node": {
+      "id": "slim",
+      "kind": "toggle",
+      "label": "Enabled",
+      "w": 184,
+      "h": 32,
+      "default_value": true,
+      "bind": "slim",
+      "switch_style": "slim",
+      "switch_w": 42,
+      "switch_h": 22
+    }
+  },
+  {
+    "key": "rocker",
+    "title": "Rocker",
+    "group": "Inputs",
+    "node": {
+      "id": "rocker",
+      "kind": "toggle",
+      "label": "Enabled",
+      "w": 184,
+      "h": 32,
+      "default_value": true,
+      "bind": "rocker",
+      "switch_style": "rocker",
+      "switch_w": 40,
+      "switch_h": 21,
+      "style": {
+        "radius": 3
+      },
+      "track_color": "$track"
+    }
+  },
+  {
+    "key": "power",
+    "title": "Power",
+    "group": "Inputs",
+    "node": {
+      "id": "power",
+      "kind": "toggle",
+      "label": "Enabled",
+      "w": 184,
+      "h": 32,
+      "default_value": true,
+      "bind": "power",
+      "switch_style": "power",
+      "switch_h": 28,
+      "track_color": "$track"
+    }
+  },
+  {
+    "key": "led",
+    "title": "Indicator",
+    "group": "Inputs",
+    "node": {
+      "id": "led",
+      "kind": "toggle",
+      "label": "Enabled",
+      "w": 184,
+      "h": 32,
+      "default_value": true,
+      "bind": "led",
+      "switch_style": "led",
+      "switch_h": 20,
+      "fill_color": "$accent",
+      "track_color": "$track"
+    }
+  },
+  {
+    "key": "wire",
+    "title": "Outline",
+    "group": "Inputs",
+    "node": {
+      "id": "wire",
+      "kind": "toggle",
+      "label": "Enabled",
+      "w": 184,
+      "h": 32,
+      "default_value": true,
+      "bind": "wire",
+      "switch_style": "outline",
+      "switch_w": 38,
+      "switch_h": 20,
+      "fill_color": "$accent",
+      "thumb_color": "#6EE1CBFF"
+    }
+  },
+  {
+    "key": "line_button",
+    "title": "Outline button",
+    "group": "Inputs",
+    "node": {
+      "id": "line_button",
+      "kind": "button",
+      "label": "Cancel",
+      "w": 168,
+      "h": 36,
+      "action": "line_button",
+      "variant": "primary",
+      "style": {
+        "bg": "#00000000",
+        "border": "$border",
+        "border_width": 1,
+        "color": "$text",
+        "radius": 9,
+        "hover_bg": "$hover",
+        "pressed_bg": "$pressed"
+      }
+    }
+  },
+  {
+    "key": "pill_button",
+    "title": "Soft pill",
+    "group": "Inputs",
+    "node": {
+      "id": "pill_button",
+      "kind": "button",
+      "label": "Continue",
+      "w": 168,
+      "h": 36,
+      "action": "pill_button",
+      "variant": "primary",
+      "style": {
+        "edge": "pill",
+        "bg": "$accent",
+        "border_width": 0,
+        "color": "$on_accent",
+        "hover_bg": "$accent_secondary",
+        "pressed_bg": "$accent_secondary"
+      }
+    }
+  },
+  {
+    "key": "notched_button",
+    "title": "Cut corners",
+    "group": "Inputs",
+    "node": {
+      "id": "notched_button",
+      "kind": "button",
+      "label": "Confirm",
+      "w": 168,
+      "h": 36,
+      "action": "notched_button",
+      "variant": "primary",
+      "style": {
+        "edge": "cut",
+        "corners": [
+          10,
+          0,
+          10,
+          0
+        ],
+        "bg": "$control",
+        "border": "$accent",
+        "border_width": 1,
+        "color": "$text",
+        "hover_bg": "$hover",
+        "pressed_bg": "$pressed"
+      }
+    }
+  },
+  {
+    "key": "path",
+    "title": "Bezier",
+    "group": "Shapes",
+    "node": {
+      "id": "path",
+      "kind": "shape",
+      "shape_kind": "bezier",
+      "w": 184,
+      "h": 72,
+      "points": [
+        [
+          0,
+          70
+        ],
+        [
+          123,
+          68
+        ],
+        [
+          44,
+          6
+        ],
+        [
+          184,
+          2
+        ]
+      ],
+      "stroke": "$accent",
+      "stroke_width": 3,
+      "filled": false
+    }
+  },
+  {
+    "key": "ridge",
+    "title": "Polyline",
+    "group": "Shapes",
+    "node": {
+      "id": "ridge",
+      "kind": "shape",
+      "shape_kind": "polyline",
+      "w": 172,
+      "h": 80,
+      "points": [
+        [
+          0,
+          56
+        ],
+        [
+          17,
+          52
+        ],
+        [
+          41,
+          19
+        ],
+        [
+          58,
+          36
+        ],
+        [
+          72,
+          21
+        ],
+        [
+          88,
+          54
+        ],
+        [
+          114,
+          37
+        ],
+        [
+          128,
+          44
+        ],
+        [
+          150,
+          10
+        ],
+        [
+          172,
+          4
+        ]
+      ],
+      "stroke": "$accent",
+      "stroke_width": 3,
+      "filled": false
+    }
+  },
+  {
+    "key": "hex",
+    "title": "Hexagon",
+    "group": "Shapes",
+    "node": {
+      "id": "hex",
+      "kind": "shape",
+      "shape_kind": "polygon",
+      "w": 102,
+      "h": 90,
+      "points": [
+        [
+          25,
+          1
+        ],
+        [
+          76,
+          1
+        ],
+        [
+          101,
+          45
+        ],
+        [
+          76,
+          89
+        ],
+        [
+          25,
+          89
+        ],
+        [
+          1,
+          45
+        ]
+      ],
+      "fill": "$control",
+      "fill_gradient_end": "$surface",
+      "stroke": "$text_muted",
+      "stroke_width": 2,
+      "filled": true
+    }
+  },
+  {
+    "key": "spark",
+    "title": "Star",
+    "group": "Shapes",
+    "node": {
+      "id": "spark",
+      "kind": "shape",
+      "shape_kind": "polygon",
+      "w": 92,
+      "h": 92,
+      "points": [
+        [
+          46.0,
+          4.0
+        ],
+        [
+          58.3,
+          32.0
+        ],
+        [
+          88.8,
+          35.1
+        ],
+        [
+          66.0,
+          55.5
+        ],
+        [
+          72.5,
+          85.4
+        ],
+        [
+          46.0,
+          70.0
+        ],
+        [
+          19.5,
+          85.4
+        ],
+        [
+          26.0,
+          55.5
+        ],
+        [
+          3.2,
+          35.1
+        ],
+        [
+          33.7,
+          32.0
+        ]
+      ],
+      "fill": "#EEC57EFF",
+      "fill_gradient_end": "#DE9754FF",
+      "filled": true
+    }
+  },
+  {
+    "key": "history",
+    "title": "Columns",
+    "group": "Charts",
+    "node": {
+      "id": "history",
+      "kind": "chart",
+      "w": 204,
+      "h": 92,
+      "plot": "bars",
+      "samples": [
+        42,
+        68,
+        31,
+        57,
+        51,
+        70,
+        89,
+        77,
+        43,
+        61
+      ],
+      "bind": "history",
+      "thickness": 2.3,
+      "show_value": false,
+      "format": "%.0f",
+      "markers": true,
+      "hatched": true,
+      "segment_gap": 5,
+      "track_color": "$track",
+      "value": 5,
+      "fill_color": "$accent",
+      "style": {
+        "radius": 5
+      }
+    }
+  },
+  {
+    "key": "trend",
+    "title": "Trend",
+    "group": "Charts",
+    "node": {
+      "id": "trend",
+      "kind": "chart",
+      "w": 204,
+      "h": 92,
+      "plot": "area",
+      "samples": [
+        20,
+        21,
+        28,
+        21,
+        26,
+        34,
+        32,
+        28,
+        40,
+        44,
+        37,
+        42
+      ],
+      "bind": "trend",
+      "thickness": 2.3,
+      "show_value": false,
+      "format": "%.0f",
+      "markers": true,
+      "compare": [
+        12,
+        15,
+        14,
+        13,
+        16,
+        19,
+        18,
+        23,
+        21,
+        22,
+        26
+      ],
+      "area_opacity": 0.55,
+      "fill_color": "#40DFC9FF",
+      "fill_gradient_end": "#B09DF8FF",
+      "grid_lines": 3,
+      "value": 8
+    }
+  },
+  {
+    "key": "allocation",
+    "title": "Donut",
+    "group": "Charts",
+    "node": {
+      "id": "allocation",
+      "kind": "chart",
+      "w": 118,
+      "h": 118,
+      "plot": "donut",
+      "samples": [
+        31,
+        20,
+        17,
+        14,
+        10,
+        8
+      ],
+      "bind": "allocation",
+      "thickness": 12,
+      "show_value": true,
+      "format": "%.0f%%",
+      "markers": true,
+      "colors": [
+        "#B0F57FFF",
+        "#66D9AFFF",
+        "#40DFC9FF",
+        "#82AEFFFF",
+        "#B09DF8FF",
+        "#FD995FFF"
+      ],
+      "segment_gap": 4,
+      "value_size": 23
+    }
+  },
+  {
+    "key": "sparkline",
+    "title": "Sparkline",
+    "group": "Charts",
+    "node": {
+      "id": "sparkline",
+      "kind": "chart",
+      "w": 204,
+      "h": 92,
+      "plot": "line",
+      "samples": [
+        21,
+        34,
+        22,
+        24,
+        36,
+        32,
+        39,
+        44,
+        40
+      ],
+      "bind": "sparkline",
+      "thickness": 2.7,
+      "show_value": false,
+      "format": "%.0f",
+      "markers": true,
+      "fill_color": "$accent",
+      "value": 5
+    }
+  },
+  {
+    "key": "spectrum",
+    "title": "Spectrum",
+    "group": "Charts",
+    "node": {
+      "id": "spectrum",
+      "kind": "chart",
+      "w": 118,
+      "h": 118,
+      "plot": "spokes",
+      "samples": [
+        76,
+        81,
+        84,
+        84,
+        82,
+        78,
+        74,
+        69,
+        64,
+        60,
+        58,
+        56,
+        55,
+        55,
+        55,
+        54,
+        53,
+        52,
+        50,
+        48,
+        45,
+        44,
+        44,
+        46,
+        49,
+        55,
+        62,
+        70,
+        77,
+        84,
+        90,
+        92,
+        92,
+        88,
+        81,
+        71,
+        60,
+        48,
+        37,
+        28,
+        22,
+        20,
+        22,
+        27,
+        36,
+        47,
+        60,
+        72,
+        82,
+        90,
+        95,
+        96
+      ],
+      "bind": "spectrum",
+      "thickness": 27,
+      "show_value": true,
+      "format": "%.0f%%",
+      "markers": true,
+      "segment_gap": 2,
+      "fill_color": "#66D9AFFF",
+      "fill_gradient_end": "#B0F57FFF",
+      "track_color": "$track",
+      "value_size": 21,
+      "value": 12
+    }
+  },
+  {
+    "key": "matrix_plot",
+    "title": "Dot plot",
+    "group": "Charts",
+    "node": {
+      "id": "matrix_plot",
+      "kind": "chart",
+      "w": 204,
+      "h": 92,
+      "plot": "dots",
+      "samples": [
+        24,
+        20,
+        40,
+        31,
+        22,
+        51,
+        30,
+        17,
+        41,
+        56,
+        61,
+        83,
+        44,
+        76,
+        45,
+        63,
+        59,
+        80,
+        54,
+        33,
+        26,
+        40
+      ],
+      "bind": "matrix_plot",
+      "thickness": 2.3,
+      "show_value": false,
+      "format": "%.0f",
+      "markers": true,
+      "segment_gap": 3,
+      "colors": [
+        "#66D9AFFF"
+      ],
+      "fill_color": "#B0F57FFF",
+      "value": 14
+    }
+  },
+  {
+    "key": "compare",
+    "title": "Compare",
+    "group": "Charts",
+    "node": {
+      "id": "compare",
+      "kind": "chart",
+      "w": 204,
+      "h": 92,
+      "plot": "line",
+      "samples": [
+        5,
+        7,
+        9,
+        13,
+        12,
+        17,
+        15,
+        14,
+        8,
+        7,
+        8,
+        9
+      ],
+      "bind": "compare",
+      "thickness": 2.3,
+      "show_value": false,
+      "format": "%.0f",
+      "markers": false,
+      "compare": [
+        3,
+        6,
+        9,
+        10,
+        9,
+        8,
+        5,
+        4,
+        7,
+        11,
+        15,
+        17
+      ],
+      "fill_color": "#FD995FFF",
+      "fill_gradient_end": "#B09DF8FF",
+      "grid_lines": 3
+    }
+  },
+  {
+    "key": "rounded",
+    "title": "Orbit split",
+    "group": "Charts",
+    "node": {
+      "id": "rounded",
+      "kind": "chart",
+      "w": 118,
+      "h": 118,
+      "plot": "donut",
+      "samples": [
+        53,
+        19,
+        28
+      ],
+      "bind": "rounded",
+      "thickness": 9,
+      "show_value": true,
+      "format": "%.0f%%",
+      "markers": true,
+      "round_caps": true,
+      "segment_gap": 3,
+      "colors": [
+        "#66D9AFFF",
+        "#82AEFFFF",
+        "#B09DF8FF"
+      ],
+      "value_size": 20
+    }
+  },
+  {
+    "key": "volume",
+    "title": "Histogram",
+    "group": "Charts",
+    "node": {
+      "id": "volume",
+      "kind": "chart",
+      "w": 204,
+      "h": 92,
+      "plot": "bars",
+      "samples": [
+        40,
+        75,
+        84,
+        65,
+        58,
+        43,
+        90,
+        99,
+        68,
+        41,
+        61,
+        75,
+        31,
+        23,
+        50,
+        73
+      ],
+      "bind": "volume",
+      "thickness": 2.3,
+      "show_value": false,
+      "format": "%.0f",
+      "markers": true,
+      "colors": [
+        "#66D9AFFF"
+      ],
+      "fill_color": "$accent",
+      "value": 7,
+      "style": {
+        "radius": 4
+      },
+      "segment_gap": 4,
+      "grid_lines": 2
+    }
+  },
+  {
+    "key": "profile",
+    "title": "Elevation",
+    "group": "Charts",
+    "node": {
+      "id": "profile",
+      "kind": "chart",
+      "w": 204,
+      "h": 92,
+      "plot": "area",
+      "samples": [
+        1,
+        3,
+        7,
+        6,
+        9,
+        6,
+        7,
+        9,
+        6,
+        9,
+        13,
+        10,
+        8,
+        10,
+        7
+      ],
+      "bind": "profile",
+      "thickness": 2.3,
+      "show_value": false,
+      "format": "%.0f",
+      "markers": false,
+      "compare": [
+        1,
+        4,
+        5,
+        3,
+        7,
+        3,
+        4,
+        6,
+        4,
+        7,
+        9,
+        12,
+        7,
+        6,
+        5
+      ],
+      "smooth": false,
+      "area_opacity": 0.85,
+      "fill_color": "#B0F57FFF",
+      "fill_gradient_end": "#66D9AFFF",
+      "value": 9
+    }
+  },
+  {
+    "key": "record",
+    "title": "Start button",
+    "group": "Inputs",
+    "node": {
+      "id": "record",
+      "kind": "button",
+      "action": "record",
+      "w": 154,
+      "h": 40,
+      "icon": "play",
+      "icon_size": 17,
+      "label": "Start",
+      "style": {
+        "bg": "$accent",
+        "radius": 23,
+        "border_width": 0,
+        "edge": "round",
+        "color": "$on_accent",
+        "font_size": 17
+      }
+    }
+  },
+  {
+    "key": "apply",
+    "title": "Save button",
+    "group": "Inputs",
+    "node": {
+      "id": "apply",
+      "kind": "button",
+      "action": "apply",
+      "w": 154,
+      "h": 40,
+      "icon": "save",
+      "icon_size": 17,
+      "label": "Save",
+      "style": {
+        "bg": "$accent",
+        "radius": 12,
+        "border_width": 0,
+        "edge": "round",
+        "color": "$on_accent",
+        "font_size": 17
+      }
+    }
+  },
+  {
+    "key": "restore",
+    "title": "Reset button",
+    "group": "Inputs",
+    "node": {
+      "id": "restore",
+      "kind": "button",
+      "action": "restore",
+      "w": 154,
+      "h": 40,
+      "icon": "reset",
+      "icon_size": 17,
+      "label": "Reset",
+      "style": {
+        "bg": "$control",
+        "radius": 12,
+        "border_width": 0,
+        "edge": "round",
+        "color": "$text",
+        "font_size": 17
+      }
+    }
+  },
+  {
+    "key": "icon_activity",
+    "title": "Activity",
+    "group": "Icons",
+    "node": {
+      "id": "icon_activity",
+      "kind": "icon",
+      "icon": "activity",
+      "icon_size": 36,
+      "w": 36,
+      "h": 36,
+      "fill": "$text"
+    }
+  },
+  {
+    "key": "icon_reset",
+    "title": "Reset",
+    "group": "Icons",
+    "node": {
+      "id": "icon_reset",
+      "kind": "icon",
+      "icon": "reset",
+      "icon_size": 36,
+      "w": 36,
+      "h": 36,
+      "fill": "$text"
+    }
+  },
+  {
+    "key": "icon_clock",
+    "title": "Clock",
+    "group": "Icons",
+    "node": {
+      "id": "icon_clock",
+      "kind": "icon",
+      "icon": "clock",
+      "icon_size": 36,
+      "w": 36,
+      "h": 36,
+      "fill": "$text"
+    }
+  },
+  {
+    "key": "icon_pie",
+    "title": "Pie",
+    "group": "Icons",
+    "node": {
+      "id": "icon_pie",
+      "kind": "icon",
+      "icon": "pie",
+      "icon_size": 36,
+      "w": 36,
+      "h": 36,
+      "fill": "$text"
+    }
+  },
+  {
+    "key": "icon_camera",
+    "title": "Camera",
+    "group": "Icons",
+    "node": {
+      "id": "icon_camera",
+      "kind": "icon",
+      "icon": "camera",
+      "icon_size": 36,
+      "w": 36,
+      "h": 36,
+      "fill": "$text"
+    }
+  },
+  {
+    "key": "icon_aperture",
+    "title": "Aperture",
+    "group": "Icons",
+    "node": {
+      "id": "icon_aperture",
+      "kind": "icon",
+      "icon": "aperture",
+      "icon_size": 36,
+      "w": 36,
+      "h": 36,
+      "fill": "$text"
+    }
+  },
+  {
+    "key": "icon_sun",
+    "title": "Sun",
+    "group": "Icons",
+    "node": {
+      "id": "icon_sun",
+      "kind": "icon",
+      "icon": "sun",
+      "icon_size": 36,
+      "w": 36,
+      "h": 36,
+      "fill": "$text"
+    }
+  },
+  {
+    "key": "icon_focus",
+    "title": "Focus",
+    "group": "Icons",
+    "node": {
+      "id": "icon_focus",
+      "kind": "icon",
+      "icon": "focus",
+      "icon_size": 36,
+      "w": 36,
+      "h": 36,
+      "fill": "$text"
+    }
+  },
+  {
+    "key": "icon_expand",
+    "title": "Expand",
+    "group": "Icons",
+    "node": {
+      "id": "icon_expand",
+      "kind": "icon",
+      "icon": "expand",
+      "icon_size": 36,
+      "w": 36,
+      "h": 36,
+      "fill": "$text"
+    }
+  },
+  {
+    "key": "icon_audio",
+    "title": "Audio",
+    "group": "Icons",
+    "node": {
+      "id": "icon_audio",
+      "kind": "icon",
+      "icon": "audio",
+      "icon_size": 36,
+      "w": 36,
+      "h": 36,
+      "fill": "$text"
+    }
+  },
+  {
+    "key": "icon_muted",
+    "title": "Muted",
+    "group": "Icons",
+    "node": {
+      "id": "icon_muted",
+      "kind": "icon",
+      "icon": "muted",
+      "icon_size": 36,
+      "w": 36,
+      "h": 36,
+      "fill": "$text"
+    }
+  },
+  {
+    "key": "icon_equalizer",
+    "title": "Equalizer",
+    "group": "Icons",
+    "node": {
+      "id": "icon_equalizer",
+      "kind": "icon",
+      "icon": "equalizer",
+      "icon_size": 36,
+      "w": 36,
+      "h": 36,
+      "fill": "$text"
+    }
+  },
+  {
+    "key": "icon_bars",
+    "title": "Bars",
+    "group": "Icons",
+    "node": {
+      "id": "icon_bars",
+      "kind": "icon",
+      "icon": "bars",
+      "icon_size": 36,
+      "w": 36,
+      "h": 36,
+      "fill": "$text"
+    }
+  },
+  {
+    "key": "icon_tune",
+    "title": "Tune",
+    "group": "Icons",
+    "node": {
+      "id": "icon_tune",
+      "kind": "icon",
+      "icon": "tune",
+      "icon_size": 36,
+      "w": 36,
+      "h": 36,
+      "fill": "$text"
+    }
+  },
+  {
+    "key": "icon_crosshair",
+    "title": "Crosshair",
+    "group": "Icons",
+    "node": {
+      "id": "icon_crosshair",
+      "kind": "icon",
+      "icon": "crosshair",
+      "icon_size": 36,
+      "w": 36,
+      "h": 36,
+      "fill": "$text"
+    }
+  },
+  {
+    "key": "icon_play",
+    "title": "Play",
+    "group": "Icons",
+    "node": {
+      "id": "icon_play",
+      "kind": "icon",
+      "icon": "play",
+      "icon_size": 36,
+      "w": 36,
+      "h": 36,
+      "fill": "$text"
+    }
+  },
+  {
+    "key": "icon_pause",
+    "title": "Pause",
+    "group": "Icons",
+    "node": {
+      "id": "icon_pause",
+      "kind": "icon",
+      "icon": "pause",
+      "icon_size": 36,
+      "w": 36,
+      "h": 36,
+      "fill": "$text"
+    }
+  },
+  {
+    "key": "icon_check",
+    "title": "Check",
+    "group": "Icons",
+    "node": {
+      "id": "icon_check",
+      "kind": "icon",
+      "icon": "check",
+      "icon_size": 36,
+      "w": 36,
+      "h": 36,
+      "fill": "$text"
+    }
+  },
+  {
+    "key": "icon_arrow",
+    "title": "Arrow",
+    "group": "Icons",
+    "node": {
+      "id": "icon_arrow",
+      "kind": "icon",
+      "icon": "arrow",
+      "icon_size": 36,
+      "w": 36,
+      "h": 36,
+      "fill": "$text"
+    }
+  },
+  {
+    "key": "icon_rise",
+    "title": "Rise",
+    "group": "Icons",
+    "node": {
+      "id": "icon_rise",
+      "kind": "icon",
+      "icon": "rise",
+      "icon_size": 36,
+      "w": 36,
+      "h": 36,
+      "fill": "$text"
+    }
+  },
+  {
+    "key": "icon_plus",
+    "title": "Plus",
+    "group": "Icons",
+    "node": {
+      "id": "icon_plus",
+      "kind": "icon",
+      "icon": "plus",
+      "icon_size": 36,
+      "w": 36,
+      "h": 36,
+      "fill": "$text"
+    }
+  },
+  {
+    "key": "icon_close",
+    "title": "Close",
+    "group": "Icons",
+    "node": {
+      "id": "icon_close",
+      "kind": "icon",
+      "icon": "close",
+      "icon_size": 36,
+      "w": 36,
+      "h": 36,
+      "fill": "$text"
+    }
+  },
+  {
+    "key": "icon_heart",
+    "title": "Heart",
+    "group": "Icons",
+    "node": {
+      "id": "icon_heart",
+      "kind": "icon",
+      "icon": "heart",
+      "icon_size": 36,
+      "w": 36,
+      "h": 36,
+      "fill": "$text"
+    }
+  },
+  {
+    "key": "icon_bookmark",
+    "title": "Bookmark",
+    "group": "Icons",
+    "node": {
+      "id": "icon_bookmark",
+      "kind": "icon",
+      "icon": "bookmark",
+      "icon_size": 36,
+      "w": 36,
+      "h": 36,
+      "fill": "$text"
+    }
+  },
+  {
+    "key": "icon_pin",
+    "title": "Pin",
+    "group": "Icons",
+    "node": {
+      "id": "icon_pin",
+      "kind": "icon",
+      "icon": "pin",
+      "icon_size": 36,
+      "w": 36,
+      "h": 36,
+      "fill": "$text"
+    }
+  },
+  {
+    "key": "icon_search",
+    "title": "Search",
+    "group": "Icons",
+    "node": {
+      "id": "icon_search",
+      "kind": "icon",
+      "icon": "search",
+      "icon_size": 36,
+      "w": 36,
+      "h": 36,
+      "fill": "$text"
+    }
+  },
+  {
+    "key": "icon_more",
+    "title": "More",
+    "group": "Icons",
+    "node": {
+      "id": "icon_more",
+      "kind": "icon",
+      "icon": "more",
+      "icon_size": 36,
+      "w": 36,
+      "h": 36,
+      "fill": "$text"
+    }
+  },
+  {
+    "key": "icon_info",
+    "title": "Info",
+    "group": "Icons",
+    "node": {
+      "id": "icon_info",
+      "kind": "icon",
+      "icon": "info",
+      "icon_size": 36,
+      "w": 36,
+      "h": 36,
+      "fill": "$text"
+    }
+  },
+  {
+    "key": "icon_layers",
+    "title": "Layers",
+    "group": "Icons",
+    "node": {
+      "id": "icon_layers",
+      "kind": "icon",
+      "icon": "layers",
+      "icon_size": 36,
+      "w": 36,
+      "h": 36,
+      "fill": "$text"
+    }
+  },
+  {
+    "key": "icon_grid",
+    "title": "Grid",
+    "group": "Icons",
+    "node": {
+      "id": "icon_grid",
+      "kind": "icon",
+      "icon": "grid",
+      "icon_size": 36,
+      "w": 36,
+      "h": 36,
+      "fill": "$text"
+    }
+  },
+  {
+    "key": "icon_sunset",
+    "title": "Sunset",
+    "group": "Icons",
+    "node": {
+      "id": "icon_sunset",
+      "kind": "icon",
+      "icon": "sunset",
+      "icon_size": 36,
+      "w": 36,
+      "h": 36,
+      "fill": "$text"
+    }
+  },
+  {
+    "key": "icon_mountain",
+    "title": "Mountain",
+    "group": "Icons",
+    "node": {
+      "id": "icon_mountain",
+      "kind": "icon",
+      "icon": "mountain",
+      "icon_size": 36,
+      "w": 36,
+      "h": 36,
+      "fill": "$text"
+    }
+  },
+  {
+    "key": "icon_person",
+    "title": "Person",
+    "group": "Icons",
+    "node": {
+      "id": "icon_person",
+      "kind": "icon",
+      "icon": "person",
+      "icon_size": 36,
+      "w": 36,
+      "h": 36,
+      "fill": "$text"
+    }
+  },
+  {
+    "key": "icon_display",
+    "title": "Display",
+    "group": "Icons",
+    "node": {
+      "id": "icon_display",
+      "kind": "icon",
+      "icon": "display",
+      "icon_size": 36,
+      "w": 36,
+      "h": 36,
+      "fill": "$text"
+    }
+  },
+  {
+    "key": "icon_save",
+    "title": "Save",
+    "group": "Icons",
+    "node": {
+      "id": "icon_save",
+      "kind": "icon",
+      "icon": "save",
+      "icon_size": 36,
+      "w": 36,
+      "h": 36,
+      "fill": "$text"
+    }
+  }
+]

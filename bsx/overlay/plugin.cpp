@@ -58,14 +58,26 @@ void mod_hotkey_callback(uint32_t, const void*, void* user) {
     if (app->off || app->capturing_hotkey) return;
     const std::string owner = *owner_ptr;
     bool opened_surface = false;
-    if (app->solo_owners.count(owner) > 0) {
-        if (!app->open_solo_owners.erase(owner)) {
+    if (app->is_owner_solo_effective(owner)) {
+        const bool skin_solo = [&]() {
+            const auto sk = app->ui_skins.find(owner);
+            return sk && sk->enabled && sk->window.mode == UiSkinWindowMode::Solo;
+        }();
+        const bool currently_open = app->open_solo_owners.count(owner) > 0 ||
+            (skin_solo && app->open.load(std::memory_order_relaxed) && app->skin_solo_dismissed.count(owner) == 0);
+        if (currently_open) {
+            app->open_solo_owners.erase(owner);
+            if (skin_solo) app->skin_solo_dismissed.insert(owner);
+        } else {
+            app->skin_solo_dismissed.erase(owner);
             app->open_solo_owners.insert(owner);
             app->force_refresh.store(true, std::memory_order_release);
             app->force_locale_refresh.store(true, std::memory_order_release);
             opened_surface = true;
         }
         app->sync_surface_flags();
+        if (opened_surface && !app->play_owners.count(owner)) app->has_interactive_solo = true;
+        opened_surface = opened_surface && app->is_interactive();
     } else {
         const bool same_open = app->open.load(std::memory_order_relaxed) &&
             !app->play_through.load(std::memory_order_relaxed) &&
@@ -162,6 +174,9 @@ void sync_mod_hotkeys_locked(App& a) {
                                   lbl.c_str(), &tok) == BSX_OK && tok != 0) {
             a.mod_hotkey_tokens[owner] = tok;
             a.mod_hotkey_owners.push_back(std::move(stored_owner));
+        } else {
+            a.notice_owner = owner;
+            a.mod_hotkey_notice = tr(a.locale.display_index, StrId::HotkeysModInvalid);
         }
     }
 }
@@ -186,8 +201,12 @@ void App::frame() {
     std::unique_lock<std::recursive_mutex> lock(mutex, std::try_to_lock);
     if (!lock || off) return;
     if (close_solo_requested.exchange(false, std::memory_order_acq_rel)) {
+        toggle_pin_visibility_requested = false;
         open_solo_owners.clear();
+        forget_hidden_pins();
         sync_surface_flags();
+    } else if (toggle_pin_visibility_requested.exchange(false)) {
+        toggle_pin_visibility();
     }
     if (mod_hotkeys_dirty) {
         sync_mod_hotkeys_locked(*this);
@@ -355,14 +374,21 @@ void App::frame() {
         toasts_refreshed = now;
         has_toasts.store(!model.toasts.empty(), std::memory_order_relaxed);
     }
+    if (viewport_candidate.valid() && !(viewport_candidate == saved_viewport) &&
+        now - viewport_changed >= std::chrono::seconds(1)) {
+        saved_viewport = viewport_candidate;
+        hud_positions_dirty = true;
+    }
     if (hud_positions_dirty && !hud_ini_path.empty() &&
         (now - hud_positions_saved) >= std::chrono::seconds(1)) {
         OverlayHudState st;
+        st.viewport = saved_viewport;
         st.positions = hud_positions;
         st.sizes = hud_sizes;
         st.window = window_geometry;
         st.favorites = favorite_mods;
-        st.popouts = popout_owners;
+        st.hub_owners = hub_owners;
+        st.play_owners = play_owners;
         st.solo_owners = solo_owners;
         st.mod_hotkeys = mod_hotkeys;
         hud_positions_dirty = false;
@@ -370,6 +396,20 @@ void App::frame() {
         (void)save_hud_state(hud_ini_path, st);
     }
     const bool is_open = open.load(std::memory_order_relaxed) || !open_solo_owners.empty();
+    static bool prev_menu_open = false;
+    const bool menu_open_now = open.load(std::memory_order_relaxed);
+    if (menu_open_now && !prev_menu_open) {
+        skin_solo_dismissed.clear();
+        sync_surface_flags();
+    }
+    prev_menu_open = menu_open_now;
+    if (is_open || has_hud.load(std::memory_order_relaxed)) {
+        (void)ui_skins.poll_disk_changes(now);
+    }
+    if (ui_skins.revision() != last_skin_revision) {
+        sync_ui_skins_state();
+        force_refresh.store(true, std::memory_order_release);
+    }
     const auto interval = (is_open || has_hud.load(std::memory_order_relaxed))
         ? std::chrono::milliseconds(250) : std::chrono::milliseconds(1000);
     if (submitted_to_lua) {
@@ -504,7 +544,9 @@ void toggle_callback(uint32_t, const void*, void*) {
     ++app->toggle_matches;
     if (app->off || !app->startup.ready()) { ++app->toggle_ignored; return; }
     bool became_open_or_interactive = false;
-    if (!app->open.load(std::memory_order_relaxed)) {
+    if (app->toggle_pinned_focus()) {
+        became_open_or_interactive = app->has_interactive_solo.load();
+    } else if (!app->open.load(std::memory_order_relaxed)) {
         app->play_through = false;
         app->solo_show_main = false;
         app->open = true;
@@ -551,7 +593,10 @@ void key_reset_callback(uint32_t, const void* data, void*) {
         key->modifiers == BSX_KEY_MOD_SHIFT && !(key->flags & (BSX_KEY_RESET | BSX_KEY_GAMEPAD))) {
         if (app->off || !app->startup.ready() || app->capturing_hotkey) return;
         bool opened_now = false;
-        if (!app->open.load(std::memory_order_relaxed)) {
+        if (!app->open && (app->pinned_solo_visible || app->hidden_pins)) {
+            app->has_interactive_solo = false;
+            app->toggle_pin_visibility_requested = true;
+        } else if (!app->open.load(std::memory_order_relaxed)) {
             app->keep_visible = true;
             app->play_through = false;
             app->solo_show_main = false;
@@ -611,19 +656,28 @@ extern "C" BSX_EXPORT int bsx_plugin_load(const bsx_interface* api) {
         app->hud_ini_path = (std::filesystem::u8path(api->plugin_dir_utf8) / "BSX.Overlay.hud.ini").u8string();
         app->overlay_ini_path = (std::filesystem::u8path(api->plugin_dir_utf8) / "BSX.Overlay.dll.ini").u8string();
         const auto hud_state = load_hud_state(app->hud_ini_path);
+        app->saved_viewport = hud_state.viewport;
         app->hud_positions = hud_state.positions;
         app->hud_sizes = hud_state.sizes;
         app->window_geometry = hud_state.window;
         app->favorite_mods = hud_state.favorites;
-        app->popout_owners = hud_state.popouts;
+        app->hub_owners = hud_state.hub_owners;
+        app->play_owners = hud_state.play_owners;
         app->solo_owners = hud_state.solo_owners;
         app->mod_hotkeys = hud_state.mod_hotkeys;
         app->mod_hotkeys_dirty = !app->mod_hotkeys.empty();
         app->init_native_ui();
         app->init_custom_ui();
+        if (const auto skins_dir = resolve_bsx_skins_dir(api->plugin_dir_utf8); !skins_dir.empty()) {
+            app->ui_skins.set_skins_dir(skins_dir);
+            (void)app->ui_skins.load_all_from_disk();
+            app->last_skin_revision = app->ui_skins.revision();
+            app->sync_surface_flags();
+        }
         if (api->register_service) {
             (void)api->register_service(api->self, BSX_OVERLAY_UI_SERVICE_V1, app->native_ui.service());
             (void)api->register_service(api->self, BSX_CUSTOM_UI_SERVICE_V1, app->custom_ui.service());
+            (void)api->register_service(api->self, BSX_UI_SKIN_SERVICE_NAME, app->ui_skins.service());
             static bsx_overlay_state_service_v1 state_srv{
                 sizeof state_srv, BSX_OVERLAY_STATE_VERSION, nullptr,
                 [](void* ctx) -> uint8_t {

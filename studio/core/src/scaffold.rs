@@ -1314,6 +1314,13 @@ mod tests {
         assert_eq!(cui_doc["schema"], "bsx.ui/1");
         assert_eq!(cui_doc["id"], "custom_ui_sample");
         assert!(cui_lua.contains("bsx.custom_ui.mount_file"));
+        assert_eq!(cui_doc["surfaces"][0]["id"], "main_drawer");
+        assert_eq!(cui_doc["surfaces"][0]["hotkey"], "f8");
+        let controls = cui_doc["surfaces"][0]["children"].as_array().unwrap();
+        let reset = controls.iter().find(|n| n["action"] == "reset").unwrap();
+        assert_eq!(reset["set_state"], cui_doc["state"]);
+        assert!(cui_lua.contains("update.bind"));
+        assert!(!cui_lua.contains("world_ready"));
         assert!(
             !cui_json.contains("{{")
                 && !cui_lua.contains("{{")

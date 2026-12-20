@@ -11,7 +11,7 @@
     "nav.log": "21e49eb2",
     "nav.all": "a52ace42",
     "nav.all_view": "c901d974",
-    "top.playing_badge": "42f403ee",
+    "top.playing_badge": "b779592c",
     "top.play_btn": "50a3f8a8",
     "top.play_tip": "49e47178",
     "top.pinned": "f20c8794",
@@ -205,7 +205,13 @@
     "hotkeys.conflict_badge": "bf92555f",
     "hotkeys.conflict_tip": "75f2d5d6",
     "hotkeys.mod_invalid": "544ba5a8",
-    "hotkeys.none_match": "a8ec6cda"
+    "hotkeys.none_match": "a8ec6cda",
+    "nav.advanced": "9f088dbe",
+    "nav.player": "64aee8c6",
+    "mods.open_page": "ed077f3d",
+    "mods.hide_page": "ac20a57b",
+    "mods.options": "98c0ff8a",
+    "mods.bind_key": "ef3f5505"
   },
   "window.title": "CDAL / BSX",
   "banner.fg_warning": "프레임 생성이 켜져 있어요: 오버레이가 깜빡일 수 있으니 오버레이를 사용하려면 꺼 주세요",
@@ -218,7 +224,7 @@
   "nav.log": "로그",
   "nav.all": "전체",
   "nav.all_view": "전체 보기",
-  "top.playing_badge": "[플레이 중 | {key}: 편집 | Shift+{key}: 숨기기]",
+  "top.playing_badge": "플레이 중     {key}  편집     Shift+{key}  숨기기",
   "top.play_btn": "플레이 ({key})",
   "top.play_tip": "메뉴를 화면에 유지한 채 마우스와 키보드 조작을 게임으로 돌려줘요.",
   "top.pinned": "고정됨",
@@ -412,5 +418,11 @@
   "hotkeys.conflict_badge": "[충돌]",
   "hotkeys.conflict_tip": "중복 대상: {others}",
   "hotkeys.mod_invalid": "지원되지 않는 키입니다. 키보드 또는 마우스 키를 누르세요 (Backspace로 해제).",
-  "hotkeys.none_match": "(일치하는 단축키나 모드가 없습니다)"
+  "hotkeys.none_match": "(일치하는 단축키나 모드가 없습니다)",
+  "nav.advanced": "고급",
+  "nav.player": "플레이어",
+  "mods.open_page": "열기",
+  "mods.hide_page": "숨기기",
+  "mods.options": "모드 설정",
+  "mods.bind_key": "단축키 지정"
 }

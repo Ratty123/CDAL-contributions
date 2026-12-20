@@ -5,7 +5,7 @@ use std::process::ExitCode;
 
 use studio_core::catalog::{Catalog, Filter};
 use studio_core::doctor::State;
-use studio_core::{autoport, bsx_config, build, check, dev_bridge, doctor, enroll, features, hookslog, installer, lastrun, loader, mcp, plan, scaffold, scan, status};
+use studio_core::{autoport, bsx_config, build, check, dev_bridge, doctor, enroll, features, hookslog, installer, lastrun, loader, mcp, plan, scaffold, scan, scripter, status};
 
 const HELP: &str = "cdal-studio: onboarding and checks for CDAL mod authors
 
@@ -66,9 +66,19 @@ Commands:
       --set <key=value>    set a switch (repeatable), e.g. Lua.DevMode=1 BSX.Delay=5
   custom-ui <status|push>  Inspect or live-push a bsx.ui/1 document to a running game via DevBridge
       <ui.json>            for push: path to a ui.json file (optional --owner, --doc, --show)
+  ui-skin <list|get|push|clear>  List, read, push, or clear BSX/ui_skins/<owner>.json skins (live via DevBridge, or disk with --game)
+      --game <bin64>       operate on <bin64>/BSX/ui_skins directly instead of DevBridge
+      --no-persist         for live push: apply in memory without writing to disk
+      --keep-file          for live clear: clear in memory without deleting the disk file
+  ui-asset <list|import|delete>  List, import, or delete UI texture assets (skin scope: --game + --owner; mod scope: --mod)
+      --scope <skin|mod>   asset scope (inferred from --mod vs --game/--owner if omitted)
+      --game <bin64>       for skin scope: game bin64 folder (<bin64>/BSX/ui_skins/assets/<owner>/)
+      --owner <name>       for skin scope: mod owner id
+      --mod <folder>       for mod scope: mod folder (<mod>/assets/)
   mcp                    Start the stdio Model Context Protocol (MCP) server for AI assistants
       --game <bin64>       default game folder for preflight and live logs
       --sdk <folder>       CDAL SDK folder (for bsx.lua types and offline runner)
+      --ui-root <folder>   open and save local Designer drafts, assets and mock controls
       --allow-deploy       allow AI assistants to call deploy_and_approve
   enroll <mod source>    Write db/mods/<key>.json for the mod status board
       --name <mod name>    required unless the source is a Lua script with script.json
@@ -140,8 +150,11 @@ impl Args {
             "--source",
             "--set",
             "--run",
+            "--ui-root",
             "--doc",
             "--show",
+            "--scope",
+            "--mod",
         ];
         while let Some(x) = it.next() {
             match x.as_str() {
@@ -150,7 +163,7 @@ impl Args {
                 "--install" => a.install = true,
                 "--allow-deploy" => a.allow_deploy = true,
                 "--code" => a.flags.push(("--code".into(), String::new())),
-                f @ ("--pinned-addresses" | "--bsx-plugin" | "--public-ids" | "--offline" | "--bsx" | "--bsx-only" | "--loader" | "--repair" | "--yes" | "--delete-user-files") => {
+                f @ ("--pinned-addresses" | "--bsx-plugin" | "--public-ids" | "--offline" | "--bsx" | "--bsx-only" | "--loader" | "--repair" | "--yes" | "--delete-user-files" | "--no-persist" | "--keep-file") => {
                     a.flags.push((f.into(), String::new()))
                 }
                 "-h" | "--help" => a.cmd = "help".into(),
@@ -979,11 +992,283 @@ fn run(a: &Args) -> Result<ExitCode, String> {
                 other => Err(format!("unknown custom-ui subcommand {other:?}: use status or push")),
             }
         }
+        "ui-skin" => {
+            let sub = a.pos.first().map(String::as_str).unwrap_or("list");
+            let game = a.get("--game").map(Path::new);
+            match sub {
+                "list" => {
+                    if let Some(bin) = game {
+                        let skins = scripter::list_ui_skins(bin)?;
+                        if a.json {
+                            print_json(&serde_json::json!({ "ok": true, "source": "disk", "skins": skins }));
+                        } else if skins.is_empty() {
+                            println!("no skins in BSX/ui_skins");
+                        } else {
+                            for s in &skins {
+                                println!("{s}");
+                            }
+                        }
+                        Ok(ExitCode::SUCCESS)
+                    } else {
+                        match dev_bridge::ui_skin_list() {
+                            Ok(val) => {
+                                if a.json {
+                                    print_json(&val);
+                                } else if let Some(arr) = val.get("skins").and_then(|v| v.as_array()) {
+                                    if arr.is_empty() {
+                                        println!("no active skins");
+                                    } else {
+                                        for item in arr {
+                                            if let Some(o) = item.get("owner").and_then(|v| v.as_str()) {
+                                                let enabled = item.get("enabled").and_then(|v| v.as_bool()).unwrap_or(true);
+                                                let mode = item.get("mode").and_then(|v| v.as_str()).unwrap_or("inherit");
+                                                println!("{o} (enabled={enabled}, mode={mode})");
+                                            } else if let Some(s) = item.as_str() {
+                                                println!("{s}");
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    println!("{val}");
+                                }
+                                Ok(ExitCode::SUCCESS)
+                            }
+                            Err(e) => {
+                                if a.json {
+                                    print_json(&serde_json::json!({ "ok": false, "error": e }));
+                                } else {
+                                    eprintln!("error: {e}");
+                                }
+                                Ok(ExitCode::from(1))
+                            }
+                        }
+                    }
+                }
+                "get" => {
+                    let owner = a
+                        .pos
+                        .get(1)
+                        .map(String::as_str)
+                        .or_else(|| a.get("--owner"))
+                        .ok_or("give the skin owner name")?;
+                    if let Some(bin) = game {
+                        let found = scripter::load_ui_skin(bin, owner)?;
+                        if a.json {
+                            let skin_val = found
+                                .as_deref()
+                                .and_then(|s| serde_json::from_str::<serde_json::Value>(s).ok());
+                            print_json(&serde_json::json!({
+                                "ok": true,
+                                "source": "disk",
+                                "owner": owner,
+                                "found": found.is_some(),
+                                "skin": skin_val,
+                            }));
+                        } else if let Some(raw) = found {
+                            println!("{raw}");
+                        } else {
+                            println!("no skin saved for {owner}");
+                        }
+                        Ok(ExitCode::SUCCESS)
+                    } else {
+                        match dev_bridge::ui_skin_get(owner) {
+                            Ok(val) => {
+                                if a.json {
+                                    print_json(&val);
+                                } else if let Some(skin) = val.get("skin").filter(|v| !v.is_null()) {
+                                    println!("{}", serde_json::to_string_pretty(skin).unwrap_or_else(|_| skin.to_string()));
+                                } else {
+                                    println!("{val}");
+                                }
+                                Ok(ExitCode::SUCCESS)
+                            }
+                            Err(e) => {
+                                if a.json {
+                                    print_json(&serde_json::json!({ "ok": false, "error": e }));
+                                } else {
+                                    eprintln!("error: {e}");
+                                }
+                                Ok(ExitCode::from(1))
+                            }
+                        }
+                    }
+                }
+                "push" => {
+                    let (owner, file) = match (a.get("--owner"), a.pos.get(1), a.pos.get(2)) {
+                        (Some(o), Some(f), _) => (o, PathBuf::from(f)),
+                        (None, Some(o), Some(f)) => (o.as_str(), PathBuf::from(f)),
+                        _ => return Err("usage: cdal-studio ui-skin push <owner> <skin.json>".into()),
+                    };
+                    let raw = std::fs::read_to_string(&file)
+                        .map_err(|e| format!("couldn't read {}: {e}", file.display()))?;
+                    if let Some(bin) = game {
+                        let saved = scripter::save_ui_skin(bin, owner, &raw)?;
+                        if a.json {
+                            print_json(&serde_json::json!({
+                                "ok": true,
+                                "source": "disk",
+                                "owner": owner,
+                                "path": saved.display().to_string(),
+                            }));
+                        } else {
+                            println!("saved {}", saved.display());
+                        }
+                        Ok(ExitCode::SUCCESS)
+                    } else {
+                        let persist = a.get("--no-persist").is_none();
+                        match dev_bridge::ui_skin_push(owner, &raw, persist) {
+                            Ok(val) => {
+                                if a.json {
+                                    print_json(&val);
+                                } else {
+                                    println!("pushed skin for {owner} (persist={persist})");
+                                }
+                                Ok(ExitCode::SUCCESS)
+                            }
+                            Err(e) => {
+                                if a.json {
+                                    print_json(&serde_json::json!({ "ok": false, "error": e }));
+                                } else {
+                                    eprintln!("error: {e}");
+                                }
+                                Ok(ExitCode::from(1))
+                            }
+                        }
+                    }
+                }
+                "clear" => {
+                    let owner = a
+                        .pos
+                        .get(1)
+                        .map(String::as_str)
+                        .or_else(|| a.get("--owner"))
+                        .ok_or("give the skin owner name")?;
+                    if let Some(bin) = game {
+                        let deleted = scripter::delete_ui_skin(bin, owner)?;
+                        if a.json {
+                            print_json(&serde_json::json!({
+                                "ok": true,
+                                "source": "disk",
+                                "owner": owner,
+                                "deleted": deleted,
+                            }));
+                        } else if deleted {
+                            println!("deleted skin for {owner}");
+                        } else {
+                            println!("no skin saved for {owner}");
+                        }
+                        Ok(ExitCode::SUCCESS)
+                    } else {
+                        let delete_file = a.get("--keep-file").is_none();
+                        match dev_bridge::ui_skin_clear(owner, delete_file) {
+                            Ok(val) => {
+                                if a.json {
+                                    print_json(&val);
+                                } else {
+                                    println!("cleared skin for {owner} (delete_file={delete_file})");
+                                }
+                                Ok(ExitCode::SUCCESS)
+                            }
+                            Err(e) => {
+                                if a.json {
+                                    print_json(&serde_json::json!({ "ok": false, "error": e }));
+                                } else {
+                                    eprintln!("error: {e}");
+                                }
+                                Ok(ExitCode::from(1))
+                            }
+                        }
+                    }
+                }
+                other => Err(format!("unknown ui-skin subcommand {other:?}: use list, get, push or clear")),
+            }
+        }
+        "ui-asset" => {
+            let sub = a.pos.first().map(String::as_str).unwrap_or("list");
+            let game = a.get("--game").map(Path::new);
+            let owner = a.get("--owner");
+            let mod_dir = a.get("--mod").map(Path::new);
+            let scope = match a.get("--scope") {
+                Some(s) => s,
+                None if mod_dir.is_some() => "mod",
+                None if game.is_some() || owner.is_some() => "skin",
+                None => {
+                    return Err(
+                        "pass --scope skin --game <bin64> --owner <name>, or --scope mod --mod <folder>"
+                            .into(),
+                    );
+                }
+            };
+            match sub {
+                "list" => {
+                    let assets = scripter::list_ui_assets(scope, game, owner, mod_dir)?;
+                    if a.json {
+                        print_json(&serde_json::json!({
+                            "ok": true,
+                            "scope": scope,
+                            "assets": assets,
+                        }));
+                    } else if assets.is_empty() {
+                        println!("no UI assets found");
+                    } else {
+                        for item in &assets {
+                            println!("{} ({} bytes, {})", item.rel_path, item.size_bytes, item.mime);
+                        }
+                    }
+                    Ok(ExitCode::SUCCESS)
+                }
+                "import" => {
+                    let src = a
+                        .pos
+                        .get(1)
+                        .map(PathBuf::from)
+                        .ok_or("usage: cdal-studio ui-asset import <image_file> [--scope skin|mod] [--game <bin64> --owner <name> | --mod <folder>]")?;
+                    let entry = scripter::import_ui_asset(scope, game, owner, mod_dir, &src)?;
+                    if a.json {
+                        print_json(&serde_json::json!({
+                            "ok": true,
+                            "scope": scope,
+                            "asset": entry,
+                        }));
+                    } else {
+                        println!(
+                            "imported {} ({} bytes, {})",
+                            entry.rel_path, entry.size_bytes, entry.mime
+                        );
+                    }
+                    Ok(ExitCode::SUCCESS)
+                }
+                "delete" => {
+                    let rel = a
+                        .pos
+                        .get(1)
+                        .map(String::as_str)
+                        .ok_or("usage: cdal-studio ui-asset delete <rel_path> [--scope skin|mod] [--game <bin64> --owner <name> | --mod <folder>]")?;
+                    let deleted = scripter::delete_ui_asset(scope, game, owner, mod_dir, rel)?;
+                    if a.json {
+                        print_json(&serde_json::json!({
+                            "ok": true,
+                            "scope": scope,
+                            "rel_path": rel,
+                            "deleted": deleted,
+                        }));
+                    } else if deleted {
+                        println!("deleted {rel}");
+                    } else {
+                        println!("asset not found: {rel}");
+                    }
+                    Ok(ExitCode::SUCCESS)
+                }
+                other => Err(format!("unknown ui-asset subcommand {other:?}: use list, import or delete")),
+            }
+        }
         "mcp" => {
             let cfg = mcp::McpConfig {
                 game: a.get("--game").map(PathBuf::from),
                 sdk: a.get("--sdk").map(PathBuf::from),
                 allow_deploy: a.allow_deploy,
+                ui_root: a.get("--ui-root").map(PathBuf::from),
+                ..Default::default()
             };
             mcp::serve_stdio(&cat, &cfg).map_err(|e| e.to_string())?;
             Ok(ExitCode::SUCCESS)

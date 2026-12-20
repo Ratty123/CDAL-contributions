@@ -11,7 +11,7 @@
     "nav.log": "21e49eb2",
     "nav.all": "a52ace42",
     "nav.all_view": "c901d974",
-    "top.playing_badge": "42f403ee",
+    "top.playing_badge": "b779592c",
     "top.play_btn": "50a3f8a8",
     "top.play_tip": "49e47178",
     "top.pinned": "f20c8794",
@@ -205,7 +205,13 @@
     "hotkeys.conflict_badge": "bf92555f",
     "hotkeys.conflict_tip": "75f2d5d6",
     "hotkeys.mod_invalid": "544ba5a8",
-    "hotkeys.none_match": "a8ec6cda"
+    "hotkeys.none_match": "a8ec6cda",
+    "nav.advanced": "9f088dbe",
+    "nav.player": "64aee8c6",
+    "mods.open_page": "ed077f3d",
+    "mods.hide_page": "ac20a57b",
+    "mods.options": "98c0ff8a",
+    "mods.bind_key": "ef3f5505"
   },
   "window.title": "CDAL / BSX",
   "banner.fg_warning": "La generazione di frame è attiva: l'Overlay può sfarfallare; disattivala per usare l'Overlay",
@@ -218,7 +224,7 @@
   "nav.log": "Log",
   "nav.all": "Tutti",
   "nav.all_view": "Vista completa",
-  "top.playing_badge": "[IN GIOCO | {key}: Modifica | Shift+{key}: Nascondi]",
+  "top.playing_badge": "IN GIOCO     {key}  Modifica     Shift+{key}  Nascondi",
   "top.play_btn": "Gioca ({key})",
   "top.play_tip": "Restituisce mouse e tastiera al gioco mantenendo visibile il menu.",
   "top.pinned": "Fissato",
@@ -412,5 +418,11 @@
   "hotkeys.conflict_badge": "[Conflitto]",
   "hotkeys.conflict_tip": "Condiviso con: {others}",
   "hotkeys.mod_invalid": "Tasto non supportato. Premi un tasto tastiera o mouse (Backspace cancella).",
-  "hotkeys.none_match": "(nessuna scorciatoia o mod corrispondente)"
+  "hotkeys.none_match": "(nessuna scorciatoia o mod corrispondente)",
+  "nav.advanced": "Avanzate",
+  "nav.player": "Giocatore",
+  "mods.open_page": "Apri",
+  "mods.hide_page": "Nascondi",
+  "mods.options": "Impostazioni mod",
+  "mods.bind_key": "Assegna tasto"
 }

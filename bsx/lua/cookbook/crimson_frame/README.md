@@ -18,6 +18,8 @@ Pose Kliff, light the scene and frame a screenshot in the BSX overlay. The scrip
 
 Set ServerCommands in `BSX/plugins/BSX.Lua.dll.ini` and restart the game if changing it manually. Features also depend on the IDs available for your build. A checked BSX build can lack posing support. If controls are unavailable, check your CDAL database and BSX version.
 
+With a compatible Detached or DX12 overlay, **Camera Studio** opens first when the camera controls are present. Widen the hub or drag the edge of your own window to place the camera and speed sliders side by side. On **Character & Pose**, the browser gets the wider column. The original tabs fit up to three groups across. Narrow the window to stack them. **Reset everything** restores gameplay defaults. To keep your shot, choose **Own Window**, turn on **Free camera** and select **Pin & Play**. Tap **F10** to adjust the same tab. Press it again to fly. **Set shortcut** lets you show or hide Crimson Frame independently. Keep **F9** free for the default camera binding. The original **General & Camera** tab remains available. [Customize the page in Companion](../../../overlay/README.md#design-a-player-page).
+
 ## Take your first photo
 
 1. Stand in an open area. Under **Character & Pose**, pick a pose from **Pose Catalog** and freeze or scrub the **Timeline**.

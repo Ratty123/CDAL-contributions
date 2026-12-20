@@ -12,6 +12,7 @@
 // emits WORLD_READY, auto-approves Changes (never Native), and prints a UI panel summary.
 // Exit code: 0 when every script ended "on", 1 otherwise, 2 for a bad command line.
 #include "../host.hpp"
+#include "../ui_dump.hpp"
 #include "../server_commands.hpp"
 #include "../filesystem.hpp"
 #include "../i18n.hpp"
@@ -3872,7 +3873,7 @@ std::string text(const fs::path& path) {
 
 int usage() {
     std::fprintf(stderr, "usage: bsx-lua-run <script folder | scripts folder> [--seconds N] [--no-save] "
-                         "[--mock-world] [--fast] [--weapon-draw] [--language CODE] [--set Section/Key=value]...\n");
+                         "[--mock-world] [--fast] [--weapon-draw] [--dump-ui-json] [--language CODE] [--set Section/Key=value]...\n");
     return 2;
 }
 } // namespace
@@ -3885,6 +3886,7 @@ int main(int argc, char** argv) {
     bool mock_world = false;
     bool fast = false;
     bool weapon_draw = false;
+    bool dump_ui_json = false;
     std::string language_override;
     Offline offline;
     offline.settings["Lua/HotReload"] = 0;
@@ -3895,6 +3897,7 @@ int main(int argc, char** argv) {
         else if (arg == "--mock-world") mock_world = true;
         else if (arg == "--fast") fast = true;
         else if (arg == "--weapon-draw") weapon_draw = true;
+        else if (arg == "--dump-ui-json") dump_ui_json = true;
         else if (arg == "--language" && i + 1 < argc) {
             const auto* canon = bsx::lua::find_canonical_language(argv[++i]);
             if (!canon) {
@@ -4033,6 +4036,11 @@ int main(int argc, char** argv) {
                         }
                     }
                 }
+            }
+            if (dump_ui_json) {
+                const std::string dump = bsx::lua::ui_dump_panels_json(host.ui_v6_service(), "", "offline");
+                std::printf("BSX_UI_DUMP_JSON:%s\n", dump.c_str());
+                std::fflush(stdout);
             }
         }
     }

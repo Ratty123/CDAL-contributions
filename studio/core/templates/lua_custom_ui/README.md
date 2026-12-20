@@ -1,10 +1,8 @@
 # {{NAME}}
 
-A BSX Lua Custom UI mod (`bsx.ui/1`) authored with CDAL Studio's Visual UI Builder (`ui.json` + `main.lua` + `script.json`).
+1. Open this script in CDAL Companion and choose **Open in UI Designer → Custom UI**.
+2. Select an individual layer to drag or restyle it. Use **Move UI** to reposition the whole panel.
+3. In **Preview**, drag Strength and select a profile. **Reset** restores all three controls. **Apply** sends an event to `main.lua` that logs the profile and strength. Connect your mod in that handler.
+4. Save `ui.json`. Run with BSX Lua and BSX Overlay enabled. Press **F8** to toggle the panel. Edit the surface shortcut if the key is already taken.
 
-## Editing and Live Preview
-
-1. Open `ui.json` in **CDAL Studio -> Lua Scripter** (**UI Builder** view).
-2. Customize surfaces, themes, vector gauges, radial wheels, and data bindings on the stage.
-3. With Crimson Desert running (`[Overlay] Enabled=1` in `BSX.Overlay.dll.ini` and `[Lua] DevMode=1` in `BSX.Lua.dll.ini`), click **Push Live to Game** to preview edits immediately without restarting.
-4. Press `F8` in game to toggle the main drawer (`main_drawer`).
+The overlay owns the document state. To change it from Lua use `bsx.custom_ui.set_state(DOC_ID, { intensity = 50 })`. Send only the keys you mean to change.

@@ -477,6 +477,291 @@ void dev_bridge_test(const fs::path& root) {
         CHECK(spy3.find("row=0 ") == std::string::npos);
     }
 
+    // UI introspection (ui_dump.hpp + DevBridge ui_panels) and BSX.UiSkin/1 forwarding.
+    {
+        // Verify all 44 BSX_LUA_UI_* kinds 0..43 map to exact kind_name strings.
+        const char* expected_kinds[44]{
+            "text", "separator", "button", "checkbox", "slider",
+            "same_line", "progress", "combo", "input_text", "section",
+            "end_section", "hud_config", "hotkey", "color", "begin_tab_bar",
+            "tab", "end_tab", "end_tab_bar", "tooltip", "tree",
+            "end_tree", "drag_float", "multiline", "begin_table", "table_row",
+            "table_cell", "end_table", "colored_text", "begin_child", "end_child",
+            "listbox", "set_next_width", "push_style_color", "pop_style_color", "text_wrapped",
+            "separator_text", "spacing", "indent", "unindent", "begin_disabled",
+            "end_disabled", "begin_form", "form_row", "end_form"
+        };
+        for (uint32_t k = 0; k < 44u; ++k) {
+            CHECK(std::string_view(ui_dump_kind_name(k)) == expected_kinds[k]);
+        }
+        CHECK(std::string_view(ui_dump_kind_name(999u)) == "unknown");
+        CHECK(ui_dump_strip_label_id("Reset All##btn_1") == "Reset All");
+        CHECK(ui_dump_strip_label_id("Plain") == "Plain");
+        CHECK(ui_dump_strip_label_id("##hidden") == "");
+        CHECK(ui_dump_panels_json(nullptr, "", "offline") == R"({"ok":true,"source":"offline","panels":[]})");
+
+        const auto ui_dir = root / "ui_introspect";
+        script(ui_dir, "ui_mod", R"lua(
+            local p = bsx.ui.hud("Main \"Menu\"", {
+                alpha = 0.75,
+                x = 40,
+                y = 80,
+                width = 360,
+                height = 420,
+                resizable = true,
+                title_bar = false,
+                solo = true,
+                hide_when_closed = true
+            })
+            p:set_theme({
+                accent = "#F04B60FF",
+                window_bg = "#0D1015F0",
+                checkmark = "#D7263DFF"
+            })
+            p:begin_tab_bar("tabs")
+            p:tab("General##t1")
+            p:button("Reset##a", function() end)
+            p:button("Reset##b", function() end)
+            p:button("Reset", function() end)
+            p:slider("FOV", 50.0, 120.0, 75.0, function() end)
+            local long_combo = {}
+            for i = 1, 20 do
+                long_combo[i] = string.format("Overflow_Option_%02d_LongLabelText", i)
+            end
+            p:combo("Preset", long_combo, 2, function() end)
+            p:listbox("Poses", {
+                { label = "Idle Pose", category = "Combat" },
+                "Simple Entry"
+            }, { selected = 1, height = 120, searchable = true }, function() end)
+            local long_text = string.rep("WrappedInfo_", 14) .. "TAIL_MARKER"
+            p:text_wrapped(long_text)
+            p:end_tab()
+            p:end_tab_bar()
+            bsx.log("UI_MOD_READY")
+        )lua", R"({"name":"UiMod","version":"1","lua_api":9,"uses":["ui"]})");
+        script(ui_dir, "other_mod", R"lua(
+            local p = bsx.ui.panel("Other Panel")
+            p:button("Ping", function() end)
+            bsx.log("OTHER_MOD_READY")
+        )lua", R"({"name":"OtherMod","version":"1","lua_api":6,"uses":["ui"]})");
+
+        Fake f3;
+        f3.settings["DevMode"] = 1;
+        f3.settings["HotReload"] = 0;
+        auto l3 = configured_limits(f3.api);
+        l3.dev_bridge_pipe = pipe_name;
+        Host h3(f3.api, ui_dir, {}, l3);
+        CHECK(h3.start());
+        f3.frame(1);
+        CHECK(f3.logged("UI_MOD_READY") && f3.logged("OTHER_MOD_READY"));
+
+        // Direct bounded-size dump check.
+        const std::string tiny_dump = ui_dump_panels_json(h3.ui_v6_service(), "", "offline", 320u);
+        CHECK(tiny_dump.size() <= 320u);
+        CHECK(tiny_dump.find("\"truncated\":true}") != std::string::npos);
+
+        auto rt3 = [&](const std::string& req_json) -> std::string {
+            std::atomic<bool> done{false};
+            std::string resp, err;
+            std::thread client([&] {
+                HANDLE hp = INVALID_HANDLE_VALUE;
+                for (int attempt = 0; attempt < 50; ++attempt) {
+                    hp = ::CreateFileW(kPipe, GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+                    if (hp != INVALID_HANDLE_VALUE) break;
+                    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+                }
+                if (hp == INVALID_HANDLE_VALUE) { err = "pipe open failed"; done = true; return; }
+                const std::string wire = req_json + "\n";
+                DWORD w = 0;
+                ::WriteFile(hp, wire.data(), static_cast<DWORD>(wire.size()), &w, nullptr);
+                char buf[4096];
+                DWORD got = 0;
+                while (::ReadFile(hp, buf, sizeof buf, &got, nullptr) && got > 0) {
+                    resp.append(buf, got);
+                    if (resp.find('\n') != std::string::npos) break;
+                }
+                ::CloseHandle(hp);
+                done = true;
+            });
+            for (int tick = 0; tick < 200 && !done; ++tick) {
+                f3.frame();
+                std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            }
+            client.join();
+            CHECK(done && err.empty());
+            return resp;
+        };
+
+        // Live ui_panels dump (unfiltered + owner filtered).
+        const auto all_panels = rt3(R"({"op":"ui_panels"})");
+        CHECK(all_panels.find("\"ok\":true") != std::string::npos);
+        CHECK(all_panels.find("\"source\":\"live\"") != std::string::npos);
+        CHECK(all_panels.find("\"owner\":\"ui_mod\"") != std::string::npos);
+        CHECK(all_panels.find("\"owner\":\"other_mod\"") != std::string::npos);
+        CHECK(all_panels.find("\"title\":\"Main \\\"Menu\\\"\"") != std::string::npos);
+        CHECK(all_panels.find("\"kind_name\":\"hud_config\"") == std::string::npos);
+        CHECK(all_panels.find("\"is_hud\":true") != std::string::npos);
+        CHECK(all_panels.find("\"hud_solo\":true") != std::string::npos);
+        CHECK(all_panels.find("\"hud_hide_when_closed\":true") != std::string::npos);
+        CHECK(all_panels.find("\"hud_w\":360") != std::string::npos);
+        CHECK(all_panels.find("\"hud_h\":420") != std::string::npos);
+        CHECK(all_panels.find("\"accent\":\"#F04B60FF\"") != std::string::npos);
+        CHECK(all_panels.find("\"window_bg\":\"#0D1015F0\"") != std::string::npos);
+        CHECK(all_panels.find("\"check_mark\":\"#D7263DFF\"") != std::string::npos);
+        CHECK(all_panels.find("\"key\":\"tab:General\"") != std::string::npos);
+        CHECK(all_panels.find("\"key\":\"button:Reset\"") != std::string::npos);
+        CHECK(all_panels.find("\"key\":\"button:Reset#2\"") != std::string::npos);
+        CHECK(all_panels.find("\"key\":\"button:Reset#3\"") != std::string::npos);
+        CHECK(all_panels.find("Overflow_Option_20_LongLabelText") != std::string::npos);
+        CHECK(all_panels.find("Combat\\u001fIdle Pose") != std::string::npos);
+        CHECK(all_panels.find("TAIL_MARKER") != std::string::npos);
+
+        const auto one_panel = rt3(R"({"op":"ui_panels","owner":"ui_mod"})");
+        CHECK(one_panel.find("\"owner\":\"ui_mod\"") != std::string::npos);
+        CHECK(one_panel.find("\"owner\":\"other_mod\"") == std::string::npos);
+
+        const auto none_panel = rt3(R"({"op":"ui_panels","owner":"missing_owner"})");
+        CHECK(none_panel.find("\"panels\":[]") != std::string::npos);
+
+        // BSX.UiSkin/1 absent -> clean unavailable errors on all 4 ops.
+        const std::string unavail = "BSX.UiSkin/1 unavailable (enable BSX.Overlay)";
+        const auto u_list = rt3(R"({"op":"ui_skin_list"})");
+        const auto u_get = rt3(R"({"op":"ui_skin_get","owner":"ui_mod"})");
+        const auto u_clr = rt3(R"({"op":"ui_skin_clear","owner":"ui_mod"})");
+        const auto u_push = rt3(R"json({"op":"ui_skin_push","owner":"ui_mod","skin_json":"{\"schema\":\"bsx.skin/1\"}"})json");
+        CHECK(u_list.find(unavail) != std::string::npos);
+        CHECK(u_get.find(unavail) != std::string::npos);
+        CHECK(u_clr.find(unavail) != std::string::npos);
+        CHECK(u_push.find(unavail) != std::string::npos);
+
+        // Register mock BSX.UiSkin/1 service and exercise all 4 skin forwarding ops.
+        struct FakeUiSkin {
+            std::map<std::string, std::string> skins;
+            int last_persist = -1;
+            int last_delete = -1;
+            bsx_ui_skin_service_v1 svc{};
+            FakeUiSkin() {
+                svc.struct_size = sizeof(bsx_ui_skin_service_v1);
+                svc.api_version = BSX_UI_SKIN_V1_VERSION;
+                svc.context = this;
+                svc.set_skin_json = [](void* ctx, const char* owner, const char* json_utf8, size_t json_len,
+                                       int persist, char* err_out, size_t err_cap) -> int {
+                    auto& self = *static_cast<FakeUiSkin*>(ctx);
+                    if (!owner || !*owner || !json_utf8) {
+                        if (err_out && err_cap) std::snprintf(err_out, err_cap, "bad args");
+                        return 0;
+                    }
+                    const size_t n = json_len ? json_len : std::strlen(json_utf8);
+                    std::string body(json_utf8, n);
+                    if (body.find("bsx.skin/1") == std::string::npos) {
+                        if (err_out && err_cap) std::snprintf(err_out, err_cap, "expected schema bsx.skin/1");
+                        return 0;
+                    }
+                    self.last_persist = persist;
+                    self.skins[owner] = std::move(body);
+                    return 1;
+                };
+                svc.clear_skin = [](void* ctx, const char* owner, int delete_file) -> int {
+                    auto& self = *static_cast<FakeUiSkin*>(ctx);
+                    if (!owner || !*owner) return 0;
+                    self.last_delete = delete_file;
+                    self.skins.erase(owner);
+                    return 1;
+                };
+                svc.get_skin_json = [](void* ctx, const char* owner, char* out_utf8, size_t out_cap,
+                                       size_t* out_len) -> int {
+                    auto& self = *static_cast<FakeUiSkin*>(ctx);
+                    if (!owner) return 0;
+                    const auto it = self.skins.find(owner);
+                    if (it == self.skins.end()) {
+                        if (out_len) *out_len = 0;
+                        return 0;
+                    }
+                    const size_t n = it->second.size();
+                    if (out_len) *out_len = n;
+                    if (!out_utf8 && out_cap == 0) return 1;
+                    if (!out_utf8 || out_cap <= n) return 0;
+                    std::memcpy(out_utf8, it->second.data(), n);
+                    out_utf8[n] = '\0';
+                    return 1;
+                };
+                svc.list_skins_json = [](void* ctx, char* out_utf8, size_t out_cap, size_t* out_len) -> int {
+                    auto& self = *static_cast<FakeUiSkin*>(ctx);
+                    std::string arr = "[";
+                    bool first = true;
+                    for (const auto& kv : self.skins) {
+                        if (!first) arr += ',';
+                        first = false;
+                        arr += "{\"owner\":\"" + kv.first + "\",\"enabled\":true,\"mode\":\"inherit\"}";
+                    }
+                    arr += ']';
+                    if (out_len) *out_len = arr.size();
+                    if (!out_utf8 && out_cap == 0) return 1;
+                    if (!out_utf8 || out_cap <= arr.size()) return 0;
+                    std::memcpy(out_utf8, arr.data(), arr.size());
+                    out_utf8[arr.size()] = '\0';
+                    return 1;
+                };
+            }
+        } fake_skin;
+        f3.services[BSX_UI_SKIN_SERVICE_NAME] = &fake_skin.svc;
+
+        const auto list0 = rt3(R"({"op":"ui_skin_list"})");
+        CHECK(list0.find("\"ok\":true") != std::string::npos);
+        CHECK(list0.find("\"skins\":[]") != std::string::npos);
+
+        const auto get0 = rt3(R"({"op":"ui_skin_get","owner":"ui_mod"})");
+        CHECK(get0.find("\"ok\":true") != std::string::npos);
+        CHECK(get0.find("\"found\":false") != std::string::npos);
+        CHECK(get0.find("\"skin\":null") != std::string::npos);
+
+        const auto push1 = rt3(R"json({"op":"ui_skin_push","owner":"ui_mod","skin_json":"{\"schema\":\"bsx.skin/1\",\"owner\":\"ui_mod\",\"enabled\":true}"})json");
+        CHECK(push1.find("\"ok\":true") != std::string::npos);
+        CHECK(push1.find("\"persisted\":true") != std::string::npos);
+        CHECK(fake_skin.last_persist == 1);
+
+        const auto get1 = rt3(R"({"op":"ui_skin_get","owner":"ui_mod"})");
+        CHECK(get1.find("\"ok\":true") != std::string::npos);
+        CHECK(get1.find("\"found\":true") != std::string::npos);
+        CHECK(get1.find("\"schema\":\"bsx.skin/1\"") != std::string::npos);
+
+        // Push using "json" key (inline JSON object) + persist=false.
+        const auto push2 = rt3(R"json({"op":"ui_skin_push","owner":"ui_mod","json":{"schema":"bsx.skin/1","owner":"ui_mod","enabled":false},"persist":false})json");
+        CHECK(push2.find("\"ok\":true") != std::string::npos);
+        CHECK(push2.find("\"persisted\":false") != std::string::npos);
+        CHECK(fake_skin.last_persist == 0);
+
+        const auto list1 = rt3(R"({"op":"ui_skin_list"})");
+        CHECK(list1.find("\"ok\":true") != std::string::npos);
+        CHECK(list1.find("\"owner\":\"ui_mod\"") != std::string::npos);
+
+        // Reject service validation error and traversal owner.
+        const auto bad_schema = rt3(R"json({"op":"ui_skin_push","owner":"ui_mod","json":"{\"bad\":true}"})json");
+        CHECK(bad_schema.find("\"ok\":false") != std::string::npos);
+        CHECK(bad_schema.find("bsx.skin/1") != std::string::npos);
+        const auto bad_owner_push = rt3(R"json({"op":"ui_skin_push","owner":"../evil","json":"{\"schema\":\"bsx.skin/1\"}"})json");
+        const auto bad_owner_get = rt3(R"({"op":"ui_skin_get","owner":"../evil"})");
+        const auto bad_owner_clr = rt3(R"({"op":"ui_skin_clear","owner":"../evil"})");
+        CHECK(bad_owner_push.find("\"ok\":false") != std::string::npos);
+        CHECK(bad_owner_get.find("\"ok\":false") != std::string::npos);
+        CHECK(bad_owner_clr.find("\"ok\":false") != std::string::npos);
+
+        // Clear with delete_file=false, then re-push and clear with default delete_file=true.
+        const auto clr1 = rt3(R"({"op":"ui_skin_clear","owner":"ui_mod","delete_file":false})");
+        CHECK(clr1.find("\"ok\":true") != std::string::npos);
+        CHECK(clr1.find("\"deleted\":false") != std::string::npos);
+        CHECK(fake_skin.last_delete == 0);
+        const auto get_after_clr = rt3(R"({"op":"ui_skin_get","owner":"ui_mod"})");
+        CHECK(get_after_clr.find("\"found\":false") != std::string::npos);
+
+        const auto push3 = rt3(R"json({"op":"ui_skin_push","owner":"ui_mod","json":"{\"schema\":\"bsx.skin/1\",\"owner\":\"ui_mod\"}"})json");
+        CHECK(push3.find("\"ok\":true") != std::string::npos);
+        const auto clr2 = rt3(R"({"op":"ui_skin_clear","owner":"ui_mod"})");
+        CHECK(clr2.find("\"ok\":true") != std::string::npos);
+        CHECK(clr2.find("\"deleted\":true") != std::string::npos);
+        CHECK(fake_skin.last_delete == 1);
+    }
+
     // Pipe closed cleanly on shutdown.
     const HANDLE after = ::CreateFileW(kPipe, GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr);
     CHECK(after == INVALID_HANDLE_VALUE);

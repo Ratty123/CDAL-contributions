@@ -11,7 +11,7 @@
     "nav.log": "21e49eb2",
     "nav.all": "a52ace42",
     "nav.all_view": "c901d974",
-    "top.playing_badge": "42f403ee",
+    "top.playing_badge": "b779592c",
     "top.play_btn": "50a3f8a8",
     "top.play_tip": "49e47178",
     "top.pinned": "f20c8794",
@@ -205,7 +205,13 @@
     "hotkeys.conflict_badge": "bf92555f",
     "hotkeys.conflict_tip": "75f2d5d6",
     "hotkeys.mod_invalid": "544ba5a8",
-    "hotkeys.none_match": "a8ec6cda"
+    "hotkeys.none_match": "a8ec6cda",
+    "nav.advanced": "9f088dbe",
+    "nav.player": "64aee8c6",
+    "mods.open_page": "ed077f3d",
+    "mods.hide_page": "ac20a57b",
+    "mods.options": "98c0ff8a",
+    "mods.bind_key": "ef3f5505"
   },
   "window.title": "CDAL / BSX",
   "banner.fg_warning": "影格生成已開啟: 覆蓋介面可能閃爍，請關閉影格生成以使用覆蓋介面",
@@ -218,7 +224,7 @@
   "nav.log": "紀錄",
   "nav.all": "全部",
   "nav.all_view": "全部檢視",
-  "top.playing_badge": "[遊玩中 | {key}: 編輯 | Shift+{key}: 隱藏]",
+  "top.playing_badge": "遊玩中     {key}  編輯     Shift+{key}  隱藏",
   "top.play_btn": "遊玩 ({key})",
   "top.play_tip": "保持選單顯示，並將滑鼠與鍵盤操作交還給遊戲。",
   "top.pinned": "已釘選",
@@ -412,5 +418,11 @@
   "hotkeys.conflict_badge": "[衝突]",
   "hotkeys.conflict_tip": "與以下項目衝突: {others}",
   "hotkeys.mod_invalid": "不支援的按鍵。請按鍵盤或滑鼠按鍵（Backspace 清除）。",
-  "hotkeys.none_match": "(沒有相符的快捷鍵或模組)"
+  "hotkeys.none_match": "(沒有相符的快捷鍵或模組)",
+  "nav.advanced": "進階",
+  "nav.player": "玩家",
+  "mods.open_page": "開啟",
+  "mods.hide_page": "隱藏",
+  "mods.options": "模組設定",
+  "mods.bind_key": "設定快速鍵"
 }

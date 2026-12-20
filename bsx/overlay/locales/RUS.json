@@ -11,7 +11,7 @@
     "nav.log": "21e49eb2",
     "nav.all": "a52ace42",
     "nav.all_view": "c901d974",
-    "top.playing_badge": "42f403ee",
+    "top.playing_badge": "b779592c",
     "top.play_btn": "50a3f8a8",
     "top.play_tip": "49e47178",
     "top.pinned": "f20c8794",
@@ -205,7 +205,13 @@
     "hotkeys.conflict_badge": "bf92555f",
     "hotkeys.conflict_tip": "75f2d5d6",
     "hotkeys.mod_invalid": "544ba5a8",
-    "hotkeys.none_match": "a8ec6cda"
+    "hotkeys.none_match": "a8ec6cda",
+    "nav.advanced": "9f088dbe",
+    "nav.player": "64aee8c6",
+    "mods.open_page": "ed077f3d",
+    "mods.hide_page": "ac20a57b",
+    "mods.options": "98c0ff8a",
+    "mods.bind_key": "ef3f5505"
   },
   "window.title": "CDAL / BSX",
   "banner.fg_warning": "Генерация кадров включена: оверлей может мерцать; отключите ее для работы оверлея",
@@ -218,7 +224,7 @@
   "nav.log": "Журнал",
   "nav.all": "Все",
   "nav.all_view": "Общий вид",
-  "top.playing_badge": "[ИГРА | {key}: Правка | Shift+{key}: Скрыть]",
+  "top.playing_badge": "ИГРА     {key}  Правка     Shift+{key}  Скрыть",
   "top.play_btn": "Игра ({key})",
   "top.play_tip": "Вернуть управление мышью и клавиатурой в игру, оставив меню на экране.",
   "top.pinned": "Закреплено",
@@ -412,5 +418,11 @@
   "hotkeys.conflict_badge": "[Конфликт]",
   "hotkeys.conflict_tip": "Совпадает с: {others}",
   "hotkeys.mod_invalid": "Неподдерживаемая клавиша. Нажмите клавишу клавиатуры или мыши (Backspace очищает).",
-  "hotkeys.none_match": "(нет подходящих клавиш или модов)"
+  "hotkeys.none_match": "(нет подходящих клавиш или модов)",
+  "nav.advanced": "Расширенный",
+  "nav.player": "Игрок",
+  "mods.open_page": "Открыть",
+  "mods.hide_page": "Скрыть",
+  "mods.options": "Настройки мода",
+  "mods.bind_key": "Назначить клавишу"
 }

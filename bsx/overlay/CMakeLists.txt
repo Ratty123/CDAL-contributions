@@ -28,8 +28,17 @@ bsx_ffx_header(ffx_api.h ffx-api/include/ffx_api/ffx_api.h 408b4203545e8299ed188
 bsx_ffx_header(ffx_api_types.h ffx-api/include/ffx_api/ffx_api_types.h dee2782813d22047c068e0fb27d1347324f8ce79d280a4672848b3b294cb12fe)
 bsx_ffx_header(ffx_framegeneration.h ffx-api/include/ffx_api/ffx_framegeneration.h 344936dccf49267d4421d1d74dc6db617d0a83c5a9f5991841325e812a38f127)
 bsx_ffx_header(LICENSE.txt LICENSE.txt 82cf74fc23885107c7f69249ac3f1dac55898ff68320eb2c753984cae6b2d78a)
-add_library(bsx_overlay_model STATIC model.cpp native_ui.cpp custom_ui_schema.cpp locale.cpp ui.cpp)
-target_include_directories(bsx_overlay_model PUBLIC . ../include ../lua)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+             layouts/camera_studio.json layouts/world.json layouts/wardrobe.json)
+file(READ "layouts/camera_studio.json" BSX_CAMERA_STUDIO)
+file(READ "layouts/world.json" BSX_WORLD_CONTROLS)
+file(READ "layouts/wardrobe.json" BSX_WARDROBE)
+configure_file(layouts/camera_studio.hpp.in camera_studio.hpp @ONLY)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS layouts/palettes.json)
+file(READ "layouts/palettes.json" BSX_DESIGNER_PALETTES)
+configure_file(layouts/palettes.hpp.in palettes.hpp @ONLY)
+add_library(bsx_overlay_model STATIC model.cpp native_ui.cpp custom_ui_schema.cpp ui_skin.cpp locale.cpp ui.cpp)
+target_include_directories(bsx_overlay_model PUBLIC . ../include ../lua PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 target_compile_features(bsx_overlay_model PUBLIC cxx_std_17)
 target_compile_definitions(bsx_overlay_model PUBLIC WIN32_LEAN_AND_MEAN NOMINMAX)
 target_compile_options(bsx_overlay_model PRIVATE ${CDAL_WARNINGS})
@@ -68,6 +77,17 @@ add_custom_command(TARGET bsx_overlay POST_BUILD
         $<TARGET_FILE_DIR:bsx_overlay>/licenses/reshade-LICENSE.md
     COMMAND ${CMAKE_COMMAND} -E copy_if_different ${bsx_ffx_headers}/LICENSE.txt
         $<TARGET_FILE_DIR:bsx_overlay>/licenses/fidelityfx-LICENSE.txt
+    VERBATIM)
+# Headless offscreen D3D11 + Dear ImGui + UiSkin + CustomUiRenderer snapshot tool.
+add_executable(bsx_overlay_snap tools/overlay_snap.cpp)
+target_link_libraries(bsx_overlay_snap PRIVATE bsx_overlay_model bsx_overlay_custom_ui bsx_overlay_imgui d3d11 dxgi shell32 ole32)
+target_compile_features(bsx_overlay_snap PRIVATE cxx_std_17)
+target_compile_definitions(bsx_overlay_snap PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+target_compile_options(bsx_overlay_snap PRIVATE ${CDAL_WARNINGS})
+set_target_properties(bsx_overlay_snap PROPERTIES OUTPUT_NAME bsx-overlay-snap)
+add_custom_command(TARGET bsx_overlay_snap POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${bsx_imgui_SOURCE_DIR}/LICENSE.txt
+        $<TARGET_FILE_DIR:bsx_overlay_snap>/bsx-overlay-snap-LICENSE.txt
     VERBATIM)
 if(CDAL_BUILD_TESTS)
     add_executable(bsx_overlay_renderer_tests renderer_tests.cpp)
@@ -114,4 +134,6 @@ if(CDAL_BUILD_TESTS)
         add_test(NAME bsx_overlay_startup_${case} COMMAND bsx_overlay_startup_tests ${case})
         set_tests_properties(bsx_overlay_startup_${case} PROPERTIES TIMEOUT 10)
     endforeach()
+    add_test(NAME bsx_overlay_snap_smoke COMMAND bsx_overlay_snap --self-test "${CMAKE_CURRENT_BINARY_DIR}/test-data/overlay_snap_smoke")
+    set_tests_properties(bsx_overlay_snap_smoke PROPERTIES TIMEOUT 30 PASS_REGULAR_EXPRESSION "BSX_OVERLAY_SNAP_SELF_TEST_OK")
 endif()

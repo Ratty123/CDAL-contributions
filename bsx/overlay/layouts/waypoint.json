@@ -1,0 +1,296 @@
+{
+  "schema": "bsx.ui/1",
+  "id": "waypoint",
+  "title": "Waypoint",
+  "theme": {
+    "bg": "#101722FF",
+    "surface": "#192639FF",
+    "accent": "#80B8FFFF",
+    "accent_secondary": "#68ACF4FF",
+    "text": "#F0F5FFFF",
+    "text_muted": "#A7BACFFF",
+    "border": "#324158FF",
+    "preset": "slate_glass",
+    "border_width": 1,
+    "radius": 18,
+    "shadow_alpha": 0,
+    "shadow_size": 0,
+    "padding": 22,
+    "spacing": 10,
+    "font": "",
+    "font_size": 15
+  },
+  "fonts": [],
+  "surfaces": [
+    {
+      "id": "waypoint_panel",
+      "kind": "card",
+      "title": "Waypoint",
+      "anchor": "center",
+      "x": 0,
+      "y": 0,
+      "w": 416,
+      "h": 353,
+      "interactive": true,
+      "draggable": true,
+      "resizable": true,
+      "visible": true,
+      "show_title_bar": false,
+      "closable": false,
+      "animation": {
+        "enter": "none",
+        "duration_ms": 0
+      },
+      "style": {
+        "top_rule": false
+      },
+      "children": [
+        {
+          "id": "marker_icon",
+          "kind": "icon",
+          "x": 0,
+          "y": 4,
+          "w": 23,
+          "h": 23,
+          "floating": true,
+          "icon": "pin",
+          "icon_size": 23,
+          "fill": "$accent",
+          "layer_name": "Marker icon"
+        },
+        {
+          "id": "waypoint_title",
+          "kind": "label",
+          "x": 34,
+          "y": 0,
+          "w": 186,
+          "h": 31,
+          "floating": true,
+          "text": "Waypoint",
+          "style": {
+            "font_size": 24,
+            "text_align": "left",
+            "vertical_align": "center",
+            "color": "$text",
+            "font": "clean"
+          }
+        },
+        {
+          "id": "marker_flag",
+          "kind": "label",
+          "x": 320,
+          "y": 5,
+          "w": 52,
+          "h": 22,
+          "floating": true,
+          "text": "Pinned",
+          "style": {
+            "font_size": 17,
+            "text_align": "left",
+            "vertical_align": "center",
+            "color": "$text",
+            "font": "clean"
+          },
+          "visible_when": "state.pinned"
+        },
+        {
+          "id": "pin_state",
+          "kind": "label",
+          "x": 320,
+          "y": 5,
+          "w": 52,
+          "h": 22,
+          "floating": true,
+          "text": "No pin",
+          "style": {
+            "font_size": 17,
+            "text_align": "left",
+            "vertical_align": "center",
+            "color": "$text_muted"
+          },
+          "visible_when": "!state.pinned"
+        },
+        {
+          "id": "marker_head",
+          "kind": "shape",
+          "x": 0,
+          "y": 48,
+          "w": 372,
+          "h": 1,
+          "floating": true,
+          "shape_kind": "rect",
+          "fill": "$border",
+          "style": {
+            "edge": "square",
+            "radius": 0
+          },
+          "layer_name": "Header divider"
+        },
+        {
+          "id": "distance",
+          "kind": "toggle",
+          "x": 0,
+          "y": 63,
+          "w": 372,
+          "h": 28,
+          "floating": true,
+          "label": "Show distance",
+          "bind": "distance",
+          "default_value": true,
+          "track_color": "$track",
+          "fill_color": "$accent",
+          "switch_style": "pill",
+          "switch_w": 39,
+          "switch_h": 22,
+          "style": {
+            "font_size": 18,
+            "radius": 14,
+            "border_width": 0
+          }
+        },
+        {
+          "id": "edge",
+          "kind": "toggle",
+          "x": 0,
+          "y": 104,
+          "w": 372,
+          "h": 28,
+          "floating": true,
+          "label": "Off-screen indicator",
+          "bind": "edge",
+          "default_value": true,
+          "track_color": "$track",
+          "fill_color": "$accent",
+          "switch_style": "pill",
+          "switch_w": 39,
+          "switch_h": 22,
+          "style": {
+            "font_size": 18,
+            "radius": 14,
+            "border_width": 0
+          }
+        },
+        {
+          "id": "range",
+          "kind": "slider",
+          "x": 0,
+          "y": 152,
+          "w": 372,
+          "h": 47,
+          "floating": true,
+          "label": "Visibility range",
+          "bind": "range",
+          "default_value": 800,
+          "min": 0,
+          "max": 2000,
+          "step": 25,
+          "format": "%.0f m",
+          "show_value": true,
+          "thumb": "round",
+          "thumb_size": 14,
+          "track_size": 5,
+          "fill_color": "$accent",
+          "fill_gradient_end": "$accent_secondary",
+          "track_color": "$track",
+          "style": {
+            "font_size": 18,
+            "radius": 5,
+            "border_width": 0,
+            "text_muted": "$text_muted"
+          },
+          "thumb_color": "#FFFFFFFF"
+        },
+        {
+          "id": "marker",
+          "kind": "slider",
+          "x": 0,
+          "y": 208,
+          "w": 372,
+          "h": 47,
+          "floating": true,
+          "label": "Marker opacity",
+          "bind": "opacity",
+          "default_value": 85,
+          "min": 0,
+          "max": 100,
+          "step": 1,
+          "format": "%.0f%%",
+          "show_value": true,
+          "thumb": "round",
+          "thumb_size": 14,
+          "track_size": 5,
+          "fill_color": "$accent",
+          "fill_gradient_end": "$accent_secondary",
+          "track_color": "$track",
+          "style": {
+            "font_size": 18,
+            "radius": 5,
+            "border_width": 0,
+            "text_muted": "$text_muted"
+          },
+          "thumb_color": "#FFFFFFFF"
+        },
+        {
+          "id": "pin",
+          "kind": "button",
+          "x": 0,
+          "y": 267,
+          "w": 183,
+          "h": 42,
+          "floating": true,
+          "label": "Place marker",
+          "action": "pin",
+          "variant": "primary",
+          "icon": "pin",
+          "icon_size": 17,
+          "style": {
+            "edge": "round",
+            "radius": 10,
+            "font_size": 18,
+            "bg": "$accent",
+            "color": "$on_accent",
+            "border_width": 0,
+            "hover_bg": "$accent_secondary",
+            "pressed_bg": "$accent_secondary",
+            "selected_bg": "$text",
+            "selected_color": "$on_text"
+          },
+          "set_state": {
+            "pinned": true
+          },
+          "selected_when": "state.pinned"
+        },
+        {
+          "id": "release",
+          "kind": "button",
+          "x": 195,
+          "y": 267,
+          "w": 177,
+          "h": 42,
+          "floating": true,
+          "label": "Clear marker",
+          "action": "release",
+          "variant": "secondary",
+          "icon": "close",
+          "icon_size": 17,
+          "style": {
+            "edge": "round",
+            "radius": 10,
+            "font_size": 18,
+            "bg": "$control",
+            "color": "$text",
+            "border_width": 0,
+            "hover_bg": "$hover",
+            "pressed_bg": "$pressed"
+          },
+          "set_state": {
+            "pinned": false
+          }
+        }
+      ]
+    }
+  ],
+  "state": {
+    "pinned": false
+  }
+}

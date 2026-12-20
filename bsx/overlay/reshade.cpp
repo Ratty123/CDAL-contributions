@@ -68,7 +68,8 @@ void draw(reshade::api::effect_runtime* runtime) {
         const bool want_hud = menu_open ? app->has_hud.load() : app->has_pinned_hud.load();
         const bool want_toasts = app->has_toasts.load();
         const bool want_draws = app->has_draws.load() || has_active_draws(app->api);
-        if (!menu_interactive) {
+        const bool any_interactive = app->is_interactive();
+        if (!any_interactive) {
             app->capturing_hotkey = false;
             app->capture_is_overlay_toggle = false;
         }
@@ -101,7 +102,7 @@ void draw(reshade::api::effect_runtime* runtime) {
                 app->force_refresh.store(true, std::memory_order_release);
             }
         }
-        if (menu_interactive) runtime->block_input_next_frame();
+        if (any_interactive) runtime->block_input_next_frame();
         const WidgetsV1 widgets{
             [](const char* text) { table->TextUnformatted(shape_imgui_text(text).c_str(), nullptr); },
             [] { table->Separator(); },
@@ -324,18 +325,53 @@ void draw(reshade::api::effect_runtime* runtime) {
                     }
                 }
                 return ok;
+            },
+            [](int idx, float val) {
+                if (table->PushStyleVar) table->PushStyleVar(map_overlay_style_var(idx), val);
+            },
+            [](int idx, float x, float y) {
+                if (table->PushStyleVar2) table->PushStyleVar2(map_overlay_style_var(idx), ImVec2(x, y));
+            },
+            [](int count) {
+                if (count > 0 && table->PopStyleVar) table->PopStyleVar(count);
+            },
+            [](float scale) {
+                if (table->SetWindowFontScale) table->SetWindowFontScale(scale > 0.0f ? scale : 1.0f);
+            },
+            [](const char* label, float w, float h) {
+                return table->Button && table->Button(shape_imgui_label(label).c_str(), ImVec2(w, h));
+            },
+            [](float frac, float w, float h, const char* ov) {
+                if (table->ProgressBar) {
+                    const auto s = shape_imgui_text(ov);
+                    table->ProgressBar(frac, ImVec2(w, h), (ov && ov[0]) ? s.c_str() : nullptr);
+                }
+            },
+            [](float h) {
+                if (table->PushStyleVar2 && table->GetStyle && table->GetFontSize) {
+                    const float font_h = table->GetFontSize();
+                    const float pad_y = (std::max)(2.0f, (h - font_h) * 0.5f);
+                    table->PushStyleVar2(ImGuiStyleVar_FramePadding, ImVec2(table->GetStyle().FramePadding.x, pad_y));
+                }
+            },
+            [] {
+                if (table->PopStyleVar) table->PopStyleVar(1);
             }};
         const float vw = io.DisplaySize.x > 0.0f ? io.DisplaySize.x : 1920.0f;
         const float vh = io.DisplaySize.y > 0.0f ? io.DisplaySize.y : 1080.0f;
         app->last_viewport_w = vw;
         app->last_viewport_h = vh;
+        // Preview the same DPI used by this backend. Never persist the
+        // layout fallback while the host display has no usable size.
+        if (io.DisplaySize.x >= 320 && io.DisplaySize.x <= 16384 &&
+            io.DisplaySize.y >= 240 && io.DisplaySize.y <= 16384)
+            app->observe_viewport(static_cast<int>(vw), static_cast<int>(vh), 96u);
         const float ui_scale = resolve_ui_scale(app->config.ui_scale_pct, 96u, vh);
         app->current_ui_scale = ui_scale;
         if (app->close_solo_requested.exchange(false, std::memory_order_acq_rel)) {
             app->open_solo_owners.clear();
             app->sync_surface_flags();
         }
-        const bool any_interactive = menu_interactive || app->has_interactive_solo.load(std::memory_order_relaxed);
         const float base_alpha = static_cast<float>(std::clamp(app->config.overlay_alpha, 50, 100)) / 100.0f;
         const bool was_capturing = app->capturing_hotkey;
         const bool reset_now = app->reset_layout_requested;
@@ -432,7 +468,8 @@ void draw(reshade::api::effect_runtime* runtime) {
             auto begin_hud_v2 = [](const HudWindowSpec& spec, float* out_x, float* out_y,
                                    float* out_w, float* out_h) -> bool {
                 table->SetNextWindowBgAlpha(spec.alpha);
-                const ImGuiCond pcond = g_reset_hud_pos ? ImGuiCond_Always : ImGuiCond_FirstUseEver;
+                const ImGuiCond pcond = (g_reset_hud_pos || spec.force_pos) ? ImGuiCond_Always : ImGuiCond_FirstUseEver;
+                const ImGuiCond scond = (g_reset_hud_pos || spec.force_size) ? ImGuiCond_Always : ImGuiCond_FirstUseEver;
                 const float safe_x = spec.x >= 0.0f ? (std::min)(spec.x, (std::max)(0.0f, g_hud_vw - 80.0f)) : 24.0f;
                 const float safe_y = spec.y >= 0.0f ? (std::min)(spec.y, (std::max)(0.0f, g_hud_vh - 48.0f)) : 24.0f;
                 table->SetNextWindowPos(ImVec2(safe_x, safe_y), pcond, ImVec2(0, 0));
@@ -442,14 +479,14 @@ void draw(reshade::api::effect_runtime* runtime) {
                     const float req_h = spec.h > 0.0f ? spec.h : 320.0f;
                     const float cw = (std::min)(req_w, g_hud_vw > 0.0f ? g_hud_vw : req_w);
                     const float ch = (std::min)(req_h, g_hud_vh > 0.0f ? g_hud_vh : req_h);
-                    table->SetNextWindowSize(ImVec2(cw, ch), pcond);
+                    table->SetNextWindowSize(ImVec2(cw, ch), scond);
                 }
                 ImGuiWindowFlags flags = ImGuiWindowFlags_NoFocusOnAppearing;
                 if (spec.no_title_bar) flags |= ImGuiWindowFlags_NoTitleBar;
                 if (!spec.interactive) {
                     flags |= ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
                              ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoNav;
-                } else if (!spec.resizable && !explicit_size) {
+                } else if (!spec.resizable) {
                     flags |= ImGuiWindowFlags_NoResize;
                 }
                 if (!spec.resizable && !explicit_size) {

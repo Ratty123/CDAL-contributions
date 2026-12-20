@@ -11,7 +11,7 @@
     "nav.log": "21e49eb2",
     "nav.all": "a52ace42",
     "nav.all_view": "c901d974",
-    "top.playing_badge": "42f403ee",
+    "top.playing_badge": "b779592c",
     "top.play_btn": "50a3f8a8",
     "top.play_tip": "49e47178",
     "top.pinned": "f20c8794",
@@ -205,7 +205,13 @@
     "hotkeys.conflict_badge": "bf92555f",
     "hotkeys.conflict_tip": "75f2d5d6",
     "hotkeys.mod_invalid": "544ba5a8",
-    "hotkeys.none_match": "a8ec6cda"
+    "hotkeys.none_match": "a8ec6cda",
+    "nav.advanced": "9f088dbe",
+    "nav.player": "64aee8c6",
+    "mods.open_page": "ed077f3d",
+    "mods.hide_page": "ac20a57b",
+    "mods.options": "98c0ff8a",
+    "mods.bind_key": "ef3f5505"
   },
   "window.title": "CDAL / BSX",
   "banner.fg_warning": "La génération d'images est active : l'Overlay peut scintiller ; désactivez-la pour l'utiliser",
@@ -218,7 +224,7 @@
   "nav.log": "Journal",
   "nav.all": "Tout",
   "nav.all_view": "Vue globale",
-  "top.playing_badge": "[JEU | {key} : Éditer | Shift+{key} : Masquer]",
+  "top.playing_badge": "JEU     {key}   Éditer     Shift+{key}   Masquer",
   "top.play_btn": "Jouer ({key})",
   "top.play_tip": "Rend la souris et le clavier au jeu tout en gardant le menu visible.",
   "top.pinned": "Épinglé",
@@ -412,5 +418,11 @@
   "hotkeys.conflict_badge": "[Conflit]",
   "hotkeys.conflict_tip": "Partagé avec : {others}",
   "hotkeys.mod_invalid": "Touche non prise en charge. Appuyez sur une touche clavier/souris (Retour efface).",
-  "hotkeys.none_match": "(aucun raccourci ou mod correspondant)"
+  "hotkeys.none_match": "(aucun raccourci ou mod correspondant)",
+  "nav.advanced": "Avancé",
+  "nav.player": "Joueur",
+  "mods.open_page": "Ouvrir",
+  "mods.hide_page": "Masquer",
+  "mods.options": "Réglages du mod",
+  "mods.bind_key": "Définir un raccourci"
 }

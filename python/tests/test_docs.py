@@ -388,6 +388,7 @@ SDK_BSX = [
     ("Copy-Item -Recurse bsx/lua/types pkg/sdk/bsx/lua/",
      ["bsx/lua/types", "bsx/lua/types/*"]),
     ("Copy-Item bsx/overlay/README.md pkg/sdk/bsx/overlay/", ["bsx/overlay/README.md"]),
+    ("Copy-Item -Recurse bsx/overlay/layouts pkg/sdk/bsx/overlay/", ["bsx/overlay/layouts/*"]),
     ("Copy-Item bsx/bsx.ini pkg/bsx/BSX/", ["bsx/bsx.ini"]),
 ]
 

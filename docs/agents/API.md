@@ -603,18 +603,25 @@ lifetime, but a disabled provider disappears from lookup.
   DX12 Present or the DetachedOverlay render thread; fonts and WIC textures are
   strictly confined inside `asset_root_utf8`.
 
+[UI Designer](../../bsx/overlay/README.md#design-a-player-page) reads the recorded game viewport and BSX scale on open. **Display → Match game** reloads them. **Follow game** updates the overlay theme independently of the page palette, preview dimensions and zoom. Designer can save a skin for file reload when the Lua host lacks `ui_skin_push`. Only a successful bridge reply confirms a direct push.
+
+[Responsive columns](../../bsx/overlay/README.md#responsive-columns) use `min_column_width` on a `bsx.ui/1` row or grid and `window.section_min_width` on a `bsx.skin/1` mod window. Values are logical pixels up to 4096. Without an override, original panels fit up to three columns at 340 px per column. Authored rows and grids without a minimum stay fixed. Zero disables wrapping. Positive values have a 16 px minimum for flow cells and 300 px for original sections.
+
+For local drafts, [UI Designer MCP](../../bsx/overlay/README.md#design-with-mcp) exposes 24 `ui_*` tools. Use `ui_catalog` to discover properties and paint links, `ui_theme` to change a palette, `ui_component` to add a part, `ui_transform` to move layers, `ui_restyle` to change appearance, `ui_sample` or `ui_point` to edit a chart or path, and `ui_render` to test controls by ID. `ui_save` does not deploy.
+
 The [overlay implementation guide](../../bsx/overlay/README.md) documents
 `[Overlay] Backend=auto|detached|dx12|reshade` (default `auto` preferring the
 Detached DirectComposition backend with zero DXGI/DX12/ID-76 hooks and
 `System32`-resolved `d3d11.dll`/`dcomp.dll`, falling back to `reshade` and then
 `dx12`), `Theme=crimson|slate|high_contrast|obsidian_gold` (default `crimson`
-using the CDAL Dark palette and `0xCD` header mark), `UiScale=auto|85..175`,
+using the CDAL Dark palette and `0xCD` header mark), `UiScale=auto|85..175` (default `100`),
 `OverlayAlpha=50..100`, `ShowDevTabs=0|1`, persistent `[Window]` / `[Favorites]` /
-`[Popouts]` / `[ModDisplay]` / `[ModHotkeys]` entries in `BSX.Overlay.hud.ini`,
+`[ModDisplay]` (hub, solo or play) / `[ModHotkeys]` entries in `BSX.Overlay.hud.ini`,
 `Esc`-to-close, ReShade `ScopedReShadeTheme` parity, ReShade's exact ImGui 19191
 function table and [cursor fallback for copied IO](../../bsx/overlay/README.md#reshade-and-widget-versioning),
 FRAME-side UI construction, the frozen internal widget vocabulary, and GPU/input
 compatibility notes.
+See [player pages](../../bsx/overlay/README.md#design-a-player-page) for the optional skin tab, divider layers, row opacity, dial and slider properties, and which backends render them.
 After opt-in, DXGI discovery runs off the plugin-load thread. An independent
 watchdog allows 120 seconds from load for the overlay's first `BSX_EVENT_FRAME`,
 then 30 seconds from that callback to finish discovery. Later callbacks do

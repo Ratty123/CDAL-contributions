@@ -17,6 +17,7 @@
   import CheckPage from "./pages/Check.svelte";
   import Ship from "./pages/Ship.svelte";
   import Scripter from "./pages/Scripter.svelte";
+  import UiDesigner from "./pages/UiDesigner.svelte";
   import Inspector from "./pages/Inspector.svelte";
   import Ids from "./pages/Ids.svelte";
   import LiveLog from "./pages/LiveLog.svelte";
@@ -41,12 +42,13 @@
   const steps = $derived(store.advanced ? allSteps : basicSteps);
   const tools: { page: Page; label: string; icon: string; shortcut?: string }[] = $derived([
     { page: "scripter", label: t("Lua Scripter"), icon: "code" },
+    { page: "uidesigner", label: t("UI Designer"), icon: "layout" },
     { page: "inspector", label: t("Inspector"), icon: "activity" },
     { page: "ids", label: t("ID browser"), icon: "ids", shortcut: "Ctrl+K" },
     { page: "log", label: t("Live log"), icon: "log", shortcut: "Ctrl+L" },
     { page: "lastrun", label: t("Last game run"), icon: "history" },
   ]);
-  const visibleTools = $derived(store.advanced ? tools : tools.filter((x) => x.page === "scripter" || x.page === "lastrun"));
+  const visibleTools = $derived(store.advanced ? tools : tools.filter((x) => x.page === "scripter" || x.page === "uidesigner" || x.page === "lastrun"));
 
   let setupState = $derived.by(() => {
     const c = store.doctor?.checks ?? [];
@@ -132,7 +134,7 @@
       void store.setUiScale(100);
       return;
     }
-    if (e.shiftKey || store.playerView) return;
+    if (e.shiftKey || store.playerView || (store.page === "uidesigner" && store.designerWorkspace)) return;
     const n = Number(e.key);
     if (n >= 1 && n <= steps.length) store.page = steps[n - 1].page;
     else if (store.advanced && (e.key === "k" || e.key === "K")) store.page = "ids";
@@ -216,7 +218,7 @@
 <ScriptReviewModal />
 <ScriptInstallModal />
 {:else}
-<div class="shell">
+<div class="shell" class:workspace={store.page==="uidesigner" && store.designerWorkspace}>
   <nav>
     <div class="brand">
       <div class="name">{t("Mod author tools")}</div>
@@ -300,6 +302,7 @@
       {:else if store.page === "setup"}<Setup />
       {:else if store.page === "start"}<Start />
       {:else if store.page === "scripter"}<Scripter />
+      {:else if store.page === "uidesigner"}<UiDesigner />
       {:else if store.page === "inspector"}<Inspector />
       {:else if store.page === "map"}<MapPage />
       {:else if store.page === "check"}<CheckPage />
@@ -353,6 +356,8 @@
   .foot-left { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
   .update-note { color: var(--warn); font-weight: 500; }
   .foot-links { display: flex; align-items: center; gap: 16px; }
+  .shell.workspace { grid-template-columns:minmax(0,1fr); }
+  .shell.workspace > nav, .shell.workspace > main > header { display:none; }
   .shell { display: grid; grid-template-columns: 232px minmax(0, 1fr); height: 100%; }
   @media (max-width: 1080px) { .shell { grid-template-columns: 196px minmax(0, 1fr); } }
   nav { background: var(--side); border-right: 1px solid var(--line); padding: 14px 8px 10px; display: flex; flex-direction: column; gap: 1px; overflow: auto; }

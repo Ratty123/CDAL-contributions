@@ -1,22 +1,34 @@
 // Built-in Theme Presets and Starter Surface Templates for CDAL Studio's Visual UI Builder.
 // Schema contract: "bsx.ui/1".
 
+import world from "../../../../bsx/overlay/layouts/world.json";
+import wardrobe from "../../../../bsx/overlay/layouts/wardrobe.json";
+import photo from "../../../../bsx/overlay/layouts/photo.json";
+import lens from "../../../../bsx/overlay/layouts/lens.json";
+import performancePanel from "../../../../bsx/overlay/layouts/performance.json";
+import mixer from "../../../../bsx/overlay/layouts/mixer.json";
+import focus from "../../../../bsx/overlay/layouts/focus.json";
+import waypoint from "../../../../bsx/overlay/layouts/waypoint.json";
+import cameraStudio from "../../../../bsx/overlay/layouts/camera_studio.json";
+import type { UiPanelSnapshot } from "./api";
 import {
   UI_SCHEMA_VERSION,
   cloneDoc,
+  collectAllIds,
   sanitizeUiId,
   uniqueUiId,
+  type UiNode,
   type UiDocument,
   type UiSurface,
-  type UiTheme,
 } from "./ui_schema";
 
-export interface UiThemePreset {
-  id: string;
-  name: string;
-  tagline: string;
-  swatches: [string, string, string];
-  theme: UiTheme;
+import { getThemePreset } from "./ui_palette";
+export { UI_THEME_PRESETS, applyThemePreset, getThemePreset, type UiThemePreset } from "./ui_palette";
+
+interface TemplateContext {
+  owner:string;
+  panels:UiPanelSnapshot[];
+  state:Record<string,unknown>;
 }
 
 export interface UiSurfaceTemplate {
@@ -24,289 +36,90 @@ export interface UiSurfaceTemplate {
   name: string;
   kind: UiSurface["kind"];
   description: string;
-  build: (existingIds: Set<string>) => UiSurface;
+  build: (existingIds:Set<string>, context:TemplateContext) => UiSurface;
 }
 
-export const UI_THEME_PRESETS: UiThemePreset[] = [
-  {
-    id: "cdal_dark",
-    name: "CDAL Dark",
-    tagline: "Official CDAL dark palette: cool ink greys, crisp 1px borders, and crimson accent",
-    swatches: ["#0D1015", "#171B22", "#F04B60"],
-    theme: {
-      preset: "cdal_dark",
-      bg: "#0D1015F5",
-      bg_gradient_end: "#11151BF7",
-      surface: "#171B22F5",
-      accent: "#F04B60FF",
-      accent_secondary: "#D7263DFF",
-      text: "#F1F2F4FF",
-      text_muted: "#A0A7B2FF",
-      border: "#2A2F38FF",
-      border_width: 1,
-      radius: 4,
-      shadow_alpha: 0,
-      shadow_size: 0,
-      padding: 14,
-      spacing: 10,
-      font: "",
-      font_size: 14,
-    },
-  },
-  {
-    id: "crimson_dark",
-    name: "Crimson Dark",
-    tagline: "Deep obsidian panels with Crimson Desert scarlet highlights",
-    swatches: ["#12131A", "#E23B50", "#FF8A65"],
-    theme: {
-      preset: "crimson_dark",
-      bg: "#12131AE8",
-      bg_gradient_end: "#1C121BE8",
-      surface: "#1B1E29E6",
-      accent: "#E23B50FF",
-      accent_secondary: "#FF8A65FF",
-      text: "#F3F4F8FF",
-      text_muted: "#9AA2B4FF",
-      border: "#363D52CC",
-      border_width: 1,
-      radius: 10,
-      shadow_alpha: 0.52,
-      shadow_size: 22,
-      padding: 14,
-      spacing: 10,
-      font: "",
-      font_size: 14,
-    },
-  },
-  {
-    id: "obsidian_gold",
-    name: "Obsidian Gold",
-    tagline: "Warm charcoal slate trimmed with burnished antique gold",
-    swatches: ["#141210", "#D4A44EFF", "#F2CE7EFF"],
-    theme: {
-      preset: "obsidian_gold",
-      bg: "#141210EC",
-      bg_gradient_end: "#1E1914EC",
-      surface: "#211C17E8",
-      accent: "#D4A44EFF",
-      accent_secondary: "#F2CE7EFF",
-      text: "#F6EFE4FF",
-      text_muted: "#A89B88FF",
-      border: "#5E4C2ECC",
-      border_width: 1,
-      radius: 8,
-      shadow_alpha: 0.58,
-      shadow_size: 24,
-      padding: 14,
-      spacing: 10,
-      font: "",
-      font_size: 14,
-    },
-  },
-  {
-    id: "slate_glass",
-    name: "Slate Glass",
-    tagline: "Translucent midnight glass with cool ice-cyan accents",
-    swatches: ["#101824", "#38BDF8", "#818CF8"],
-    theme: {
-      preset: "slate_glass",
-      bg: "#101824CC",
-      bg_gradient_end: "#162234C8",
-      surface: "#1B293DC4",
-      accent: "#38BDF8FF",
-      accent_secondary: "#818CF8FF",
-      text: "#F0F6FCFF",
-      text_muted: "#94A7BFFF",
-      border: "#5B84B07A",
-      border_width: 1,
-      radius: 14,
-      shadow_alpha: 0.42,
-      shadow_size: 26,
-      padding: 15,
-      spacing: 10,
-      font: "",
-      font_size: 14,
-    },
-  },
-  {
-    id: "arcane_emerald",
-    name: "Arcane Emerald",
-    tagline: "Dark emerald sanctum with luminous jade gradient accents",
-    swatches: ["#0D1815", "#10B981", "#34D399"],
-    theme: {
-      preset: "arcane_emerald",
-      bg: "#0D1815EB",
-      bg_gradient_end: "#112420EB",
-      surface: "#162A24E6",
-      accent: "#10B981FF",
-      accent_secondary: "#34D399FF",
-      text: "#ECFDF5FF",
-      text_muted: "#8EB8A8FF",
-      border: "#255747CC",
-      border_width: 1,
-      radius: 10,
-      shadow_alpha: 0.5,
-      shadow_size: 20,
-      padding: 14,
-      spacing: 10,
-      font: "",
-      font_size: 14,
-    },
-  },
-  {
-    id: "minimal_hud",
-    name: "Minimal HUD",
-    tagline: "Low-profile translucent scrim designed for unobtrusive gameplay HUDs",
-    swatches: ["#0A0D12", "#E2E8F0", "#60A5FA"],
-    theme: {
-      preset: "minimal_hud",
-      bg: "#0A0D129E",
-      bg_gradient_end: "#0D111794",
-      surface: "#141A249E",
-      accent: "#E2E8F0FF",
-      accent_secondary: "#60A5FAFF",
-      text: "#F8FAFCFF",
-      text_muted: "#94A3B8FF",
-      border: "#FFFFFF24",
-      border_width: 1,
-      radius: 6,
-      shadow_alpha: 0.28,
-      shadow_size: 12,
-      padding: 10,
-      spacing: 8,
-      font: "",
-      font_size: 13,
-    },
-  },
-  {
-    id: "high_contrast",
-    name: "High Contrast",
-    tagline: "Pitch black surfaces, bold crisp borders, and amber focus accents",
-    swatches: ["#050608", "#FACC15", "#22D3EE"],
-    theme: {
-      preset: "high_contrast",
-      bg: "#050608FA",
-      bg_gradient_end: "#090B10FA",
-      surface: "#11141CFA",
-      accent: "#FACC15FF",
-      accent_secondary: "#22D3EEFF",
-      text: "#FFFFFFFF",
-      text_muted: "#CBD5E1FF",
-      border: "#FFFFFFD9",
-      border_width: 2,
-      radius: 6,
-      shadow_alpha: 0.72,
-      shadow_size: 16,
-      padding: 14,
-      spacing: 10,
-      font: "",
-      font_size: 15,
-    },
-  },
-];
-
-export function getThemePreset(presetId: string): UiThemePreset {
-  return UI_THEME_PRESETS.find((p) => p.id === presetId) ?? UI_THEME_PRESETS[0];
+const samples={focus,waypoint,mixer,performance:performancePanel};
+export function createDesignSample(name: keyof typeof samples): UiDocument {
+  return structuredClone(samples[name]) as unknown as UiDocument;
 }
 
-export function applyThemePreset(doc: UiDocument, presetId: string): UiDocument {
-  const next = cloneDoc(doc);
-  const preset = getThemePreset(presetId);
-  next.theme = {
-    ...cloneDoc(preset.theme),
-    font: next.theme.font || preset.theme.font,
-    nine_slice: next.theme.nine_slice,
+function samplePage(id:string, name:string, description:string, source:(owner:string,panels:UiPanelSnapshot[])=>UiDocument): UiSurfaceTemplate {
+  return {id, name, kind:"card", description,
+    build(used,context) {
+      const doc=source(context.owner,context.panels);
+      Object.assign(context.state,doc.state);
+      const surface=doc.surfaces[0];
+      // Inserted pages inherit the destination colors, but keep the
+      // measurements they were designed with.
+      const {padding,spacing,radius,border_width,font_size}=doc.theme;
+      surface.style={padding,spacing,radius,border_width,font_size,...surface.style};
+      function rename(n:UiSurface|UiNode) {
+        n.id=uniqueUiId(n.id,used);
+        n.children?.forEach(rename);
+      }
+      rename(surface);
+      return surface;
+    }
   };
-  return next;
 }
 
 export const UI_SURFACE_TEMPLATES: UiSurfaceTemplate[] = [
+  samplePage("photo","Photo mode","Camera, composition guides and shortcuts",(owner,panels)=>createModDesign("photo",owner,panels)),
+  samplePage("world","Time & weather","Time of day, weather and world speed",(owner,panels)=>createModDesign("world",owner,panels)),
+  samplePage("wardrobe","Wardrobe","Saved outfits and automatic switching",(owner,panels)=>createModDesign("wardrobe",owner,panels)),
+  samplePage("lens","Lens","Aperture dial, focus rail and lens presets",(owner,panels)=>createModDesign("lens",owner,panels)),
+  samplePage("waypoint","Waypoint","Pin actions, marker distance and visibility",()=>createDesignSample("waypoint")),
+  samplePage("focus","Focus","Subject tracking, smoothing and focal distance",()=>createDesignSample("focus")),
+  samplePage("mixer","Mixer","Master and channel faders, mute and local presets",()=>createDesignSample("mixer")),
   {
     id: "mod_drawer",
-    name: "Mod Control Drawer",
+    name: "Mod Menu",
     kind: "drawer",
-    description: "Right-edge slide-in settings drawer with toggles, sliders, segmented mode, color tint, and action buttons",
+    description: "Clean sharp-styled Mod Menu drawer with settings section, hotkey binding, and footer actions",
     build: (used) => ({
-      id: uniqueUiId("mod_drawer", used),
+      id: uniqueUiId("mod_menu", used),
       kind: "drawer",
-      title: "Mod Control Drawer",
+      title: "Mod Menu",
       anchor: "center_right",
       x: -20,
       y: 0,
-      w: 368,
-      h: 520,
+      w: 360,
+      h: 440,
       draggable: true,
       resizable: true,
       interactive: true,
       closable: true,
       show_title_bar: true,
       hotkey: "f8",
-      animation: { enter: "slide_right", duration_ms: 220 },
+      animation: { enter: "slide_right", duration_ms: 160 },
       children: [
         {
-          id: uniqueUiId("card_core", used),
-          kind: "card",
-          title: "Core Tuning",
+          id: uniqueUiId("sec_general", used),
+          kind: "section",
+          title: "General",
+          collapsible: true,
+          default_open: true,
           children: [
             {
               id: uniqueUiId("tgl_mod_active", used),
               kind: "toggle",
-              label: "Enable Mod Runtime",
+              label: "Enable Mod",
               bind: "mod_enabled",
               default_value: true,
             },
             {
-              id: uniqueUiId("sld_damage", used),
-              kind: "slider",
-              label: "Damage Multiplier",
-              bind: "damage_mult",
-              min: 0.25,
-              max: 4.0,
-              step: 0.05,
-              format: "%.2fx",
-              default_value: 1.35,
-            },
-            {
-              id: uniqueUiId("sld_speed", used),
-              kind: "slider",
-              label: "Movement Speed",
-              bind: "move_speed",
-              min: 0.5,
-              max: 2.5,
-              step: 0.05,
-              format: "%.2fx",
-              default_value: 1.15,
-            },
-            {
-              id: uniqueUiId("seg_stance", used),
-              kind: "segmented",
-              label: "Combat Profile",
-              bind: "combat_profile",
-              options: ["Balanced", "Aggressive", "Tactical"],
-              default_value: "Balanced",
-            },
-          ],
-        },
-        {
-          id: uniqueUiId("card_style", used),
-          kind: "card",
-          title: "Visual & Binding",
-          children: [
-            {
-              id: uniqueUiId("clr_aura", used),
-              kind: "color",
-              label: "Highlight Color",
-              bind: "aura_color",
-              default_value: "#E23B50FF",
-            },
-            {
               id: uniqueUiId("hk_toggle", used),
               kind: "hotkey",
-              label: "Quick Toggle Key",
+              label: "Menu Hotkey",
               bind: "toggle_hotkey",
               default_value: "f8",
             },
           ],
+        },
+        {
+          id: uniqueUiId("div_footer", used),
+          kind: "divider",
         },
         {
           id: uniqueUiId("row_footer", used),
@@ -316,9 +129,9 @@ export const UI_SURFACE_TEMPLATES: UiSurfaceTemplate[] = [
             {
               id: uniqueUiId("btn_save", used),
               kind: "button",
-              label: "Save Profile",
+              label: "Save Settings",
               variant: "primary",
-              action: "save_profile",
+              action: "save_settings",
               flex: 1,
             },
             {
@@ -326,7 +139,127 @@ export const UI_SURFACE_TEMPLATES: UiSurfaceTemplate[] = [
               kind: "button",
               label: "Reset",
               variant: "ghost",
-              action: "reset_profile",
+              action: "reset_settings",
+            },
+          ],
+        },
+      ],
+    }),
+  },
+  samplePage("camera_studio","Camera Studio","Responsive rows for camera and time controls",(owner,panels)=>createModDesign("camera",owner,panels)),
+  {
+    id: "photo_studio",
+    name: "Tabbed Tool Window",
+    kind: "window",
+    description: "Multi-tab tool window with sliders, segmented mode selector, and 2D XY pad",
+    build: (used) => ({
+      id: uniqueUiId("tool_window", used),
+      kind: "window",
+      title: "Tool Panel",
+      anchor: "top_left",
+      x: 24,
+      y: 24,
+      w: 380,
+      h: 480,
+      draggable: true,
+      resizable: true,
+      interactive: true,
+      closable: true,
+      show_title_bar: true,
+      hotkey: "f9",
+      animation: { enter: "fade", duration_ms: 160 },
+      children: [
+        {
+          id: uniqueUiId("tabs_main", used),
+          kind: "tabs",
+          bind: "active_tab",
+          children: [
+            {
+              id: uniqueUiId("tab_camera", used),
+              kind: "tab",
+              title: "Camera",
+              children: [
+                {
+                  id: uniqueUiId("tgl_freecam", used),
+                  kind: "toggle",
+                  label: "Free Camera",
+                  bind: "freecam_on",
+                  default_value: false,
+                },
+                {
+                  id: uniqueUiId("sld_fov", used),
+                  kind: "slider",
+                  label: "Field of View",
+                  bind: "cam_fov",
+                  min: 30,
+                  max: 120,
+                  step: 1,
+                  format: "%.0f deg",
+                  default_value: 68,
+                },
+                {
+                  id: uniqueUiId("xy_offset", used),
+                  kind: "xy_pad",
+                  label: "Offset (X / Y)",
+                  bind_x: "offset_x",
+                  bind_y: "offset_y",
+                  min_x: -2,
+                  max_x: 2,
+                  min_y: -1.5,
+                  max_y: 1.5,
+                  default_x: 0,
+                  default_y: 0,
+                  h: 128,
+                },
+              ],
+            },
+            {
+              id: uniqueUiId("tab_env", used),
+              kind: "tab",
+              title: "Environment",
+              children: [
+                {
+                  id: uniqueUiId("seg_weather", used),
+                  kind: "segmented",
+                  label: "Weather",
+                  bind: "weather_preset",
+                  options: ["Clear", "Fog", "Storm", "Snow"],
+                  default_value: "Clear",
+                },
+                {
+                  id: uniqueUiId("sld_hour", used),
+                  kind: "slider",
+                  label: "Time of Day",
+                  bind: "time_hour",
+                  min: 0,
+                  max: 24,
+                  step: 0.25,
+                  format: "%.2fh",
+                  default_value: 12,
+                },
+              ],
+            },
+          ],
+        },
+        {
+          id: uniqueUiId("row_act", used),
+          kind: "row",
+          spacing: 8,
+          children: [
+            {
+              id: uniqueUiId("btn_apply", used),
+              kind: "button",
+              label: "Apply",
+              variant: "primary",
+              action: "apply",
+              flex: 1,
+            },
+            {
+              id: uniqueUiId("btn_reset_rig", used),
+              kind: "button",
+              label: "Reset",
+              variant: "secondary",
+              action: "reset",
             },
           ],
         },
@@ -335,9 +268,9 @@ export const UI_SURFACE_TEMPLATES: UiSurfaceTemplate[] = [
   },
   {
     id: "radial_wheel",
-    name: "Radial Action Wheel",
+    name: "Radial Action Wheel (Opt-in)",
     kind: "radial",
-    description: "Centered 6-sector interactive pie/ring wheel for instant mod actions",
+    description: "Optional centered 6-sector pie/ring wheel for quick actions",
     build: (used) => ({
       id: uniqueUiId("radial_wheel", used),
       kind: "radial",
@@ -353,7 +286,7 @@ export const UI_SURFACE_TEMPLATES: UiSurfaceTemplate[] = [
       closable: true,
       show_title_bar: false,
       hotkey: "tab",
-      animation: { enter: "scale", duration_ms: 150 },
+      animation: { enter: "scale", duration_ms: 140 },
       style: {
         bg: "#00000000",
         border: "#00000000",
@@ -370,12 +303,12 @@ export const UI_SURFACE_TEMPLATES: UiSurfaceTemplate[] = [
           gap_deg: 4,
           center_label: "Quick Wheel",
           items: [
-            { id: "freecam", label: "Free Cam", sublabel: "Photo Mode", color: "#E23B50FF", action: "toggle_freecam" },
-            { id: "time_freeze", label: "Freeze", sublabel: "Pause World", color: "#F59E0BFF", action: "toggle_time_freeze" },
-            { id: "weather", label: "Weather", sublabel: "Cycle Sky", color: "#38BDF8FF", action: "cycle_weather" },
-            { id: "heal", label: "Restore", sublabel: "Full Vitals", color: "#10B981FF", action: "full_heal" },
-            { id: "stealth", label: "Stealth", sublabel: "Shadow Step", color: "#A78BFAFF", action: "toggle_stealth" },
-            { id: "hide_hud", label: "Clean HUD", sublabel: "Toggle UI", color: "#64748BFF", action: "toggle_clean_hud" },
+            { id: "slot_1", label: "Action 1", sublabel: "Slot 1", color: "#F04B60FF", action: "action_1" },
+            { id: "slot_2", label: "Action 2", sublabel: "Slot 2", color: "#D9A92BFF", action: "action_2" },
+            { id: "slot_3", label: "Action 3", sublabel: "Slot 3", color: "#4C9BE8FF", action: "action_3" },
+            { id: "slot_4", label: "Action 4", sublabel: "Slot 4", color: "#6CC08AFF", action: "action_4" },
+            { id: "slot_5", label: "Action 5", sublabel: "Slot 5", color: "#A0A7B2FF", action: "action_5" },
+            { id: "slot_6", label: "Reset", sublabel: "Defaults", color: "#6B727DFF", action: "action_reset" },
           ],
         },
       ],
@@ -383,30 +316,30 @@ export const UI_SURFACE_TEMPLATES: UiSurfaceTemplate[] = [
   },
   {
     id: "ring_hud",
-    name: "Circular Ring HUD",
+    name: "HUD Gauge Overlay (Opt-in)",
     kind: "hud",
-    description: "Always-on bottom-right HUD with glowing SVG circular progress rings and a ticked charge bar",
+    description: "Optional bottom-right HUD surface with circular arc gauges and a ticked bar",
     build: (used) => ({
-      id: uniqueUiId("ring_hud", used),
+      id: uniqueUiId("hud_overlay", used),
       kind: "hud",
-      title: "Vitals Ring HUD",
+      title: "HUD Overlay",
       anchor: "bottom_right",
       x: -24,
       y: -24,
-      w: 272,
-      h: 178,
+      w: 264,
+      h: 168,
       draggable: true,
       resizable: false,
       interactive: false,
       closable: false,
       show_title_bar: false,
-      animation: { enter: "fade", duration_ms: 180 },
+      animation: { enter: "fade", duration_ms: 150 },
       style: {
-        bg: "#0D1018C8",
-        bg_gradient_end: "#161B26C8",
-        radius: 14,
-        padding: 12,
-        shadow_alpha: 0.45,
+        bg: "$bg",
+        radius: 2,
+        padding: 10,
+        shadow_alpha: 0,
+        shadow_size: 0,
       },
       children: [
         {
@@ -415,38 +348,38 @@ export const UI_SURFACE_TEMPLATES: UiSurfaceTemplate[] = [
           spacing: 12,
           children: [
             {
-              id: uniqueUiId("ring_hp", used),
+              id: uniqueUiId("ring_a", used),
               kind: "ring",
-              label: "Vitality",
+              label: "Gauge A",
               start_angle: 135,
               end_angle: 405,
-              thickness: 9,
-              radius: 42,
-              track_color: "#252B3B99",
-              fill_color: "#E23B50FF",
-              fill_gradient_end: "#FF8A65FF",
-              glow: true,
+              thickness: 8,
+              radius: 40,
+              track_color: "$track",
+              fill_color: "$accent",
+              fill_gradient_end: "$accent_secondary",
+              glow: false,
               show_value: true,
-              bind: "hp_ratio",
+              bind: "gauge_a",
               value: 0.84,
               min: 0,
               max: 1,
               format: "%.0f%%",
             },
             {
-              id: uniqueUiId("ring_stamina", used),
+              id: uniqueUiId("ring_b", used),
               kind: "ring",
-              label: "Stamina",
+              label: "Gauge B",
               start_angle: 135,
               end_angle: 405,
-              thickness: 9,
-              radius: 42,
-              track_color: "#252B3B99",
-              fill_color: "#10B981FF",
-              fill_gradient_end: "#34D399FF",
-              glow: true,
+              thickness: 8,
+              radius: 40,
+              track_color: "$track",
+              fill_color: "$text",
+              fill_gradient_end: "$text_muted",
+              glow: false,
               show_value: true,
-              bind: "stamina_ratio",
+              bind: "gauge_b",
               value: 0.67,
               min: 0,
               max: 1,
@@ -455,185 +388,227 @@ export const UI_SURFACE_TEMPLATES: UiSurfaceTemplate[] = [
           ],
         },
         {
-          id: uniqueUiId("bar_spirit", used),
+          id: uniqueUiId("bar_meter", used),
           kind: "bar",
-          label: "Spirit Charge",
+          label: "Meter",
           ticks: 5,
-          bind: "spirit_ratio",
+          bind: "meter_ratio",
           value: 0.72,
           min: 0,
           max: 1,
-          fill_color: "#38BDF8FF",
-          fill_gradient_end: "#818CF8FF",
+          fill_color: "$accent",
+          fill_gradient_end: "$accent_secondary",
           show_value: true,
         },
       ],
     }),
   },
   {
-    id: "photo_studio",
-    name: "Photo / Camera Studio Panel",
+    id: "grid_console",
+    name: "2-Column Mod Control Grid",
     kind: "window",
-    description: "Tabbed camera & lighting panel with 2D XY camera offset pad, FOV/DOF sliders, and tint controls",
+    description: "Sharp 2-column control grid with checkboxes, sliders, and a searchable item list",
     build: (used) => ({
-      id: uniqueUiId("photo_studio", used),
+      id: uniqueUiId("mod_grid", used),
       kind: "window",
-      title: "Photo Studio",
-      anchor: "top_left",
-      x: 24,
-      y: 24,
-      w: 380,
-      h: 500,
+      title: "Mod Control Grid",
+      anchor: "center",
+      x: 0,
+      y: 0,
+      w: 540,
+      h: 440,
       draggable: true,
       resizable: true,
       interactive: true,
       closable: true,
       show_title_bar: true,
-      hotkey: "f9",
-      animation: { enter: "fade", duration_ms: 200 },
+      hotkey: "f8",
+      animation: { enter: "fade", duration_ms: 140 },
       children: [
         {
-          id: uniqueUiId("tabs_photo", used),
-          kind: "tabs",
-          bind: "photo_tab",
+          id: uniqueUiId("grid_main", used),
+          kind: "grid",
+          columns: 2,
+          spacing: 10,
           children: [
             {
-              id: uniqueUiId("tab_camera", used),
-              kind: "tab",
-              title: "Camera",
+              id: uniqueUiId("card_controls", used),
+              kind: "card",
+              title: "Controls",
               children: [
                 {
-                  id: uniqueUiId("tgl_freecam", used),
-                  kind: "toggle",
-                  label: "Detached Free Camera",
-                  bind: "freecam_on",
+                  id: uniqueUiId("chk_enable", used),
+                  kind: "checkbox",
+                  label: "Enable Feature",
+                  bind: "feature_enabled",
                   default_value: true,
                 },
                 {
-                  id: uniqueUiId("sld_fov", used),
+                  id: uniqueUiId("sld_strength", used),
                   kind: "slider",
-                  label: "Field of View",
-                  bind: "cam_fov",
-                  min: 30,
-                  max: 120,
-                  step: 1,
-                  format: "%.0f deg",
-                  default_value: 68,
-                },
-                {
-                  id: uniqueUiId("sld_roll", used),
-                  kind: "slider",
-                  label: "Dutch Roll",
-                  bind: "cam_roll",
-                  min: -45,
-                  max: 45,
-                  step: 0.5,
-                  format: "%.1f deg",
-                  default_value: 0,
-                },
-                {
-                  id: uniqueUiId("xy_offset", used),
-                  kind: "xy_pad",
-                  label: "Camera Framing Offset (X / Y)",
-                  bind_x: "cam_offset_x",
-                  bind_y: "cam_offset_y",
-                  min_x: -2,
-                  max_x: 2,
-                  min_y: -1.5,
-                  max_y: 1.5,
-                  default_x: 0.2,
-                  default_y: 0.1,
-                  h: 136,
+                  label: "Strength",
+                  bind: "strength",
+                  min: 0,
+                  max: 2,
+                  step: 0.05,
+                  format: "%.2f",
+                  default_value: 1,
                 },
               ],
             },
             {
-              id: uniqueUiId("tab_lighting", used),
-              kind: "tab",
-              title: "Atmosphere",
+              id: uniqueUiId("card_catalog", used),
+              kind: "card",
+              title: "Catalog",
               children: [
                 {
-                  id: uniqueUiId("seg_weather", used),
-                  kind: "segmented",
-                  label: "Sky Preset",
-                  bind: "weather_preset",
-                  options: ["Clear", "Fog", "Storm", "Snow"],
-                  default_value: "Clear",
-                },
-                {
-                  id: uniqueUiId("sld_hour", used),
-                  kind: "slider",
-                  label: "Time of Day",
-                  bind: "time_hour",
-                  min: 0,
-                  max: 24,
-                  step: 0.25,
-                  format: "%.2fh",
-                  default_value: 17.5,
-                },
-                {
-                  id: uniqueUiId("clr_grade", used),
-                  kind: "color",
-                  label: "Ambient Tint",
-                  bind: "ambient_tint",
-                  default_value: "#D4A44EFF",
+                  id: uniqueUiId("lst_presets", used),
+                  kind: "listbox",
+                  label: "Presets",
+                  bind: "selected_preset",
+                  show_search: true,
+                  h: 150,
+                  options: [
+                    "Camera|Default View",
+                    "Camera|Close Portrait",
+                    "World|Golden Hour",
+                    "World|Storm Front",
+                  ],
+                  default_value: 0,
                 },
               ],
-            },
-          ],
-        },
-        {
-          id: uniqueUiId("row_photo_act", used),
-          kind: "row",
-          spacing: 8,
-          children: [
-            {
-              id: uniqueUiId("btn_snap", used),
-              kind: "button",
-              label: "Capture Shot",
-              variant: "primary",
-              action: "capture_shot",
-              flex: 1,
-            },
-            {
-              id: uniqueUiId("btn_cam_reset", used),
-              kind: "button",
-              label: "Reset Rig",
-              variant: "secondary",
-              action: "reset_camera",
             },
           ],
         },
       ],
     }),
   },
+  samplePage("performance","Performance","Frame history and timings with sample data",()=>createDesignSample("performance")),
 ];
 
-export function createSurfaceFromTemplate(
-  templateId: string,
-  existingIds?: Set<string>,
-): UiSurface {
-  const used = existingIds ?? new Set<string>();
-  const tpl = UI_SURFACE_TEMPLATES.find((t) => t.id === templateId) ?? UI_SURFACE_TEMPLATES[0];
-  return tpl.build(used);
+const localFields=["bind","bind_x","bind_y","data_bind","compare_bind","toggle_state"] as const;
+
+function visitNodes(s:UiSurface|UiNode,fn:(n:UiNode)=>void) {
+  for(const n of s.children??[]) {
+    fn(n);
+    visitNodes(n,fn);
+  }
+}
+
+// Two pages can use a key like "focus" for quite different things. Rename
+// just the colliding local keys in an inserted template, including references
+// from buttons and conditions. Leave script actions and published keys intact.
+function stateKeys(surfaces:UiSurface[],seed?:Record<string,unknown>) {
+  const keys=new Set(Object.keys(seed??{}));
+  const add=(name?:string)=>{if(name)keys.add(name.split(".")[0]);};
+  for(const surface of surfaces) visitNodes(surface,n=>{
+    localFields.forEach(k=>add(n[k]));
+    add(n.step_state?.key);
+    Object.keys(n.set_state??{}).forEach(add);
+  });
+  return keys;
+}
+
+export function insertTemplateSurface(doc:UiDocument,templateId:string,owner="",panels:UiPanelSnapshot[]=[]) {
+  const tpl=UI_SURFACE_TEMPLATES.find(t=>t.id===templateId)??UI_SURFACE_TEMPLATES[0];
+  const context:TemplateContext={owner,panels,state:{}};
+  const surface=tpl.build(collectAllIds(doc),context);
+  const existing=stateKeys(doc.surfaces,doc.state);
+  const incoming=stateKeys([surface],context.state);
+  const used=new Set([...existing,...incoming]);
+  const names=new Map<string,string>();
+  for(const key of incoming) if(existing.has(key)) names.set(key,uniqueUiId(key,used));
+  const rename=(key:string)=>key.replace(/^[\w-]+/,root=>names.get(root)??root);
+  if(names.size) visitNodes(surface,n=>{
+    for(const k of localFields) if(n[k]) n[k]=rename(n[k]);
+    if(n.step_state) n.step_state.key=rename(n.step_state.key);
+    if(n.set_state) n.set_state=Object.fromEntries(Object.entries(n.set_state).map(([k,v])=>[rename(k),v]));
+    for(const k of ["visible_when","disabled_when","selected_when"] as const) {
+      const expr=n[k];
+      if(!expr) continue;
+      // Template conditions are either a single key or use state.<key>.
+      n[k]=names.get(expr)??expr.replace(/\bstate\.([\w-]+)/g,(_,key:string)=>"state."+rename(key));
+    }
+  });
+  for(const [key,value] of Object.entries(context.state)) (doc.state??={})[rename(key)]=value;
+  doc.surfaces.push(surface);
+  return surface;
 }
 
 export function createStarterUiDocument(
   modId = "custom_ui_mod",
-  title = "Custom UI Mod",
-  presetId = "obsidian_gold",
+  title = "Mod Menu",
+  presetId = "cdal_dark",
 ): UiDocument {
-  const used = new Set<string>();
   const preset = getThemePreset(presetId);
-  const drawer = createSurfaceFromTemplate("mod_drawer", used);
-  drawer.title = title.trim() || "Custom UI Mod";
-  const ringHud = createSurfaceFromTemplate("ring_hud", used);
+  const menu: UiSurface = {
+    id:"panel", title:title.trim() || "Panel", kind:"card", anchor:"center",
+    x:0, y:0, w:480, h:360, interactive:true, draggable:true, resizable:true, visible:true,
+    show_title_bar:false, closable:false, animation:{enter:"none",duration_ms:0}, style:{top_rule:false}, children:[],
+  };
   return {
     schema: UI_SCHEMA_VERSION,
     id: sanitizeUiId(modId, "custom_ui_mod"),
-    title: title.trim() || "Custom UI Mod",
+    title: title.trim() || "Mod Menu",
     theme: cloneDoc(preset.theme),
     fonts: [],
-    surfaces: [drawer, ringHud],
+    surfaces: [menu],
   };
+}
+
+// Only compatible, published controls are linked. Standalone pages stay local.
+const modDesigns={photo,camera:cameraStudio,lens,world,wardrobe};
+export function createModDesign(key:keyof typeof modDesigns,owner:string,panels:UiPanelSnapshot[]):UiDocument {
+  const doc=cloneDoc(modDesigns[key]) as unknown as UiDocument;
+  doc.id=sanitizeUiId(owner,key);
+  const widgets=panels.filter(p=>p.owner===owner).flatMap(p=>p.widgets);
+  function connect(n:UiNode) {
+    n.children?.forEach(connect);
+    const ref=n.bind_widget??n.action_widget;
+    if (!ref) return;
+    const widget=widgets.find(w=>owner+"::"+w.key===ref);
+    if (!widget) {
+      delete n.bind_widget;
+      delete n.action_widget;
+    } else if (n.bind_widget) {
+      n.default_value=n.kind==="toggle" ? widget.bool_value : n.kind==="dropdown" ? widget.int_value : widget.float_value;
+    }
+  }
+  doc.surfaces[0].children.forEach(connect);
+  return doc;
+}
+
+// Match the renderer's default player page only if one panel owns every key.
+export function defaultPlayerPage(owner:string,panels:UiPanelSnapshot[]):UiDocument|undefined {
+  const key=owner==="crimson_frame"?"camera":owner==="world_controller"?"world":
+    owner==="wardrobe_presets"?"wardrobe":null;
+  if (!key) return;
+  const source=modDesigns[key] as unknown as UiDocument;
+  function matched(n:UiNode,keys:Set<string>):boolean {
+    const ref=n.bind_widget??n.action_widget;
+    return (!ref || keys.has(ref)) && (n.children?.every(c=>matched(c,keys))??true);
+  }
+  if (panels.some(panel=>{
+    if(panel.owner!==owner) return false;
+    const keys=new Set(panel.widgets.map(w=>owner+"::"+w.key));
+    return source.surfaces[0].children.every(n=>matched(n,keys));
+  })) return createModDesign(key,owner,panels);
+}
+
+// Recognize the unedited two-surface starter across line endings and folder
+// names. Every style and every child must still match. Fail closed if unsure.
+export async function isOldStarter(raw: string): Promise<boolean> {
+  try {
+    const doc = JSON.parse(raw);
+    if (doc.theme?.preset !== "obsidian_gold" || doc.surfaces?.length !== 2 ||
+      doc.surfaces[0].id !== "mod_drawer" || doc.surfaces[1].id !== "ring_hud" ||
+      doc.title !== doc.id || doc.surfaces[0].title !== doc.id) return false;
+    doc.surfaces[0].title = doc.id = doc.title = "template";
+    const bytes = new TextEncoder().encode(JSON.stringify(doc));
+    const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+    return Array.from(hash, b => b.toString(16).padStart(2,"0")).join("") ===
+      "2f704b0bb9f2eb2b538c38ee19e5d15be4059452e9816bf460e1db74340f6791";
+  } catch {
+    return false;
+  }
 }

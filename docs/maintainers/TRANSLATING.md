@@ -4,6 +4,8 @@ The author path works in more languages than English: the status page, CDAL Stud
 
 ## What is translated
 
+For the BSX player view, check **Advanced**, **Player** and the per-mod page buttons in `bsx/overlay/locales/`. Regenerate the locale tables after edits. Mod authors supply their own page titles and widget labels.
+
 For ID coverage, translate `held` as a deliberate hold. The same label covers a shared address and a BSX hold. Name BSX only where the source explicitly identifies it.
 
 | Surface | Translated | Stays English |

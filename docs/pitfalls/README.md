@@ -213,6 +213,13 @@ It is for everyone who handles a report or a patch: the maintainer, AI agents wo
 | [PF-183](#pf-183-cdal-request-and-compat-attached-incidental-call-targets-when-a-pattern-already-matched-a-cdal-id) | cdal request and compat attached incidental call targets when a pattern already matched a CDAL ID | tool | fixed |
 | [PF-184](#pf-184-cdal-studio-inspect-joined-consecutive-binary-aob-strings-as-multiline-c-string-literals) | cdal-studio inspect joined consecutive binary AOB strings as multiline C string literals | tool | fixed |
 | [PF-185](#pf-185-id-652-secondary-signature-broke-when-vtable-table-ordering-shifted-on-20702-and-20703) | ID 652 secondary signature broke when vtable table ordering shifted on 2.07.02 and 2.07.03 | value | fixed |
+| [PF-186](#pf-186-companion-preview-diverged-from-bsx-controls-and-clipped-large-layouts) | Companion preview diverged from BSX controls and clipped large layouts | tool | fixed |
+| [PF-187](#pf-187-custom-ui-showcase-opened-over-the-game-at-startup) | Custom UI Showcase opened over the game at startup | tool | fixed |
+| [PF-188](#pf-188-crimson-frame-hid-list-entries-and-opened-separate-panel-windows) | Crimson Frame hid list entries and opened separate panel windows | tool | fixed |
+| [PF-189](#pf-189-scrolling-a-mod-panel-jumped-back-and-help-collapsed-to-a-column) | Scrolling a mod panel jumped back and help collapsed to a column | tool | fixed |
+| [PF-190](#pf-190-crimson-frame-stacked-controls-across-a-wide-panel) | Crimson Frame stacked controls across a wide panel | tool | fixed |
+| [PF-191](#pf-191-designer-forgot-the-game-display-and-controls-blended-into-panels) | Designer forgot the game display and controls blended into panels | tool | fixed |
+| [PF-192](#pf-192-open-designer-kept-the-old-theme-and-push-live-reported-an-unknown-operation) | Open Designer kept the old theme and Push Live reported an unknown operation | tool | fixed |
 
 Kinds: **layout** (struct offsets, row sizes, slots), **value** (an ID got the wrong address), **contract** (registers, arguments or meaning), **hook** (the hook manager), **tool** (CDAL's own tools), **process** (how we work), **other mod** (a clash with, or a bug in, another mod or loader).
 
@@ -2660,3 +2667,94 @@ Recompose active hooks after restoring persistent tweaks, propagate refused sett
 - **Fix or workaround:** Replaced ID 652 `sig[3]` with a `.text`-bracketed recipe anchoring in `TrocTrMotionTypeChangeToDynamicReq::Receive` (`+0x540`), unwinding via `func_start`, stepping `-0x540` to the `E9` thunk, and verifying both the adjacent `E9` thunk at `+0x2D0` and the immediately preceding receiver prologue at `-0x230` (verified across 1.0.0.3392 through 1.0.0.3576, 1.0.0.3999, 1.0.0.4014, and 1.0.0.4090). Added dedicated offset ID `6670` (`ClientRequest::SetFieldTimePacketKind`) extracting the `uint16_t` packet kind directly from `ClientRequest::SetFieldTime` (ID 651) and cross-checked against `+0xC` of the `pa::TrocTrSetFieldTimeReq` descriptor across 12 builds (`0x084D` on 2976, `0x08B3` on 3392-3576, `0x0AA8` on 3999/4014/4090).
 - **Check that catches it now:** Offline signature verification across all 12 local builds confirms both ID 652 `sig[3]` (11 builds from 1.0.0.3392 through 1.0.0.4090, failing closed on 1.0.0.2976) and ID 6670's three signatures (12 of 12 builds agreeing with descriptor `+0xC`).
 - **Lessons:** Avoid walking `.rdata` vtable-to-vtable offsets across unrelated classes when `.text` bracketing is available, and always run a signature's full `ops` recipe rather than scanning its raw `pattern` bytes alone.
+
+### PF-186: Companion preview diverged from BSX controls and clipped large layouts
+
+- **Status:** fixed
+- **Kind:** tool
+- **Reported:** 2026-12-20, while editing an overlay for higher-resolution displays.
+- **Builds:** all builds.
+- **IDs:** none
+- **What broke:** The editor could show a different layout from the game. Authors had difficulty moving buttons independently or moving a whole window above 1080p. Two brand rows and a large banner competed with the mod name. A preset could show the wrong percentage. Switching Lens to a light theme left pale text on white and dark controls on a dark plate.
+- **Root cause:** A separate sketch estimated bounds. The native tool was optional. Dragging depended on the host's file drop behavior, grouped controls could swallow a click, and a fixed window could clip scaled controls. At 75% Companion zoom and 150% BSX scale, pointer offsets were in viewport pixels while the canvas used layout pixels. Grabbing a button could move the window. Each host built its own header. Formatting could treat a fraction as an integer. Templates baked in dark colors while the editor changed only part of the palette.
+- **Fix or workaround:** Bundle the renderer, measure native items and replay local input. Capture the pointer on drag. Convert pointer positions, insertions and pen input to local layout units before applying the canvas and overlay scales. Use stable IDs for individual layers, honor document state and render the same header on all native paths. Keep the 2048-pixel image import cap separate from the 7680×4320 framebuffer. Resolve linked paints in the shared parser and select readable ink for filled controls. Preserve edited colors.
+- **Check that catches it now:** `bsx_overlay_snap_smoke` reads PNGs and tests dials, meters, charts and overlapping buttons in a standalone surface and a player page. `native_designer` exercises the authoring tools. Run `npm run test:designer` in `studio/app` to check mixed zoom, resizing and document edits. Check the title, plate and sliders in Lens under Studio Light. Drag Reset view in Photo mode at 75% Companion zoom and 150% BSX scale. Only the button should move. With **Move UI** the panel should follow.
+- **Lessons:** Verify pixels and input together. Live-game behavior still needs a game test.
+
+### PF-187: Custom UI Showcase opened over the game at startup
+
+- **Status:** fixed
+- **Kind:** tool
+- **Reported:** 2026-12-20, while testing Crimson Frame with the sample installed.
+- **Builds:** all builds.
+- **IDs:** none
+- **What broke:** A sample drawer and charge ring appeared over the game before the player opened the overlay.
+- **Root cause:** The showcase mounted visible surfaces and explicitly opened the drawer and ring. The overlay's StartOpen setting controls only the main window.
+- **Fix or workaround:** The sample mounts all surfaces hidden. The player opens the controls or wheel by shortcut and enables the ring separately. Move older copies of `custom_ui_showcase` out of `BSX/scripts` while the game is closed.
+- **Check that catches it now:** `bsx_lua_custom_ui` checks startup, explicit opt-in and reset. Verify that mounting the document draws nothing until a shortcut is pressed.
+- **Lessons:** Set initial visibility on the surfaces themselves so the first frame also stays clear.
+
+### PF-188: Crimson Frame hid list entries and opened separate panel windows
+
+- **Status:** fixed
+- **Kind:** tool
+- **Reported:** 2026-12-20, while using Crimson Frame on an ultrawide display.
+- **Builds:** all builds.
+- **IDs:** none
+- **What broke:** The pose pack list showed about three entries across a wide empty panel. A detached mod could lose its player page or open several windows. Playing with the controls visible was difficult. Passive switches could lose their layout slots.
+- **Root cause:** Fixed list heights ignored available space. Two window paths handled the same mod differently. Visibility and input capture were coupled. Some disabled controls skipped the item that reserved their space.
+- **Fix or workaround:** Keep all tabs in a single mod window. Let lists share the width and use the available height. Separate passive drawing from input capture and preserve disabled item geometry. Pin & Play gives controls back to the game. The overlay key edits the same tab.
+- **Check that catches it now:** Run bsx_overlay_model and bsx_overlay_snap_smoke. Compare the two switches and slider in edit and play at 3440×1440. Check paired and stacked list bounds. In game, test movement with Free Cam enabled, return to editing and hide the window.
+- **Lessons:** Test the saved placement and the input owner as well as the first frame.
+
+### PF-189: Scrolling a mod panel jumped back and help collapsed to a column
+
+- **Status:** fixed
+- **Kind:** tool
+- **Reported:** 2026-12-20, Crimson Frame and Havok settings.
+- **Builds:** all builds.
+- **IDs:** none
+- **What broke:** The wheel moved the pose browser briefly, then the panel returned to the top. Havok help could show one or two letters per line. Adjacent settings were hard to follow across the panel.
+- **Root cause:** The native layout subtracted vertical scroll a second time from the available space. This shortened the list and removed the scroll range. Tooltip text inherited a wrap limit from a window that was still sizing itself.
+- **Fix or workaround:** Use the available region directly. Hand wheel steps at a list boundary to the enclosing panel. Limit help width by font size and viewport. Paint optional hairlines in the gaps between setting rows.
+- **Check that catches it now:** Run bsx_overlay_snap_smoke, bsx_overlay_interaction_tests and npm run test:designer. Repeat down and up wheel gestures with fields after the list. Check the settled offset, tooltip size and saved divider properties.
+- **Lessons:** Measure several frames after a wheel event. Verify automatic text sizing outside the panel layout.
+
+### PF-190: Crimson Frame stacked controls across a wide panel
+
+- **Status:** fixed
+- **Kind:** tool
+- **Reported:** 2026-12-20, Crimson Frame and UI Designer.
+- **Builds:** all builds.
+- **IDs:** none
+- **What broke:** The camera controls formed a long strip and pose tools stayed below the catalog even with spare width. Other mods needed per-mod setup even when their sections or independent settings would fit side by side. A window near the split could alternate layouts as a scrollbar appeared.
+- **Root cause:** Grids had a fixed count and the original panel arranged individual controls without measuring whole sections. Expanding groups can consume the width of a scrollbar.
+- **Fix or workaround:** Reflow grids and rows at their configured minimum. Default to automatic columns on standard panels. Recognize implicit section endings and group settings with their tooltips. Budget for a scrollbar before placing sections and keep their IDs stable through a resize.
+- **Check that catches it now:** Run bsx_overlay_snap_smoke and npm run test:designer. Drag the native window narrow and wide again. Check bounds at different scales and preserve a collapsed section.
+- **Lessons:** Measure the inside of the panel and test both directions through a breakpoint.
+
+### PF-191: Designer forgot the game display and controls blended into panels
+
+- **Status:** fixed
+- **Kind:** tool
+- **Reported:** 2026-12-20, UI Designer and Havok Test Arena.
+- **Builds:** all builds.
+- **IDs:** none
+- **What broke:** An ultrawide player had to set the preview size on each launch. Action buttons looked like labels, and some hovered controls lost contrast.
+- **Root cause:** The canvas started at a fixed size. BSX stored menu geometry without a separate display size. Flat widgets suppressed borders and reused panel fills.
+- **Fix or workaround:** Save the settled viewport separately. Read it and the overlay preferences on entry. Fall back to a successful Detached presentation or the primary monitor. Give controls distinct fills, strokes and readable interaction states.
+- **Check that catches it now:** Run designer_reads_viewport_separately_from_window_and_tracks_scale, bsx_overlay_snap_smoke and npm run test:designer. Check a narrow hub on an ultrawide display and test **Display → Match game** after a manual preview.
+- **Lessons:** Keep window bounds, render size, UI scale and canvas zoom separate. Test control states against their surrounding surfaces.
+
+### PF-192: Open Designer kept the old theme and Push Live reported an unknown operation
+
+- **Status:** fixed
+- **Kind:** tool
+- **Reported:** 2026-12-20, UI Designer and Crimson Frame.
+- **Builds:** all builds.
+- **IDs:** none
+- **What broke:** The game theme changed only after reentering Designer. Push Live showed `unknown op: ui_skin_push` even after a skin was saved.
+- **Root cause:** The canvas read display preferences only on entry. The installed Lua bridge predated skin operations. Designer discarded the disk save outcome when the bridge rejected the operation.
+- **Fix or workaround:** Refresh the theme on focus and while visible. Keep fixed previews independent. Report the overlay's file reload path for an unsupported operation after a successful save. Preserve other errors.
+- **Check that catches it now:** Run npm run test:designer, designer_tracks_in_game_theme_edits_without_resetting_on_incomplete_writes and bsx_overlay_model. Cover both a thrown bridge error and a structured rejection.
+- **Lessons:** A connected bridge need not implement every operation. Distinguish a saved file from a direct acknowledgement.

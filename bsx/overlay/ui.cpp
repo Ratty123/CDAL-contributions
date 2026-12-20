@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-CDAL-BSX-Source-Available-1.0
 #include "overlay.hpp"
+#include "camera_studio.hpp"
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -206,8 +207,16 @@ void handle_overlay_command(App& a, std::string_view cmd) {
         a.style_dirty.store(true, std::memory_order_relaxed);
         return;
     }
+    if (cmd == "@player_view" || cmd == "@advanced_view") {
+        a.config.show_dev_tabs = cmd == "@advanced_view";
+        a.active_tab = 1;
+        a.mods_stacked_view = false;
+        a.pending_show_dev_tabs_save.store(true, std::memory_order_relaxed);
+        return;
+    }
     if (cmd == "@dev_tabs_toggle") {
         a.config.show_dev_tabs = !a.config.show_dev_tabs;
+        if (!a.config.show_dev_tabs) a.mods_stacked_view = false;
         a.pending_show_dev_tabs_save.store(true, std::memory_order_relaxed);
         return;
     }
@@ -239,22 +248,68 @@ void handle_overlay_command(App& a, std::string_view cmd) {
     }
     if (cmd.rfind("@solo_mode:", 0) == 0) {
         const std::string owner(cmd.substr(11));
-        if (!owner.empty()) {
-            if (a.solo_owners.erase(owner) > 0) {
-                a.open_solo_owners.erase(owner);
-            } else {
-                a.solo_owners.insert(owner);
-                a.popout_owners.erase(owner);
-                a.open_solo_owners.insert(owner);
+        if (owner.empty()) return;
+        if (a.is_owner_solo_effective(owner)) {
+            a.solo_owners.erase(owner);
+            a.play_owners.erase(owner);
+            a.open_solo_owners.erase(owner);
+            a.hub_owners.insert(owner);
+            a.skin_solo_dismissed.insert(owner);
+            a.selected_mod_owner = owner;
+            a.mods_stacked_view = false;
+            a.active_tab = 1;
+            a.solo_show_main = true;
+            a.open = true;
+            a.play_through = false;
+        } else {
+            a.hub_owners.erase(owner);
+            a.solo_owners.insert(owner);
+            a.skin_solo_dismissed.erase(owner);
+            a.open_solo_owners.insert(owner);
+            if (a.active_tab == 1) {
+                a.open = false;
+                a.play_through = false;
             }
-            a.sync_surface_flags();
-            a.hud_positions_dirty = true;
         }
+        a.hud_positions_dirty = true;
+        a.clear_input = true;
+        a.sync_surface_flags();
+        return;
+    }
+    if (cmd == "@solo_resume") {
+        a.open = false;
+        a.play_through = false;
+        a.has_interactive_solo = false;
+        a.capturing_hotkey = false;
+        a.capture_is_overlay_toggle = false;
+        a.capture_mod_hotkey_owner.clear();
+        a.clear_input = true;
+        return;
+    }
+    if (cmd.rfind("@solo_play:", 0) == 0) {
+        const std::string owner(cmd.substr(11));
+        if (owner.empty() || !a.is_owner_solo_effective(owner)) return;
+        if (!a.play_owners.erase(owner)) {
+            // Pin this window independently of Keep Visible on the main menu.
+            a.solo_owners.insert(owner);
+            a.play_owners.insert(owner);
+            a.has_interactive_solo = false;
+            a.open_solo_owners.insert(owner);
+            a.open = false;
+            a.play_through = false;
+        }
+        a.capturing_hotkey = false;
+        a.capture_is_overlay_toggle = false;
+        a.capture_mod_hotkey_owner.clear();
+        a.clear_input = true;
+        a.hud_positions_dirty = true;
+        a.sync_surface_flags();
         return;
     }
     if (cmd.rfind("@solo_open:", 0) == 0) {
         const std::string owner(cmd.substr(11));
         if (!owner.empty()) {
+            a.skin_solo_dismissed.erase(owner);
             a.open_solo_owners.insert(owner);
             a.sync_surface_flags();
             a.force_refresh.store(true, std::memory_order_release);
@@ -266,6 +321,7 @@ void handle_overlay_command(App& a, std::string_view cmd) {
         const std::string owner(cmd.substr(12));
         if (!owner.empty()) {
             a.open_solo_owners.erase(owner);
+            a.skin_solo_dismissed.insert(owner);
             a.sync_surface_flags();
             a.clear_input.store(true, std::memory_order_relaxed);
         }
@@ -274,11 +330,24 @@ void handle_overlay_command(App& a, std::string_view cmd) {
     if (cmd.rfind("@solo_toggle:", 0) == 0) {
         const std::string owner(cmd.substr(13));
         if (!owner.empty()) {
-            if (!a.open_solo_owners.erase(owner)) {
+            const auto sk = a.ui_skins.find(owner);
+            const bool skin_solo = sk && sk->enabled && sk->window.mode == UiSkinWindowMode::Solo;
+            const bool is_open_now = a.open_solo_owners.count(owner) > 0 ||
+                (skin_solo && a.open.load(std::memory_order_relaxed) && a.skin_solo_dismissed.count(owner) == 0);
+            if (is_open_now) {
+                a.open_solo_owners.erase(owner);
+                if (skin_solo) a.skin_solo_dismissed.insert(owner);
+            } else {
+                a.skin_solo_dismissed.erase(owner);
                 a.open_solo_owners.insert(owner);
+                if (a.active_tab == 1) {
+                    a.open = false;
+                    a.play_through = false;
+                }
                 a.force_refresh.store(true, std::memory_order_release);
             }
             a.sync_surface_flags();
+            if (!is_open_now && !a.open && a.pinned_solo_visible) a.has_interactive_solo = true;
             a.clear_input.store(true, std::memory_order_relaxed);
         }
         return;
@@ -319,19 +388,6 @@ void handle_overlay_command(App& a, std::string_view cmd) {
             const std::string doc_id(rest.substr(p1 + 1, p2 - (p1 + 1)));
             const std::string surf_id(rest.substr(p2 + 1));
             (void)a.custom_ui.toggle_surface_visible(owner.c_str(), doc_id.c_str(), surf_id.c_str());
-        }
-        return;
-    }
-    if (cmd.rfind("@popout_toggle:", 0) == 0) {
-        const std::string owner(cmd.substr(15));
-        if (!owner.empty()) {
-            if (!a.popout_owners.erase(owner)) {
-                a.popout_owners.insert(owner);
-                a.solo_owners.erase(owner);
-                a.open_solo_owners.erase(owner);
-            }
-            a.hud_positions_dirty = true;
-            a.sync_surface_flags();
         }
         return;
     }
@@ -765,6 +821,27 @@ bool canonical_overlay_toggle_name(std::string_view key, std::string& canonical_
     return false;
 }
 
+// Do not consume the same chord as the mod's own action (e.g. F9 Free Cam),
+// the main overlay, or a different window. Preserve the previous working key.
+static std::string window_key_conflict(const App& a, const std::string& owner, const std::string& chord) {
+    const auto key = normalize_hotkey_key(chord);
+    const auto toggle = toggle_key_name(a.config.toggle_key);
+    if (key == normalize_hotkey_key(toggle) || key == normalize_hotkey_key("Shift+" + toggle))
+        return tr(a.locale.display_index, StrId::HotkeysSectionCore);
+    for (const auto& [other, hk] : a.mod_hotkeys) {
+        if (other != owner && key == normalize_hotkey_key(hk)) return safe_label(other);
+    }
+    for (const auto& p : a.model.script_panels) {
+        const auto count = (std::min)(p.widget_count, uint32_t(BSX_LUA_UI_V6_MAX_WIDGETS));
+        for (uint32_t i = 0; i < count; ++i) {
+            const auto& w = p.widgets[i];
+            if (w.kind == BSX_LUA_UI_HOTKEY && key == normalize_hotkey_key(w.text_value))
+                return safe_label(p.owner) + " / " + safe_label(w.label);
+        }
+    }
+    return {};
+}
+
 void poll_active_hotkey_capture(App& a, const WidgetsV1& ui) {
     if (!a.capturing_hotkey || !ui.poll_hotkey_capture) return;
     char buf[64]{};
@@ -824,7 +901,11 @@ void poll_active_hotkey_capture(App& a, const WidgetsV1& ui) {
     }
     if (!a.capture_mod_hotkey_owner.empty()) {
         const std::string canon = canonical_hotkey_chord(buf);
-        if (!canon.empty()) {
+        a.notice_owner = a.capture_mod_hotkey_owner;
+        const auto conflict = canon.empty() ? std::string{} : window_key_conflict(a, a.notice_owner, canon);
+        if (!conflict.empty()) {
+            a.mod_hotkey_notice = canon + " " + tr_fmt(a.locale.display_index, StrId::HotkeysConflictTip, {{"others", conflict}});
+        } else if (!canon.empty()) {
             a.mod_hotkeys[a.capture_mod_hotkey_owner] = canon;
             a.mod_hotkeys_dirty = true;
             a.hud_positions_dirty = true;
@@ -861,12 +942,12 @@ void poll_active_hotkey_capture(App& a, const WidgetsV1& ui) {
 }
 
 inline void show_live_tooltip(const WidgetsV1& ui, std::string_view tip) {
-    if (tip.empty()) return;
-    if (ui.is_item_hovered && ui.begin_tooltip && ui.end_tooltip && ui.is_item_hovered()) {
-        if (ui.begin_tooltip()) {
-            ui.text(std::string(tip).c_str());
-            ui.end_tooltip();
-        }
+    if (tip.empty() || !ui.is_item_hovered || !ui.is_item_hovered()) return;
+    if (ui.help_text) {
+        ui.help_text(std::string(tip).c_str());
+    } else if (ui.begin_tooltip && ui.end_tooltip && ui.begin_tooltip()) {
+        ui.text(std::string(tip).c_str());
+        ui.end_tooltip();
     }
 }
 
@@ -878,18 +959,396 @@ struct UiScope {
     bool row_started = false;
     int pushed_colors = 0;
     bool disabled_flag = false;
+    bool hidden = false;
 };
+
+struct SkinStyleCounts {
+    int colors = 0;
+    int vars = 0;
+    bool font_scaled = false;
+};
+
+void skin_shade_rgba(const float (&src)[4], float delta, float (&dst)[4]) noexcept {
+    for (int i = 0; i < 3; ++i) {
+        const float v = src[i] + delta;
+        dst[i] = v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v);
+    }
+    dst[3] = src[3];
+}
+
+void skin_color_to_arr(const UiColor& c, float (&dst)[4]) noexcept {
+    dst[0] = std::clamp(c.r, 0.0f, 1.0f);
+    dst[1] = std::clamp(c.g, 0.0f, 1.0f);
+    dst[2] = std::clamp(c.b, 0.0f, 1.0f);
+    dst[3] = std::clamp(c.a, 0.0f, 1.0f);
+}
+
+int push_skin_colors(const WidgetsV1& ui, const UiSkinStyle& st, bool include_window) {
+    if (!ui.push_style_color || !ui.pop_style_color) return 0;
+    int pushed = 0;
+    auto push_c = [&](int idx, const float (&col)[4]) {
+        ui.push_style_color(idx, col);
+        ++pushed;
+    };
+    if (st.accent.set) {
+        float acc[4]{}, btn[4]{}, hov[4]{}, act[4]{}, tab_idle[4]{}, tab_hov[4]{}, tab_sel[4]{};
+        skin_color_to_arr(st.accent, acc);
+        for (int i = 0; i < 3; ++i) {
+            btn[i] = 0.13f + 0.30f * acc[i];
+            tab_idle[i] = 0.09f + 0.18f * acc[i];
+            tab_sel[i] = 0.12f + 0.62f * acc[i];
+        }
+        btn[3] = 0.92f;
+        tab_idle[3] = 1.0f;
+        tab_sel[3] = 1.0f;
+        skin_shade_rgba(acc, 0.08f, hov);
+        skin_shade_rgba(acc, 0.14f, act);
+        skin_shade_rgba(acc, 0.05f, tab_hov);
+        push_c(BSX_LUA_UI_COLOR_BUTTON, btn);
+        push_c(BSX_LUA_UI_COLOR_BUTTON_HOVERED, hov);
+        push_c(BSX_LUA_UI_COLOR_BUTTON_ACTIVE, act);
+        push_c(BSX_LUA_UI_COLOR_HEADER_HOVERED, hov);
+        push_c(BSX_LUA_UI_COLOR_HEADER_ACTIVE, act);
+        if (!st.check_mark.set) push_c(BSX_LUA_UI_COLOR_CHECK_MARK, acc);
+        if (!st.slider_grab.set) {
+            push_c(BSX_LUA_UI_COLOR_SLIDER_GRAB, acc);
+            push_c(BSX_LUA_UI_COLOR_SLIDER_GRAB_ACTIVE, act);
+        }
+        if (!st.tab.set) {
+            push_c(BSX_LUA_UI_COLOR_TAB, tab_idle);
+            push_c(BSX_LUA_UI_COLOR_TAB_HOVERED, tab_hov);
+            push_c(BSX_LUA_UI_COLOR_TAB_ACTIVE, tab_sel);
+        }
+        if (!st.header.set) push_c(BSX_LUA_UI_COLOR_HEADER, acc);
+    }
+    if (st.header.set) {
+        float col[4]{};
+        skin_color_to_arr(st.header, col);
+        push_c(BSX_LUA_UI_COLOR_HEADER, col);
+    }
+    if (st.child_bg.set) {
+        float col[4]{};
+        skin_color_to_arr(st.child_bg, col);
+        push_c(BSX_LUA_UI_COLOR_CHILD_BG, col);
+    }
+    if (st.frame_bg.set) {
+        float col[4]{}, hov[4]{}, act[4]{};
+        skin_color_to_arr(st.frame_bg, col);
+        skin_shade_rgba(col, 0.04f, hov);
+        skin_shade_rgba(col, 0.08f, act);
+        push_c(BSX_LUA_UI_COLOR_FRAME_BG, col);
+        push_c(kOverlayColorFrameBgHovered, hov);
+        push_c(kOverlayColorFrameBgActive, act);
+    }
+    if (st.text.set) {
+        float col[4]{};
+        skin_color_to_arr(st.text, col);
+        push_c(BSX_LUA_UI_COLOR_TEXT, col);
+    }
+    if (st.text_muted.set) {
+        float col[4]{};
+        skin_color_to_arr(st.text_muted, col);
+        push_c(BSX_LUA_UI_COLOR_TEXT_DISABLED, col);
+    }
+    if (st.border.set) {
+        float col[4]{};
+        skin_color_to_arr(st.border, col);
+        push_c(BSX_LUA_UI_COLOR_BORDER, col);
+        push_c(kOverlayColorSeparator, col);
+    }
+    if (st.window_bg.set) {
+        float col[4]{};
+        skin_color_to_arr(st.window_bg, col);
+        push_c(BSX_LUA_UI_COLOR_WINDOW_BG, col);
+        if (include_window) push_c(kOverlayColorPopupBg, col);
+    }
+    if (st.title_bg.set) {
+        float col[4]{};
+        skin_color_to_arr(st.title_bg, col);
+        push_c(BSX_LUA_UI_COLOR_TITLE_BG_ACTIVE, col);
+        push_c(kOverlayColorTitleBg, col);
+    }
+    if (st.check_mark.set) {
+        float col[4]{};
+        skin_color_to_arr(st.check_mark, col);
+        push_c(BSX_LUA_UI_COLOR_CHECK_MARK, col);
+    }
+    if (st.slider_grab.set) {
+        float col[4]{}, act[4]{};
+        skin_color_to_arr(st.slider_grab, col);
+        skin_shade_rgba(col, 0.12f, act);
+        push_c(BSX_LUA_UI_COLOR_SLIDER_GRAB, col);
+        push_c(BSX_LUA_UI_COLOR_SLIDER_GRAB_ACTIVE, act);
+    }
+    if (st.tab.set) {
+        float col[4]{}, hov[4]{}, sel[4]{};
+        skin_color_to_arr(st.tab, col);
+        skin_shade_rgba(col, 0.08f, hov);
+        skin_shade_rgba(col, 0.16f, sel);
+        push_c(BSX_LUA_UI_COLOR_TAB, col);
+        push_c(BSX_LUA_UI_COLOR_TAB_HOVERED, hov);
+        push_c(BSX_LUA_UI_COLOR_TAB_ACTIVE, sel);
+    }
+    return pushed;
+}
+
+int push_skin_vars(const WidgetsV1& ui, const UiSkinStyle& st, float ui_scale, bool include_window) {
+    if (!ui.pop_style_var) return 0;
+    const float s = std::clamp(ui_scale, 0.85f, 2.0f);
+    int pushed = 0;
+    if (ui.push_style_var_float) {
+        auto push_f = [&](OverlayStyleVar v, float val) {
+            ui.push_style_var_float(static_cast<int>(v), val);
+            ++pushed;
+        };
+        if (st.radius.has_value()) {
+            const float r = std::round((*st.radius) * s);
+            if (include_window) push_f(OverlayStyleVar::WindowRounding, r);
+            push_f(OverlayStyleVar::ChildRounding, r);
+            push_f(OverlayStyleVar::FrameRounding, r);
+            push_f(OverlayStyleVar::PopupRounding, r);
+            push_f(OverlayStyleVar::GrabRounding, r);
+            push_f(OverlayStyleVar::TabRounding, r);
+            push_f(OverlayStyleVar::ScrollbarRounding, r);
+        }
+        if (st.border_width.has_value()) {
+            const float bw = *st.border_width;
+            if (include_window) push_f(OverlayStyleVar::WindowBorderSize, bw);
+            push_f(OverlayStyleVar::ChildBorderSize, bw);
+            push_f(OverlayStyleVar::FrameBorderSize, bw);
+        }
+    }
+    if (ui.push_style_var_vec2) {
+        auto push_v = [&](OverlayStyleVar v, float x, float y) {
+            ui.push_style_var_vec2(static_cast<int>(v), x, y);
+            ++pushed;
+        };
+        if (st.padding_x.has_value() || st.padding_y.has_value()) {
+            const float px = std::round(st.padding_x.value_or(12.0f) * s);
+            const float py = std::round(st.padding_y.value_or(10.0f) * s);
+            push_v(OverlayStyleVar::WindowPadding, px, py);
+        }
+        if (st.spacing_x.has_value() || st.spacing_y.has_value()) {
+            const float sx = std::round(st.spacing_x.value_or(8.0f) * s);
+            const float sy = std::round(st.spacing_y.value_or(6.0f) * s);
+            push_v(OverlayStyleVar::ItemSpacing, sx, sy);
+        }
+        if (st.frame_padding_x.has_value() || st.frame_padding_y.has_value()) {
+            const float fx = std::round(st.frame_padding_x.value_or(8.0f) * s);
+            const float fy = std::round(st.frame_padding_y.value_or(5.0f) * s);
+            push_v(OverlayStyleVar::FramePadding, fx, fy);
+        }
+    }
+    return pushed;
+}
+
+SkinStyleCounts push_skin_window_style(const WidgetsV1& ui, const UiSkin& skin, float ui_scale) {
+    SkinStyleCounts sc{};
+    if (!skin.enabled) return sc;
+    sc.colors = push_skin_colors(ui, skin.style, true);
+    sc.vars = push_skin_vars(ui, skin.style, ui_scale, true);
+    return sc;
+}
+
+SkinStyleCounts push_skin_panel_style(const WidgetsV1& ui, const UiSkin& skin, float ui_scale) {
+    SkinStyleCounts sc{};
+    if (!skin.enabled) return sc;
+    sc.colors = push_skin_colors(ui, skin.style, false);
+    sc.vars = push_skin_vars(ui, skin.style, ui_scale, false);
+    if (skin.style.font_scale.has_value() && ui.set_window_font_scale) {
+        ui.set_window_font_scale(*skin.style.font_scale);
+        sc.font_scaled = true;
+    }
+    return sc;
+}
+
+void pop_skin_style(const WidgetsV1& ui, const SkinStyleCounts& sc) {
+    if (sc.font_scaled && ui.set_window_font_scale) ui.set_window_font_scale(1.0f);
+    if (sc.vars > 0 && ui.pop_style_var) ui.pop_style_var(sc.vars);
+    if (sc.colors > 0 && ui.pop_style_color) ui.pop_style_color(sc.colors);
+}
+
+int push_widget_accent(const WidgetsV1& ui, RetainedKind k, const UiWidgetSkin* ov) {
+    if (!ov || !ov->accent.set || !ui.push_style_color || !ui.pop_style_color) return 0;
+    float acc[4]{}, hov[4]{}, act[4]{};
+    skin_color_to_arr(ov->accent, acc);
+    skin_shade_rgba(acc, 0.08f, hov);
+    skin_shade_rgba(acc, 0.14f, act);
+    switch (k) {
+    case RetainedKind::Text:
+    case RetainedKind::TextWrapped:
+    case RetainedKind::ColoredText:
+    case RetainedKind::SeparatorText:
+    case RetainedKind::FormRow:
+        ui.push_style_color(BSX_LUA_UI_COLOR_TEXT, acc);
+        return 1;
+    case RetainedKind::Button:
+    case RetainedKind::Hotkey:
+        ui.push_style_color(BSX_LUA_UI_COLOR_BUTTON, acc);
+        ui.push_style_color(BSX_LUA_UI_COLOR_BUTTON_HOVERED, hov);
+        ui.push_style_color(BSX_LUA_UI_COLOR_BUTTON_ACTIVE, act);
+        return 3;
+    case RetainedKind::Checkbox:
+        ui.push_style_color(BSX_LUA_UI_COLOR_CHECK_MARK, acc);
+        return 1;
+    case RetainedKind::Slider:
+    case RetainedKind::DragFloat:
+        ui.push_style_color(BSX_LUA_UI_COLOR_SLIDER_GRAB, acc);
+        ui.push_style_color(BSX_LUA_UI_COLOR_SLIDER_GRAB_ACTIVE, act);
+        return 2;
+    case RetainedKind::Section:
+    case RetainedKind::TreeNode:
+    case RetainedKind::Combo:
+    case RetainedKind::ListBox:
+        ui.push_style_color(BSX_LUA_UI_COLOR_HEADER, acc);
+        ui.push_style_color(BSX_LUA_UI_COLOR_HEADER_HOVERED, hov);
+        ui.push_style_color(BSX_LUA_UI_COLOR_HEADER_ACTIVE, act);
+        return 3;
+    case RetainedKind::TabItem:
+        ui.push_style_color(BSX_LUA_UI_COLOR_TAB, acc);
+        ui.push_style_color(BSX_LUA_UI_COLOR_TAB_HOVERED, hov);
+        ui.push_style_color(BSX_LUA_UI_COLOR_TAB_ACTIVE, act);
+        return 3;
+    case RetainedKind::Progress:
+        ui.push_style_color(kOverlayColorPlotHistogram, acc);
+        return 1;
+    default:
+        ui.push_style_color(BSX_LUA_UI_COLOR_BORDER, acc);
+        return 1;
+    }
+}
+
+std::string apply_widget_label_override(std::string_view raw_label, const UiWidgetSkin* ov, bool preserve_id_suffix) {
+    if (!ov || !ov->label || ov->label->empty()) {
+        return safe_label(raw_label);
+    }
+    std::string vis = safe_label(*ov->label);
+    if (!preserve_id_suffix) return vis;
+    const size_t pos = raw_label.find("##");
+    if (pos == std::string_view::npos) return vis;
+    vis += "##";
+    const std::string_view id_part = raw_label.substr(pos + 2);
+    for (char ch : id_part) {
+        vis.push_back(static_cast<unsigned char>(ch) < 32 ? ' ' : ch);
+    }
+    return vis;
+}
+
+// Group whole sections without changing widget order or IDs. Section headers
+// implicitly close their predecessor, just as in the retained widget loop.
+struct SectionColumns {
+    std::vector<uint32_t> starts;
+    uint32_t end = 0;
+    int count = 1;
+    float first = 0;
+    bool browser = false;
+};
+
+constexpr float default_section_width = 340.f;
+
+static int column_count(float width, float first, float minimum, size_t groups) {
+    int count = 1;
+    while (count < 3 && count < int(groups) && width >= first + count * (minimum + 14.f))
+        ++count;
+    return count;
+}
+
+template<typename KindAt>
+SectionColumns section_columns(uint32_t begin, uint32_t n, KindAt kind,
+                               const std::vector<const UiWidgetSkin*>& overrides,
+                               float width, float minimum) {
+    struct Group { uint32_t start; int rows; };
+    SectionColumns result;
+    std::vector<Group> groups;
+    bool inside = false, prefix_list = false;
+    for (uint32_t i = begin; i < n; ++i) {
+        const auto* style = overrides.empty() ? nullptr : overrides[i];
+        if (style && (style->width || style->offset_x || style->offset_y)) return {};
+        const auto k = kind(i);
+        if (k == RetainedKind::TabItem || k == RetainedKind::EndTabItem || k == RetainedKind::EndTabBar) {
+            n = i;
+            break;
+        }
+        switch (k) {
+        case RetainedKind::Section:
+            if (style && style->hidden) return {};
+            if (groups.empty() && prefix_list) groups.push_back({begin, 10});
+            groups.push_back({i, 1});
+            inside = true;
+            break;
+        case RetainedKind::EndSection:
+            if (!inside) return {};
+            inside = false;
+            result.end = i + 1;
+            break;
+        case RetainedKind::TabBar: case RetainedKind::BeginChild: case RetainedKind::EndChild:
+        case RetainedKind::BeginTable: case RetainedKind::EndTable: case RetainedKind::BeginForm:
+        case RetainedKind::EndForm: case RetainedKind::TreeNode: case RetainedKind::EndTreeNode:
+        case RetainedKind::PushStyleColor: case RetainedKind::PopStyleColor: case RetainedKind::SetWidth:
+        case RetainedKind::BeginDisabled: case RetainedKind::EndDisabled:
+        case RetainedKind::Indent: case RetainedKind::Unindent:
+            return {};
+        default:
+            if (style && style->hidden) break;
+            if (k == RetainedKind::ListBox) {
+                if (groups.empty()) prefix_list = true;
+                if (groups.size() <= 1 && i + 1 < n && kind(i + 1) == RetainedKind::ListBox)
+                    result.browser = true;
+            }
+            if (inside && k != RetainedKind::Tooltip && k != RetainedKind::SameLine &&
+                (i == begin || kind(i - 1) != RetainedKind::SameLine))
+                groups.back().rows += k == RetainedKind::ListBox ? 9 : 1;
+        }
+    }
+    if (groups.size() < 2) return {};
+    // End the table before a shared footer (e.g. Reset / Save in an MCM).
+    if (inside) result.end = n;
+    const float lead = (std::max)(minimum, result.browser ? 458.f : prefix_list ? 380.f : 0.f);
+    result.count = column_count(width, lead, minimum, groups.size());
+    const bool wide_first = result.browser || prefix_list;
+    if (wide_first && result.count > 1) {
+        const float space = width - (result.count - 1) * (minimum + 14.f);
+        result.first = std::clamp(width * (result.count == 2 ? .6f : .44f), lead, (std::max)(space, lead));
+    }
+    // Balance by estimated row count, independently of expansion state, so
+    // opening a section doesn't unexpectedly move the others between columns.
+    int rows = 0;
+    for (const auto& g : groups) rows += g.rows;
+    size_t index = 0;
+    for (int c = 0; c < result.count; ++c) {
+        const auto& group = groups[index++];
+        result.starts.push_back(group.start);
+        const int left = result.count - c;
+        int taken = group.rows;
+        if (c || !wide_first) {
+            while (index + (left - 1) < groups.size() &&
+                   (2 * taken + groups[index].rows) * left <= 2 * rows)
+                taken += groups[index++].rows;
+        }
+        rows -= taken;
+    }
+    return result;
+}
 
 template<typename WidgetT>
 void draw_retained_widgets(App& a, const WidgetsV1& ui, uint64_t panel_id,
                            WidgetT* widgets, uint32_t widget_count,
-                           uint32_t max_widgets, bool is_native, bool read_only = false) {
+                           uint32_t max_widgets, bool is_native, bool read_only = false,
+                           const UiSkin* skin = nullptr) {
     const uint64_t saved_rec_panel = rec_panel_id;
     if (read_only) rec_panel_id = 0;
     std::vector<UiScope> scopes;
     int pushed_colors = 0;
+    const bool use_widget_skin = skin && skin->enabled && !skin->widgets.empty();
+    const bool overlap = use_widget_skin && ui.allow_overlap && std::any_of(skin->widgets.begin(),
+        skin->widgets.end(), [](const auto& entry) {
+            return entry.second.offset_x.value_or(0.0f) != 0 || entry.second.offset_y.value_or(0.0f) != 0;
+        });
+    std::map<std::string, uint32_t> skin_key_counts;
+    bool prev_widget_hidden = false;
     const auto all_visible = [&]() noexcept {
         for (const auto& sc : scopes) {
+            if (sc.hidden) return false;
             if (sc.kind == UiScope::Disabled) continue;
             if (!sc.begun) return false;
         }
@@ -905,7 +1364,7 @@ void draw_retained_widgets(App& a, const WidgetsV1& ui, uint64_t panel_id,
         if (sc.pushed_colors > 0 && ui.pop_style_color) ui.pop_style_color(sc.pushed_colors);
         switch (sc.kind) {
         case UiScope::Section:
-            if (ui.section_end) ui.section_end();
+            if (!sc.hidden && ui.section_end) ui.section_end();
             break;
         case UiScope::TabItem:
             if (sc.need_pop && ui.end_tab_item) ui.end_tab_item();
@@ -971,19 +1430,115 @@ void draw_retained_widgets(App& a, const WidgetsV1& ui, uint64_t panel_id,
             return false;
         }
     };
-    const auto control_label = [&](const WidgetT& w) -> std::string {
+    const auto control_label = [&](const WidgetT& w, const UiWidgetSkin* ov) -> std::string {
+        if (ov && ov->label && !ov->label->empty()) {
+            return apply_widget_label_override(w.label, ov, true);
+        }
         return widget_label_hidden(w) ? std::string("##w") : safe_label(w.label);
     };
+    const auto positionable = [](RetainedKind k) {
+        switch (k) {
+        case RetainedKind::Text: case RetainedKind::TextWrapped: case RetainedKind::ColoredText:
+        case RetainedKind::Button: case RetainedKind::Checkbox: case RetainedKind::Slider:
+        case RetainedKind::Combo: case RetainedKind::DragFloat: case RetainedKind::Hotkey:
+        case RetainedKind::ColorPicker: case RetainedKind::InputText: case RetainedKind::Multiline:
+        case RetainedKind::Progress: case RetainedKind::ListBox: case RetainedKind::SeparatorText:
+            return true;
+        default: return false;
+        }
+    };
+    if (overlap) ui.allow_overlap(true);
     const uint32_t n = (std::min)(widget_count, max_widgets);
+    std::vector<std::string> keys;
+    std::vector<const UiWidgetSkin*> overrides;
+    if (use_widget_skin || ui.inspect_item) {
+        keys.resize(n);
+        if (use_widget_skin) overrides.resize(n);
+        for (uint32_t i = 0; i < n; ++i) {
+            const auto& w = widgets[i];
+            if (!is_native && w.kind == BSX_LUA_UI_HUD_CONFIG) continue;
+            keys[i] = make_widget_skin_key(overlay_widget_kind_name(w.kind, is_native), w.label, skin_key_counts);
+            if (use_widget_skin) {
+                const auto it = skin->widgets.find(keys[i]);
+                if (it != skin->widgets.end()) overrides[i] = &it->second;
+            }
+        }
+    }
+    const auto kind_at = [&](uint32_t i) { return to_retained_kind(widgets[i].kind, is_native); };
+    const auto simple_setting = [](RetainedKind k) {
+        return k == RetainedKind::Slider || k == RetainedKind::Combo || k == RetainedKind::Checkbox ||
+            k == RetainedKind::ColorPicker || k == RetainedKind::Hotkey || k == RetainedKind::DragFloat;
+    };
+    // A tooltip belongs to the preceding control. Count it in that cell's
+    // span, but never start a second cell for it or break a SameLine chain.
+    const auto cell_end = [&](uint32_t i) {
+        const auto* style = use_widget_skin ? overrides[i] : nullptr;
+        if (style && (style->hidden || style->width || style->height || style->offset_x || style->offset_y))
+            return i;
+        uint32_t after = i + 1;
+        while (after < n && kind_at(after) == RetainedKind::Tooltip) {
+            if (use_widget_skin && overrides[after] && overrides[after]->hidden) return i;
+            ++after;
+        }
+        return after < n && kind_at(after) == RetainedKind::SameLine ? i : after;
+    };
+    const std::string empty_key;
+    const float s = (std::max)(0.5f, a.current_ui_scale);
+    uint32_t grid_end = 0, grid_items = 0, grid_columns = 1;
+    const float rule = skin && skin->enabled ? skin->style.row_divider_opacity.value_or(.60f) : .60f;
+    bool previous_setting = false;
+    bool join_actions = false;
+    float list_height = 0;
+    const float section_width = skin ? skin->window.section_min_width.value_or(default_section_width) : default_section_width;
+    const float section_min = (std::max)(300.f, section_width);
+    const bool automatic = section_width > 0 && !recording && ui.panel_space && ui.panel_grid &&
+        ui.table_next_column && ui.end_table;
+    SectionColumns sections;
+    size_t next_column = 0;
+    bool section_table = false;
+    const auto plan_columns = [&](uint32_t first) {
+        if (!automatic) return;
+        sections = section_columns(first, n, kind_at, overrides, ui.panel_space(nullptr) / s, section_min);
+        next_column = 0;
+    };
+    plan_columns(0);
     for (uint32_t i = 0; i < n; ++i) {
+        if (section_table && i == sections.end) {
+            ui.end_table();
+            section_table = false;
+            previous_setting = join_actions = false;
+        }
+        if (next_column < sections.starts.size() && i == sections.starts[next_column]) {
+            // Use the same table ID even at one column so open/closed state
+            // and list selection survive crossing either width threshold.
+            if (next_column == 0) section_table = ui.panel_grid(-1, sections.count, sections.first * s);
+            if (section_table) ui.table_next_column();
+            ++next_column;
+            previous_setting = join_actions = false;
+        }
         auto& w = widgets[i];
+        if (!is_native && w.kind == BSX_LUA_UI_HUD_CONFIG) continue;
+        const auto* wov = use_widget_skin ? overrides[i] : nullptr;
+        const auto& wkey = keys.empty() ? empty_key : keys[i];
         const auto k = to_retained_kind(w.kind, is_native);
         if (k == RetainedKind::Unknown) continue;
         rec_widget_id = w.widget_id;
+        const bool setting = k == RetainedKind::Slider || k == RetainedKind::Checkbox ||
+            k == RetainedKind::Combo || k == RetainedKind::DragFloat || k == RetainedKind::Hotkey ||
+            k == RetainedKind::InputText || k == RetainedKind::Multiline ||
+            k == RetainedKind::ColorPicker || k == RetainedKind::Button;
+        if (!setting && k != RetainedKind::Tooltip && k != RetainedKind::SameLine && k != RetainedKind::SetWidth)
+            previous_setting = false;
         // Container widgets manage ImGui's ID/window/table stacks directly.
         if (k == RetainedKind::TabBar) {
+            if (wov && wov->hidden) {
+                scopes.push_back({UiScope::TabBar, false, false, 1, false, 0, false, true});
+                prev_widget_hidden = true;
+                continue;
+            }
+            prev_widget_hidden = false;
             const bool parent_ok = all_visible();
-            const std::string tid = safe_label(w.label) + "##tabbar_" +
+            const std::string tid = apply_widget_label_override(w.label, wov, false) + "##tabbar_" +
                 std::to_string(panel_id) + "_" + std::to_string(w.widget_id);
             const bool begun = (parent_ok && ui.begin_tab_bar) ? ui.begin_tab_bar(tid.c_str()) : false;
             scopes.push_back({UiScope::TabBar, parent_ok && begun, begun});
@@ -991,48 +1546,77 @@ void draw_retained_widgets(App& a, const WidgetsV1& ui, uint64_t panel_id,
         }
         if (k == RetainedKind::TabItem) {
             close_trailing_items();
+            if (wov && wov->hidden) {
+                scopes.push_back({UiScope::TabItem, false, false, 1, false, 0, false, true});
+                prev_widget_hidden = true;
+                continue;
+            }
+            prev_widget_hidden = false;
             const bool in_open_bar = !scopes.empty() && scopes.back().kind == UiScope::TabBar && all_visible();
-            const std::string tid = safe_label(w.label) + "##tab_" +
+            const std::string tid = apply_widget_label_override(w.label, wov, false) + "##tab_" +
                 std::to_string(panel_id) + "_" + std::to_string(w.widget_id);
+            const int wac = in_open_bar ? push_widget_accent(ui, k, wov) : 0;
             const bool begun = (in_open_bar && ui.begin_tab_item)
                 ? ui.begin_tab_item(tid.c_str()) : false;
+            if (wac > 0 && ui.pop_style_color) ui.pop_style_color(wac);
+            if (ui.inspect_item && in_open_bar) ui.inspect_item(panel_id, wkey.c_str());
             scopes.push_back({UiScope::TabItem, in_open_bar && begun, begun});
+            if (begun && scopes.size() == 2) plan_columns(i + 1);
             continue;
         }
         if (k == RetainedKind::EndTabItem) {
             close_trailing_items();
+            prev_widget_hidden = false;
             continue;
         }
         if (k == RetainedKind::EndTabBar) {
             close_trailing_items();
             unwind_kind(UiScope::TabBar);
+            prev_widget_hidden = false;
             continue;
         }
         if (k == RetainedKind::TreeNode) {
+            if (wov && wov->hidden) {
+                scopes.push_back({UiScope::Tree, false, false, 1, false, 0, false, true});
+                prev_widget_hidden = true;
+                continue;
+            }
+            prev_widget_hidden = false;
             const bool parent_ok = all_visible();
-            const std::string tid = safe_label(w.label) + "##tree_" +
+            const std::string vis_lbl = apply_widget_label_override(w.label, wov, false);
+            const std::string tid = vis_lbl + "##tree_" +
                 std::to_string(panel_id) + "_" + std::to_string(w.widget_id);
             bool open = false, need_pop = false;
             if (parent_ok) {
+                const int wac = push_widget_accent(ui, k, wov);
                 if (ui.tree_node) {
                     open = ui.tree_node(tid.c_str(), w.bool_value != 0);
                     need_pop = open;
                 } else {
-                    open = ui.collapsing_header ? ui.collapsing_header(safe_label(w.label).c_str(), w.bool_value != 0)
-                                                : ui.header(safe_label(w.label).c_str());
+                    open = ui.collapsing_header ? ui.collapsing_header(vis_lbl.c_str(), w.bool_value != 0)
+                                                : ui.header(vis_lbl.c_str());
                 }
+                if (wac > 0 && ui.pop_style_color) ui.pop_style_color(wac);
             }
+            if (ui.inspect_item && parent_ok) ui.inspect_item(panel_id, wkey.c_str());
             scopes.push_back({UiScope::Tree, parent_ok && open, need_pop});
             continue;
         }
         if (k == RetainedKind::EndTreeNode) {
             unwind_kind(UiScope::Tree);
+            prev_widget_hidden = false;
             continue;
         }
         if (k == RetainedKind::BeginTable) {
+            if (wov && wov->hidden) {
+                scopes.push_back({UiScope::Table, false, false, 1, false, 0, false, true});
+                prev_widget_hidden = true;
+                continue;
+            }
+            prev_widget_hidden = false;
             const bool parent_ok = all_visible();
             const int cols = (std::max)(1, (std::min)(8, static_cast<int>(w.int_value)));
-            const std::string tid = safe_label(w.label) + "##tbl_" +
+            const std::string tid = apply_widget_label_override(w.label, wov, false) + "##tbl_" +
                 std::to_string(panel_id) + "_" + std::to_string(w.widget_id);
             const bool begun = (parent_ok && ui.begin_table) ? ui.begin_table(tid.c_str(), cols) : false;
             if (begun && ui.table_setup_column && ui.table_headers_row) {
@@ -1055,6 +1639,8 @@ void draw_retained_widgets(App& a, const WidgetsV1& ui, uint64_t panel_id,
             continue;
         }
         if (k == RetainedKind::TableRow) {
+            if (wov && wov->hidden) { prev_widget_hidden = true; continue; }
+            prev_widget_hidden = false;
             if (auto* tbl = current_table(); tbl && tbl->begun && all_visible() && ui.table_next_row) {
                 ui.table_next_row();
                 tbl->row_started = true;
@@ -1062,28 +1648,40 @@ void draw_retained_widgets(App& a, const WidgetsV1& ui, uint64_t panel_id,
             continue;
         }
         if (k == RetainedKind::TableCell) {
+            if (wov && wov->hidden) { prev_widget_hidden = true; continue; }
+            prev_widget_hidden = false;
             if (auto* tbl = current_table(); tbl && tbl->begun && all_visible() && ui.table_next_column) {
                 if (!tbl->row_started && ui.table_next_row) {
                     ui.table_next_row();
                     tbl->row_started = true;
                 }
-                if (ui.table_next_column() && w.label[0]) {
-                    ui.text(safe_label(w.label).c_str());
+                const std::string cell_txt = apply_widget_label_override(w.label, wov, false);
+                if (ui.table_next_column() && !cell_txt.empty()) {
+                    ui.text(cell_txt.c_str());
                 }
             }
             continue;
         }
         if (k == RetainedKind::EndTable) {
             unwind_kind(UiScope::Table);
+            prev_widget_hidden = false;
             continue;
         }
         if (k == RetainedKind::BeginChild) {
+            if (wov && wov->hidden) {
+                scopes.push_back({UiScope::Child, false, false, 1, false, 0, false, true});
+                prev_widget_hidden = true;
+                continue;
+            }
+            prev_widget_hidden = false;
             const bool parent_ok = all_visible();
-            const std::string cid = safe_label(w.label) + "##child_" +
+            const std::string cid = apply_widget_label_override(w.label, wov, false) + "##child_" +
                 std::to_string(panel_id) + "_" + std::to_string(w.widget_id);
             bool need_pop = false, visible = parent_ok;
             if (parent_ok && ui.begin_child) {
-                visible = ui.begin_child(cid.c_str(), 0.0f, w.float_value, w.bool_value != 0);
+                const float cw = (wov && wov->width && *wov->width > 0.0f) ? *wov->width : 0.0f;
+                const float ch = (wov && wov->height) ? *wov->height : w.float_value;
+                visible = ui.begin_child(cid.c_str(), cw, ch, w.bool_value != 0);
                 need_pop = true;
             }
             scopes.push_back({UiScope::Child, visible, need_pop});
@@ -1091,9 +1689,16 @@ void draw_retained_widgets(App& a, const WidgetsV1& ui, uint64_t panel_id,
         }
         if (k == RetainedKind::EndChild) {
             unwind_kind(UiScope::Child);
+            prev_widget_hidden = false;
             continue;
         }
         if (k == RetainedKind::BeginDisabled) {
+            if (wov && wov->hidden) {
+                scopes.push_back({UiScope::Disabled, false, false, 1, false, 0, false, true});
+                prev_widget_hidden = true;
+                continue;
+            }
+            prev_widget_hidden = false;
             const bool parent_ok = all_visible();
             const bool dis = (w.bool_value != 0);
             bool need_pop = false;
@@ -1108,9 +1713,16 @@ void draw_retained_widgets(App& a, const WidgetsV1& ui, uint64_t panel_id,
         }
         if (k == RetainedKind::EndDisabled) {
             unwind_kind(UiScope::Disabled);
+            prev_widget_hidden = false;
             continue;
         }
         if (k == RetainedKind::BeginForm) {
+            if (wov && wov->hidden) {
+                scopes.push_back({UiScope::Form, false, false, 2, false, 0, false, true});
+                prev_widget_hidden = true;
+                continue;
+            }
+            prev_widget_hidden = false;
             const bool parent_ok = all_visible();
             const std::string fid = "##form_" + std::to_string(panel_id) + "_" + std::to_string(w.widget_id);
             bool begun = false;
@@ -1125,20 +1737,29 @@ void draw_retained_widgets(App& a, const WidgetsV1& ui, uint64_t panel_id,
             continue;
         }
         if (k == RetainedKind::FormRow) {
+            if (wov && wov->hidden) {
+                prev_widget_hidden = true;
+                continue;
+            }
+            prev_widget_hidden = false;
             if (auto* frm = current_form(); frm && frm->begun && all_visible() && ui.table_next_column) {
                 if (ui.table_next_row) ui.table_next_row();
                 frm->row_started = true;
-                if (ui.table_next_column() && w.label[0]) {
-                    ui.text(safe_label(w.label).c_str());
+                const std::string rlbl = apply_widget_label_override(w.label, wov, false);
+                if (ui.table_next_column() && !rlbl.empty()) {
+                    const int wac = push_widget_accent(ui, k, wov);
+                    ui.text(rlbl.c_str());
+                    if (wac > 0 && ui.pop_style_color) ui.pop_style_color(wac);
                 }
                 if (ui.table_next_column() && ui.set_next_item_width) {
-                    ui.set_next_item_width(-1.0f);
+                    ui.set_next_item_width((wov && wov->width) ? *wov->width : -1.0f);
                 }
             }
             continue;
         }
         if (k == RetainedKind::EndForm) {
             unwind_kind(UiScope::Form);
+            prev_widget_hidden = false;
             continue;
         }
         if (k == RetainedKind::SetWidth) {
@@ -1168,29 +1789,160 @@ void draw_retained_widgets(App& a, const WidgetsV1& ui, uint64_t panel_id,
             }
             continue;
         }
-        ui.push_id(static_cast<int>(w.widget_id & 0x7FFFFFFFull));
-        const bool eff_ro = read_only || is_disabled();
-        switch (k) {
-        case RetainedKind::Section: {
+        if (k == RetainedKind::Section) {
             if (!scopes.empty() && scopes.back().kind == UiScope::Section) {
                 pop_one(scopes.back());
                 scopes.pop_back();
             }
+            if (wov && wov->hidden) {
+                scopes.push_back({UiScope::Section, false, false, 1, false, 0, false, true});
+                prev_widget_hidden = true;
+                continue;
+            }
+            prev_widget_hidden = false;
+            ui.push_id(static_cast<int>(w.widget_id & 0x7FFFFFFFull));
             const bool parent_ok = all_visible();
-            const std::string sid = safe_label(w.label) + (is_native ? "##nsec_" : "##sec_") +
+            const std::string sid = apply_widget_label_override(w.label, wov, false) +
+                (is_native ? "##nsec_" : "##sec_") +
                 std::to_string(panel_id) + "_" + std::to_string(w.widget_id);
+            const int wac = parent_ok ? push_widget_accent(ui, k, wov) : 0;
             const bool open = parent_ok
-                ? (ui.collapsing_header ? ui.collapsing_header(sid.c_str(), w.bool_value != 0)
+                ? (ui.collapsing_header ? ui.collapsing_header(sid.c_str(), w.bool_value != 0 ||
+                    (section_table && sections.count > 1))
                                         : ui.header(sid.c_str()))
                 : false;
+            if (wac > 0 && ui.pop_style_color) ui.pop_style_color(wac);
+            if (ui.inspect_item && parent_ok) ui.inspect_item(panel_id, wkey.c_str());
             scopes.push_back({UiScope::Section, parent_ok && open, false});
-            break;
+            ui.pop_id();
+            continue;
         }
-        case RetainedKind::EndSection:
+        if (k == RetainedKind::EndSection) {
             unwind_kind(UiScope::Section);
-            break;
+            prev_widget_hidden = false;
+            continue;
+        }
+        if (wov && wov->hidden) {
+            prev_widget_hidden = true;
+            continue;
+        }
+        if ((k == RetainedKind::Tooltip || k == RetainedKind::SameLine) && prev_widget_hidden) {
+            continue;
+        }
+        prev_widget_hidden = false;
+        // Only group uninterrupted runs of independent controls. Keep explicit
+        // layouts, same-line groups, authored sizes and recorded commands intact.
+        if (join_actions) ui.same_line();
+        join_actions = false;
+        if (i >= grid_end) list_height = 0;
+        if (i >= grid_end && (simple_setting(k) || k == RetainedKind::ListBox) &&
+            ui.panel_space && ui.panel_grid && ui.table_next_column && ui.end_table &&
+            !recording && all_visible() && (i == 0 || (kind_at(i-1) != RetainedKind::SameLine && kind_at(i-1) != RetainedKind::SetWidth)) &&
+            std::all_of(scopes.begin(), scopes.end(), [](const UiScope& scope) {
+                return scope.kind == UiScope::Section || scope.kind == UiScope::TabItem || scope.kind == UiScope::TabBar;
+            })) {
+            float avail = 0;
+            const float width = ui.panel_space(&avail) / s;
+            uint32_t end = i, cells = 0;
+            const bool lists = k == RetainedKind::ListBox;
+            // Do not fragment a multi-column section into another settings
+            // grid. Lists retain their paired browser layout where it fits.
+            const float available = ui.panel_space(nullptr) / s;
+            if (lists || (automatic && (!section_table || sections.count == 1) &&
+                          available >= 2 * section_min + 14.f)) {
+                while (end < n && (lists ? kind_at(end) == k : simple_setting(kind_at(end)))) {
+                    const uint32_t next = cell_end(end);
+                    if (next == end) break;
+                    end = next;
+                    if (++cells == 2 && lists) break;
+                }
+            } else if (k == RetainedKind::Slider) {
+                end = cell_end(i);
+            }
+            int columns = 1;
+            float first_width = 0;
+            if (k == RetainedKind::ListBox) {
+                const bool pair = cells >= 2 &&
+                    width >= (section_table && sections.browser && sections.count > 1 ? 454 : 510);
+                if (pair) {
+                    columns = 2;
+                    first_width = std::clamp(std::round(width * 0.30f), 186.0f, 340.0f) * s;
+                }
+                // Reserve space below the browser for the controls in this tab.
+                // A stacked source list stays short enough to expose the results.
+                const bool source = !pair && cells >= 2;
+                const float remaining = (avail + ui.panel_spare_height) / s - (end == n ? 8.0f : (width >= 680 ? 240.0f : 270.0f));
+                const float requested = w.float_value >= 80 && w.float_value <= 800 ? w.float_value : 0;
+                list_height = s * (source ? std::clamp(requested + 52.0f, 150.0f, 240.0f)
+                    : (std::max)(requested, std::clamp(remaining, 236.0f, 900.0f)));
+            } else if (cells >= 2) {
+                columns = column_count(available, section_min, section_min, cells);
+                if (columns == 3 && cells == 4) columns = 2;
+            }
+            if (columns > 1 && ui.panel_grid(int(i), columns, first_width)) {
+                grid_items = 0;
+                grid_columns = uint32_t(columns);
+                grid_end = end;
+            }
+            // Keep a slider and its adjacent preset/nudge buttons together when
+            // there is room for the complete strip. Never join arbitrary rows.
+            if (k == RetainedKind::Slider && end == i+1 && ui.action_width && ui.same_line &&
+                ui.set_next_item_width && i+3 < n && kind_at(i+2) == RetainedKind::SameLine) {
+                float strip = 0;
+                for (uint32_t j=i+1; j<n; j+=2) {
+                    const auto type = kind_at(j);
+                    if ((type != RetainedKind::Button && type != RetainedKind::Checkbox) ||
+                        (use_widget_skin && overrides[j])) { strip = 0; break; }
+                    strip += ui.action_width(widgets[j].label,type == RetainedKind::Checkbox);
+                    if (j+1 == n || kind_at(j+1) != RetainedKind::SameLine) break;
+                }
+                if (strip > 0 && width*s-strip > 330*s) {
+                    ui.set_next_item_width(std::floor(width*s-strip-2));
+                    join_actions = true;
+                }
+            }
+        }
+        if (i < grid_end && k != RetainedKind::Tooltip) {
+            ui.table_next_column();
+            ++grid_items;
+        }
+        ui.push_id(static_cast<int>(w.widget_id & 0x7FFFFFFFull));
+        const bool eff_ro = read_only || is_disabled();
+        WidgetSlot slot;
+        const bool offset = wov && (wov->offset_x.value_or(0.0f) != 0 || wov->offset_y.value_or(0.0f) != 0) && positionable(k) &&
+            ui.begin_offset && ui.end_offset && all_visible();
+        if (ui.row_divider && rule > 0 && !recording && setting && all_visible()) {
+            // Explicit forms and tables own their cell borders. Floating
+            // controls must never leave a rule behind in the flow slot.
+            const bool flow = !offset && std::none_of(scopes.begin(), scopes.end(), [](const UiScope& scope) {
+                return scope.kind == UiScope::Table || scope.kind == UiScope::Form;
+            });
+            const bool grid = i < grid_end;
+            if (flow && (grid ? grid_items > grid_columns : previous_setting))
+                ui.row_divider(rule, grid);
+            previous_setting = flow;
+        }
+        if (offset) ui.begin_offset(slot, wov->offset_x.value_or(0.0f)*a.current_ui_scale, wov->offset_y.value_or(0.0f)*a.current_ui_scale);
+        const int wac = all_visible() ? push_widget_accent(ui, k, wov) : 0;
+        if (all_visible() && wov && wov->width && ui.set_next_item_width) {
+            ui.set_next_item_width(*wov->width);
+        }
+        const bool is_framed_height_kind =
+            k == RetainedKind::Checkbox || k == RetainedKind::Slider ||
+            k == RetainedKind::DragFloat || k == RetainedKind::Combo ||
+            k == RetainedKind::InputText || k == RetainedKind::ColorPicker;
+        const bool pushed_height = all_visible() && is_framed_height_kind &&
+            wov && wov->height && ui.push_item_height && ui.pop_item_height;
+        if (pushed_height) {
+            ui.push_item_height(*wov->height);
+        }
+        switch (k) {
         case RetainedKind::Text: {
             if (!all_visible()) break;
+            if (wov && wov->label && !wov->label->empty()) {
+                ui.text(safe_label(*wov->label).c_str());
+                break;
+            }
             bool used_overflow = false;
             if constexpr (std::is_same_v<std::decay_t<WidgetT>, bsx_lua_ui_widget_v5> ||
                           std::is_same_v<std::decay_t<WidgetT>, bsx_lua_ui_widget_v6>) {
@@ -1205,8 +1957,10 @@ void draw_retained_widgets(App& a, const WidgetsV1& ui, uint64_t panel_id,
         }
         case RetainedKind::TextWrapped: {
             if (!all_visible()) break;
-            const auto full = resolve_overflow_text(a, panel_id, w, is_native, true);
-            const bool has_col = (w.bool_value != 0) && ui.push_style_color && ui.pop_style_color;
+            const auto full = (wov && wov->label && !wov->label->empty())
+                ? safe_label(*wov->label)
+                : resolve_overflow_text(a, panel_id, w, is_native, true);
+            const bool has_col = (!wov || !wov->accent.set) && (w.bool_value != 0) && ui.push_style_color && ui.pop_style_color;
             if constexpr (std::is_same_v<std::decay_t<WidgetT>, bsx_lua_ui_widget_v6>) {
                 if (has_col) ui.push_style_color(BSX_LUA_UI_COLOR_TEXT, w.color);
             }
@@ -1217,11 +1971,13 @@ void draw_retained_widgets(App& a, const WidgetsV1& ui, uint64_t panel_id,
             }
             break;
         }
-        case RetainedKind::SeparatorText:
+        case RetainedKind::SeparatorText: {
             if (!all_visible()) break;
-            if (ui.separator_text) ui.separator_text(safe_label(w.label).c_str());
-            else { ui.separator(); if (w.label[0]) ui.text(safe_label(w.label).c_str()); }
+            const std::string slbl = apply_widget_label_override(w.label, wov, false);
+            if (ui.separator_text) ui.separator_text(slbl.c_str());
+            else { ui.separator(); if (!slbl.empty()) ui.text(slbl.c_str()); }
             break;
+        }
         case RetainedKind::Spacing:
             if (!all_visible()) break;
             if (ui.spacing) ui.spacing();
@@ -1236,10 +1992,17 @@ void draw_retained_widgets(App& a, const WidgetsV1& ui, uint64_t panel_id,
             break;
         case RetainedKind::ColoredText: {
             if (!all_visible()) break;
-            const auto txt = resolve_overflow_text(a, panel_id, w, is_native, false);
-            if constexpr (std::is_same_v<std::decay_t<WidgetT>, bsx_lua_ui_widget_v3> ||
-                          std::is_same_v<std::decay_t<WidgetT>, bsx_lua_ui_widget_v5> ||
-                          std::is_same_v<std::decay_t<WidgetT>, bsx_lua_ui_widget_v6>) {
+            const auto txt = (wov && wov->label && !wov->label->empty())
+                ? safe_label(*wov->label)
+                : resolve_overflow_text(a, panel_id, w, is_native, false);
+            if (wov && wov->accent.set) {
+                float acc[4]{};
+                skin_color_to_arr(wov->accent, acc);
+                if (ui.colored_text) ui.colored_text(txt.c_str(), acc);
+                else ui.text(txt.c_str());
+            } else if constexpr (std::is_same_v<std::decay_t<WidgetT>, bsx_lua_ui_widget_v3> ||
+                                 std::is_same_v<std::decay_t<WidgetT>, bsx_lua_ui_widget_v5> ||
+                                 std::is_same_v<std::decay_t<WidgetT>, bsx_lua_ui_widget_v6>) {
                 if (ui.colored_text) ui.colored_text(txt.c_str(), w.color);
                 else ui.text(txt.c_str());
             } else {
@@ -1249,15 +2012,14 @@ void draw_retained_widgets(App& a, const WidgetsV1& ui, uint64_t panel_id,
         }
         case RetainedKind::Tooltip: {
             if (!all_visible()) break;
-            const auto tip = resolve_overflow_text(a, panel_id, w, is_native, true);
+            const auto tip = (wov && wov->label && !wov->label->empty())
+                ? safe_label(*wov->label)
+                : resolve_overflow_text(a, panel_id, w, is_native, true);
             if (recording) {
                 recording->ui_commands.push_back({UiCommand::tooltip, tip, 0, panel_id, w.widget_id,
                                                   BSX_LUA_UI_TOOLTIP, is_native});
-            } else if (ui.is_item_hovered && ui.begin_tooltip && ui.end_tooltip && ui.is_item_hovered()) {
-                if (ui.begin_tooltip()) {
-                    ui.text(tip.c_str());
-                    ui.end_tooltip();
-                }
+            } else {
+                show_live_tooltip(ui, tip);
             }
             break;
         }
@@ -1271,21 +2033,34 @@ void draw_retained_widgets(App& a, const WidgetsV1& ui, uint64_t panel_id,
             break;
         case RetainedKind::Progress: {
             if (!all_visible()) break;
-            const auto ov = safe_label(w.text_value);
-            if (ui.progress) ui.progress(w.float_value, ov.c_str());
-            else ui.text(ov.empty() ? tr(a.locale.display_index, StrId::WidgetProgress) : ov.c_str());
+            const auto ov_txt = (wov && wov->label && !wov->label->empty())
+                ? safe_label(*wov->label)
+                : safe_label(w.text_value);
+            if (wov && wov->height && ui.progress_sized) {
+                ui.progress_sized(w.float_value, wov->width.value_or(-1.0f), *wov->height, ov_txt.c_str());
+            } else if (ui.progress) {
+                ui.progress(w.float_value, ov_txt.c_str());
+            } else {
+                ui.text(ov_txt.empty() ? tr(a.locale.display_index, StrId::WidgetProgress) : ov_txt.c_str());
+            }
             break;
         }
-        case RetainedKind::Button:
+        case RetainedKind::Button: {
             if (!all_visible()) break;
-            if (ui.button(safe_label(w.label).c_str()) && !eff_ro) {
+            const std::string lbl = apply_widget_label_override(w.label, wov, true);
+            const bool clicked = (wov && (wov->height || wov->width) && ui.button_sized)
+                ? ui.button_sized(lbl.c_str(), wov->width.value_or(0.0f), wov->height.value_or(0.0f))
+                : ui.button(lbl.c_str());
+            if (clicked && !eff_ro) {
                 queue_retained_action(a, is_native, panel_id, w.widget_id, RetainedKind::Button, false, 0.0f);
             }
             break;
+        }
         case RetainedKind::Checkbox: {
             if (!all_visible()) break;
             bool v = w.bool_value != 0;
-            if (ui.checkbox(safe_label(w.label).c_str(), &v) && !eff_ro) {
+            const std::string lbl = apply_widget_label_override(w.label, wov, true);
+            if (ui.checkbox(lbl.c_str(), &v) && !eff_ro) {
                 w.bool_value = v ? 1 : 0;
                 queue_retained_action(a, is_native, panel_id, w.widget_id, RetainedKind::Checkbox, v, 0.0f);
             }
@@ -1294,8 +2069,10 @@ void draw_retained_widgets(App& a, const WidgetsV1& ui, uint64_t panel_id,
         case RetainedKind::Slider: {
             if (!all_visible()) break;
             float v = w.float_value;
-            if (widget_label_hidden(w) && current_form() && ui.set_next_item_width) ui.set_next_item_width(-1.0f);
-            if (ui.slider(control_label(w).c_str(), &v, w.min_value, w.max_value) && !eff_ro) {
+            if (widget_label_hidden(w) && current_form() && ui.set_next_item_width && !(wov && wov->width)) {
+                ui.set_next_item_width(-1.0f);
+            }
+            if (ui.slider(control_label(w, wov).c_str(), &v, w.min_value, w.max_value) && !eff_ro) {
                 w.float_value = v;
                 queue_retained_action(a, is_native, panel_id, w.widget_id, RetainedKind::Slider, false, v);
             }
@@ -1310,8 +2087,10 @@ void draw_retained_widgets(App& a, const WidgetsV1& ui, uint64_t panel_id,
                           std::is_same_v<std::decay_t<WidgetT>, bsx_lua_ui_widget_v6>) {
                 if (w.color[0] > 0.0f) speed = w.color[0];
             }
-            if (widget_label_hidden(w) && current_form() && ui.set_next_item_width) ui.set_next_item_width(-1.0f);
-            const std::string lbl = control_label(w);
+            if (widget_label_hidden(w) && current_form() && ui.set_next_item_width && !(wov && wov->width)) {
+                ui.set_next_item_width(-1.0f);
+            }
+            const std::string lbl = control_label(w, wov);
             const bool chg = ui.drag_float
                 ? ui.drag_float(lbl.c_str(), &v, speed, w.min_value, w.max_value)
                 : ui.slider(lbl.c_str(), &v, w.min_value, w.max_value);
@@ -1326,9 +2105,11 @@ void draw_retained_widgets(App& a, const WidgetsV1& ui, uint64_t panel_id,
             const auto items = resolve_overflow_items_nul(a, panel_id, w, is_native);
             if (!items.empty() && ui.combo) {
                 int v = w.int_value;
-                if (widget_label_hidden(w) && current_form() && ui.set_next_item_width) ui.set_next_item_width(-1.0f);
+                if (widget_label_hidden(w) && current_form() && ui.set_next_item_width && !(wov && wov->width)) {
+                    ui.set_next_item_width(-1.0f);
+                }
                 rec_items_nul = items;
-                const bool changed = ui.combo(control_label(w).c_str(), &v, items.data());
+                const bool changed = ui.combo(control_label(w, wov).c_str(), &v, items.data());
                 rec_items_nul.clear();
                 if (changed && !eff_ro) {
                     w.int_value = v;
@@ -1340,8 +2121,10 @@ void draw_retained_widgets(App& a, const WidgetsV1& ui, uint64_t panel_id,
         case RetainedKind::InputText: {
             if (!all_visible()) break;
             auto& buf = sync_input_buffer(a, panel_id, w.widget_id, w.text_value, is_native);
-            const std::string lbl = control_label(w);
-            if (widget_label_hidden(w) && current_form() && ui.set_next_item_width) ui.set_next_item_width(-1.0f);
+            const std::string lbl = control_label(w, wov);
+            if (widget_label_hidden(w) && current_form() && ui.set_next_item_width && !(wov && wov->width)) {
+                ui.set_next_item_width(-1.0f);
+            }
             if (eff_ro) {
                 auto ro_buf = buf;
                 if (ui.input_text) (void)ui.input_text(lbl.c_str(), ro_buf.data(), ro_buf.size());
@@ -1374,8 +2157,24 @@ void draw_retained_widgets(App& a, const WidgetsV1& ui, uint64_t panel_id,
             if (cat_idx < 0 || cat_idx > static_cast<int>(cache.categories.size())) cat_idx = 0;
 
             const size_t lang = a.locale.display_index;
-            const std::string base_lbl = safe_label(w.label);
+            const std::string base_lbl = apply_widget_label_override(w.label, wov, false);
             const bool searchable = (w.bool_value != 0);
+            if (ui.panel_list && !recording) {
+                const float width = wov && wov->width ? *wov->width : 0.0f;
+                const float preferred = list_height > 0 ? list_height : (std::max)(w.float_value, 180.0f) * s;
+                const float limit = s * (108.0f + 36.0f * static_cast<float>((std::max)(size_t(1),cache.items.size())));
+                const float height = wov && wov->height ? *wov->height :
+                    (i < grid_end || list_height <= 0) ? preferred : (std::min)(preferred,limit);
+                const int raw_idx = ui.panel_list({cache, base_lbl.c_str(), lang,
+                    searchable ? flt_buf.data() : nullptr, flt_buf.size(), cat_idx, w.int_value,
+                    width, height, s, contains_ci});
+                if (!eff_ro && raw_idx >= 0 && static_cast<size_t>(raw_idx) < cache.items.size()) {
+                    w.int_value = raw_idx;
+                    queue_retained_action(a, is_native, panel_id, w.widget_id, RetainedKind::ListBox,
+                                          false, 0.0f, raw_idx);
+                }
+                break;
+            }
             if (searchable) {
                 const std::string flt_lbl = std::string(tr(lang, StrId::WidgetSearch)) + "##lbf_" + std::to_string(w.widget_id);
                 rec_setting_key = "__lb_flt:" + std::to_string(panel_id) + ":" + std::to_string(w.widget_id);
@@ -1435,7 +2234,9 @@ void draw_retained_widgets(App& a, const WidgetsV1& ui, uint64_t panel_id,
                 std::to_string(cache.items.size()) + ")";
             ui.text(count_lbl.c_str());
 
-            const float child_h = (w.float_value >= 80.0f && w.float_value <= 800.0f) ? w.float_value : 220.0f;
+            const float child_h = (wov && wov->height)
+                ? *wov->height
+                : ((w.float_value >= 80.0f && w.float_value <= 800.0f) ? w.float_value : 220.0f);
             const bool have_child = (ui.begin_child != nullptr && ui.end_child != nullptr);
             const std::string child_id = "##lb_s_" + std::to_string(panel_id) + "_" + std::to_string(w.widget_id);
             const bool visible = !have_child || ui.begin_child(child_id.c_str(), 0.0f, child_h, true);
@@ -1479,16 +2280,19 @@ void draw_retained_widgets(App& a, const WidgetsV1& ui, uint64_t panel_id,
         case RetainedKind::Multiline: {
             if (!all_visible()) break;
             auto& buf = sync_input_buffer(a, panel_id, w.widget_id, w.text_value, is_native);
-            const float h = w.float_value >= 24.0f ? w.float_value : 96.0f;
+            const float h = (wov && wov->height)
+                ? *wov->height
+                : (w.float_value >= 24.0f ? w.float_value : 96.0f);
+            const std::string lbl = apply_widget_label_override(w.label, wov, true);
             if (read_only) {
                 auto ro_buf = buf;
-                if (ui.multiline) (void)ui.multiline(safe_label(w.label).c_str(), ro_buf.data(), ro_buf.size(), h);
-                else if (ui.input_text) (void)ui.input_text(safe_label(w.label).c_str(), ro_buf.data(), ro_buf.size());
+                if (ui.multiline) (void)ui.multiline(lbl.c_str(), ro_buf.data(), ro_buf.size(), h);
+                else if (ui.input_text) (void)ui.input_text(lbl.c_str(), ro_buf.data(), ro_buf.size());
                 break;
             }
             const bool chg = ui.multiline
-                ? ui.multiline(safe_label(w.label).c_str(), buf.data(), buf.size(), h)
-                : (ui.input_text && ui.input_text(safe_label(w.label).c_str(), buf.data(), buf.size()));
+                ? ui.multiline(lbl.c_str(), buf.data(), buf.size(), h)
+                : (ui.input_text && ui.input_text(lbl.c_str(), buf.data(), buf.size()));
             if (chg) {
                 std::memset(w.text_value, 0, sizeof(w.text_value));
                 const auto copy_len = (std::min)(std::strlen(buf.data()), sizeof(w.text_value) - 1);
@@ -1507,11 +2311,13 @@ void draw_retained_widgets(App& a, const WidgetsV1& ui, uint64_t panel_id,
                 a.capture_panel_id == panel_id && a.capture_widget_id == w.widget_id;
             const std::string cur = safe_label(w.text_value);
             const size_t lang = a.locale.display_index;
-            const std::string lbl = safe_label(w.label) + ": [" +
+            const std::string lbl = apply_widget_label_override(w.label, wov, false) + ": [" +
                 (active ? std::string(tr(lang, StrId::WidgetHotkeyPress))
                         : (cur.empty() ? std::string(tr(lang, StrId::WidgetHotkeyNone)) : cur)) + "]";
             rec_is_hotkey = !read_only;
-            const bool clicked = ui.button(lbl.c_str());
+            const bool clicked = (wov && (wov->height || wov->width) && ui.button_sized)
+                ? ui.button_sized(lbl.c_str(), wov->width.value_or(0.0f), wov->height.value_or(0.0f))
+                : ui.button(lbl.c_str());
             rec_is_hotkey = false;
             if (clicked && !recording && !read_only) start_widget_hotkey_capture(a, is_native, panel_id, w.widget_id);
             break;
@@ -1522,8 +2328,10 @@ void draw_retained_widgets(App& a, const WidgetsV1& ui, uint64_t panel_id,
                           std::is_same_v<std::decay_t<WidgetT>, bsx_lua_ui_widget_v5> ||
                           std::is_same_v<std::decay_t<WidgetT>, bsx_lua_ui_widget_v6>) {
                 float col[4]{w.color[0], w.color[1], w.color[2], w.color[3]};
-                if (widget_label_hidden(w) && current_form() && ui.set_next_item_width) ui.set_next_item_width(-1.0f);
-                if (ui.color_edit4 && ui.color_edit4(control_label(w).c_str(), col) && !eff_ro) {
+                if (widget_label_hidden(w) && current_form() && ui.set_next_item_width && !(wov && wov->width)) {
+                    ui.set_next_item_width(-1.0f);
+                }
+                if (ui.color_edit4 && ui.color_edit4(control_label(w, wov).c_str(), col) && !eff_ro) {
                     for (int ci = 0; ci < 4; ++ci) w.color[ci] = col[ci];
                     queue_retained_action(a, is_native, panel_id, w.widget_id,
                                           RetainedKind::ColorPicker, false, 0.0f, 0, nullptr, col);
@@ -1535,7 +2343,12 @@ void draw_retained_widgets(App& a, const WidgetsV1& ui, uint64_t panel_id,
         default:
             break;
         }
+        if (ui.inspect_item && all_visible() && positionable(k)) ui.inspect_item(panel_id, wkey.c_str());
+        if (offset) ui.end_offset(slot);
+        if (pushed_height && ui.pop_item_height) ui.pop_item_height();
+        if (wac > 0 && ui.pop_style_color) ui.pop_style_color(wac);
         ui.pop_id();
+        if (grid_end == i + 1) ui.end_table();
     }
     while (!scopes.empty()) {
         pop_one(scopes.back());
@@ -1544,6 +2357,8 @@ void draw_retained_widgets(App& a, const WidgetsV1& ui, uint64_t panel_id,
     if (pushed_colors > 0 && ui.pop_style_color) {
         ui.pop_style_color(pushed_colors);
     }
+    if (section_table) ui.end_table();
+    if (overlap) ui.allow_overlap(false);
     rec_panel_id = saved_rec_panel;
 }
 
@@ -1647,13 +2462,139 @@ int push_paused_style(const WidgetsV1& ui) {
     return 5;
 }
 
+// A saved page takes precedence and an explicit false keeps the original panels.
+// Derive the exact keys from each compiled design. A partial match never hides
+// or replaces a mod's original controls.
+PlayerPage* home_page(App& a, const std::string& owner, const UiSkin* skin) {
+    if (skin && !skin->use_default_page) return skin->enabled ? skin->player_page.get() : nullptr;
+    if (skin && !skin->enabled) return nullptr;
+    const auto* source = owner == "crimson_frame" ? kCameraStudio :
+                         owner == "world_controller" ? kWorldControls :
+                         owner == "wardrobe_presets" ? kWardrobe : nullptr;
+    if (!source) return nullptr;
+    auto& page = a.default_pages[owner];
+    if (!page.content) {
+        std::string err;
+        auto content = std::make_shared<PlayerPage>();
+        if (!content->load(owner, source, err)) return nullptr;
+        const auto docs = content->store.snapshot_for_render();
+        const auto collect = [&](const auto& self, const UiNode& node) -> void {
+            if (!node.bind_widget.empty()) page.required.insert(node.bind_widget);
+            if (!node.action_widget.empty()) page.required.insert(node.action_widget);
+            for (const auto& child : node.children) self(self, child);
+        };
+        for (const auto& n : docs.front().doc->surfaces.front().children) collect(collect, n);
+        page.content = std::move(content);
+    }
+    for (const auto& panel : a.model.script_panels) {
+        if (panel.owner != owner) continue;
+        size_t matched = 0;
+        std::map<std::string, uint32_t> seen;
+        const auto n = (std::min)(panel.widget_count, uint32_t(BSX_LUA_UI_V6_MAX_WIDGETS));
+        for (uint32_t i = 0; i < n; ++i) {
+            const auto& w = panel.widgets[i];
+            if (w.kind == BSX_LUA_UI_HUD_CONFIG) continue;
+            const auto key = make_widget_skin_key(lua_widget_kind_name(w.kind), w.label, seen);
+            if (page.required.count(owner + "::" + key) && ++matched == page.required.size())
+                return page.content.get();
+        }
+    }
+    return nullptr;
+}
+
 void draw_themed_lua_widgets(App& a, const WidgetsV1& ui, bsx_lua_ui_panel_v6& panel, bool read_only = false) {
+    const auto skin = a.ui_skins.find(panel.owner);
+    const UiSkin* active_skin = (skin && skin->enabled) ? skin.get() : nullptr;
     const int tp = push_panel_theme(ui, panel);
+    const SkinStyleCounts sc = active_skin ? push_skin_panel_style(ui, *active_skin, a.current_ui_scale) : SkinStyleCounts{};
     const int pp = read_only ? push_paused_style(ui) : 0;
     draw_retained_widgets(a, ui, panel.panel_id, panel.widgets, panel.widget_count,
-                          uint32_t(BSX_LUA_UI_V6_MAX_WIDGETS), false, read_only);
+                          uint32_t(BSX_LUA_UI_V6_MAX_WIDGETS), false, read_only, active_skin);
     if (pp > 0 && ui.pop_style_color) ui.pop_style_color(pp);
+    pop_skin_style(ui, sc);
     if (tp > 0 && ui.pop_style_color) ui.pop_style_color(tp);
+}
+
+void draw_themed_native_widgets(App& a, const WidgetsV1& ui, NativeUiPanel& np) {
+    const auto skin = a.ui_skins.find(np.owner);
+    const UiSkin* active_skin = (skin && skin->enabled) ? skin.get() : nullptr;
+    const SkinStyleCounts sc = active_skin ? push_skin_panel_style(ui, *active_skin, a.current_ui_scale) : SkinStyleCounts{};
+    draw_retained_widgets(a, ui, np.panel_id, np.widgets.data(),
+                          static_cast<uint32_t>(np.widgets.size()),
+                          uint32_t(BSX_OVERLAY_UI_MAX_WIDGETS), true, false, active_skin);
+    pop_skin_style(ui, sc);
+}
+
+// Both placements draw the same player page and the same retained panel IDs.
+// Preserve the separate tab IDs used by the Designer's native panel selector.
+void draw_mod_tabs(App& a, const WidgetsV1& base, const std::string& owner, const std::string& name,
+                   const std::vector<bsx_lua_ui_panel_v6*>& lua, const std::vector<NativeUiPanel*>& native,
+                   PlayerPage* page, bool paused, bool disable_page, bool solo) {
+    const auto lang = a.locale.display_index;
+    const bool player = !a.config.show_dev_tabs;
+    auto ui = base;
+    if (ui.prepare_panel) ui.prepare_panel(ui);
+    const bool multi = lua.size() + native.size() + (page ? 1u : 0u) > 1;
+    const bool tabs = multi && !ui.panel_tabs &&
+        ui.begin_tab_bar && ui.begin_tab_item && ui.end_tab_item && ui.end_tab_bar;
+    const auto title_for = [&](const char* title) {
+        const auto text = safe_label(title);
+        return player && text == safe_label(name) ? std::string(tr(lang, StrId::NavSettings)) : text;
+    };
+    const auto home = page ? safe_label(page->title.empty() ? name : page->title) : std::string{};
+    std::string active;
+    if (multi && ui.panel_tabs) {
+        // Keep a stable choice across changes in panel order, language,
+        // placement and input focus. The Designer seeds the same key.
+        std::vector<std::string> labels, keys;
+        if (page) { labels.push_back(home); keys.emplace_back("home"); }
+        for (auto* p : lua) { labels.push_back(title_for(p->title)); keys.push_back("lua"+std::to_string(p->panel_id)); }
+        for (auto* p : native) { labels.push_back(title_for(p->title)); keys.push_back("native"+std::to_string(p->panel_id)); }
+        auto& current = a.selected_panel[owner];
+        const auto it = std::find(keys.begin(),keys.end(),current);
+        const int chosen = it == keys.end() ? 0 : int(it-keys.begin());
+        const int next = ui.panel_tabs(labels, chosen, a.current_ui_scale);
+        if (next >= 0 && size_t(next) < keys.size()) active = current = keys[size_t(next)];
+    }
+    if (tabs && !ui.begin_tab_bar(((solo ? "##solo_tabs_" : "##mod_tabs_") + owner).c_str())) return;
+    if (page && (active.empty() || active == "home") && (!tabs || ui.begin_tab_item((home+"##player_page").c_str()))) {
+        ui.draw_page(ui.page_context, a, *page, disable_page);
+        if (tabs) ui.end_tab_item();
+    }
+    const auto tab = [&](const char* title, bool is_native, uint64_t id) {
+        const auto suffix = std::to_string(id);
+        if (!active.empty()) return active == (is_native ? "native" : "lua") + suffix;
+        const char* prefix = is_native ? (solo ? "##snp_" : "##np_") : (solo ? "##sp_" : "##mp_");
+        return !tabs || ui.begin_tab_item((title_for(title) + prefix + suffix).c_str());
+    };
+    for (auto* lp : lua) {
+        if (!tab(lp->title, false, lp->panel_id)) continue;
+        rec_panel_id = lp->panel_id; rec_is_native = false;
+        ui.push_id(static_cast<int>(lp->panel_id & 0x7FFFFFFFull));
+        draw_themed_lua_widgets(a, ui, *lp, paused);
+        ui.pop_id();
+        rec_panel_id = rec_widget_id = 0;
+        if (tabs) ui.end_tab_item();
+    }
+    for (auto* np : native) {
+        if (!tab(np->title, true, np->panel_id)) continue;
+        rec_panel_id = np->panel_id; rec_is_native = true;
+        ui.push_id(static_cast<int>(0x20000000u + (np->panel_id & 0x0FFFFFFFull)));
+        draw_themed_native_widgets(a, ui, *np);
+        ui.pop_id();
+        rec_panel_id = rec_widget_id = 0; rec_is_native = false;
+        if (tabs) ui.end_tab_item();
+    }
+    if (tabs) ui.end_tab_bar();
+}
+
+std::string shortcut_label(const App& a, const std::string& owner) {
+    const size_t lang = a.locale.display_index;
+    if (a.capturing_hotkey && a.capture_mod_hotkey_owner == owner)
+        return tr(lang, StrId::WidgetHotkeyPress);
+    const auto it = a.mod_hotkeys.find(owner);
+    if (it == a.mod_hotkeys.end()) return tr(lang, StrId::ModsBindKey);
+    return tr_fmt(lang, StrId::ModsWindowHotkey, {{"key", it->second}});
 }
 
 template<typename WidgetT>
@@ -1680,10 +2621,16 @@ void draw_retained_panel(App& a, const WidgetsV1& ui, uint64_t panel_id, const c
             if (ui.colored_text) ui.colored_text(paused_msg, c_warn_ro);
             else ui.text(paused_msg);
         }
+        const auto skin = owner ? a.ui_skins.find(owner) : std::shared_ptr<const UiSkin>{};
+        const UiSkin* active_skin = (skin && skin->enabled) ? skin.get() : nullptr;
         const int tp = theme_panel ? push_panel_theme(ui, *theme_panel) : 0;
+        const SkinStyleCounts sc = active_skin ? push_skin_panel_style(ui, *active_skin, a.current_ui_scale) : SkinStyleCounts{};
         const int pp = read_only ? push_paused_style(ui) : 0;
-        draw_retained_widgets(a, ui, panel_id, widgets, widget_count, max_widgets, is_native, read_only);
+        auto panel_ui = ui;
+        if (panel_ui.prepare_panel) panel_ui.prepare_panel(panel_ui);
+        draw_retained_widgets(a, panel_ui, panel_id, widgets, widget_count, max_widgets, is_native, read_only, active_skin);
         if (pp > 0 && ui.pop_style_color) ui.pop_style_color(pp);
+        pop_skin_style(ui, sc);
         if (tp > 0 && ui.pop_style_color) ui.pop_style_color(tp);
     }
     rec_widget_id = 0;
@@ -1783,14 +2730,18 @@ std::string filter_log_text(std::string_view log_text, int filter, std::string_v
 }
 void contents(App& a, const WidgetsV1& ui) {
     poll_active_hotkey_capture(a, ui);
-    auto cmd_button = [&](const char* label, const char* cmd) -> bool {
+    const bool structured = (ui.begin_child != nullptr && ui.end_child != nullptr && ui.selectable != nullptr);
+    const bool player = structured && !a.config.show_dev_tabs;
+    const bool native_player = structured && ui.player_button;
+    const float ui_s = std::clamp(a.current_ui_scale, 0.85f, 2.0f);
+    auto cmd_button = [&](const char* label, const char* cmd, const char* tag = nullptr, bool active = false) -> bool {
         rec_button_cmd = cmd ? cmd : "";
-        const bool pressed = ui.button(label);
+        const bool pressed = native_player && tag
+            ? ui.player_button(label, tag, active, ui_s, nullptr) : ui.button(label);
         rec_button_cmd.clear();
         if (pressed && cmd && cmd[0]) handle_overlay_command(a, cmd);
         return pressed;
     };
-    const bool structured = (ui.begin_child != nullptr && ui.end_child != nullptr && ui.selectable != nullptr);
     struct UiThemeColors {
         float muted[4], ok[4], warn[4], err[4], native_c[4], accent[4], tab_active[4];
     };
@@ -1857,7 +2808,6 @@ void contents(App& a, const WidgetsV1& ui) {
         if (pushed && ui.pop_style_color) ui.pop_style_color(1);
     };
     const size_t lang = a.locale.display_index;
-    const float ui_s = std::clamp(a.current_ui_scale, 0.85f, 2.0f);
     auto with_id = [](const char* visible, const char* id) -> std::string {
         return std::string(visible) + "##" + id;
     };
@@ -1870,9 +2820,9 @@ void contents(App& a, const WidgetsV1& ui) {
     };
     auto nav_button = [&](const char* label, const char* id, const char* cmd, bool active) {
         if (structured) {
-            const bool p = push_btn_accent(active);
+            const bool p = push_btn_accent(active && !native_player);
             const std::string full = with_id(label, id);
-            (void)cmd_button(full.c_str(), cmd);
+            (void)cmd_button(full.c_str(), cmd, id, active);
             pop_btn_accent(p);
         } else {
             const std::string br = (active ? ("[" + std::string(label) + "]") : std::string(label)) + "##" + id;
@@ -1899,6 +2849,8 @@ void contents(App& a, const WidgetsV1& ui) {
         nav_button(tr(lang, StrId::NavLog), "nav_log", "@tab:4", a.active_tab == 4);
         if (ui.same_line) ui.same_line();
         nav_button(tr(lang, structured ? StrId::NavAll : StrId::NavAllView), "nav_all", "@tab:0", a.active_tab == 0);
+        if (ui.same_line) ui.same_line();
+        nav_button(tr(lang, StrId::NavPlayer), "nav_player", "@player_view", false);
     } else {
         nav_button(tr(lang, StrId::NavMods), "nav_mods", "@tab:1", a.active_tab == 1);
         if (ui.same_line) ui.same_line();
@@ -1906,7 +2858,8 @@ void contents(App& a, const WidgetsV1& ui) {
         if (ui.same_line) ui.same_line();
         nav_button(tr(lang, StrId::NavSettings), "nav_settings", "@tab:5", a.active_tab == 5);
         if (ui.same_line) ui.same_line();
-        nav_button(tr(lang, StrId::NavTools), "nav_tools", "@tab:2", a.active_tab == 2);
+        if (player) nav_button(tr(lang, StrId::NavAdvanced), "nav_tools", "@advanced_view", false);
+        else nav_button(tr(lang, StrId::NavTools), "nav_tools", "@tab:2", a.active_tab == 2);
     }
     {
         const std::string tk = toggle_key_name(a.config.toggle_key);
@@ -1919,7 +2872,7 @@ void contents(App& a, const WidgetsV1& ui) {
         } else if (is_pinned) {
             if (ui.same_line) ui.same_line();
             const std::string play_lbl = tr_fmt(lang, StrId::TopPlayBtn, {{"key", tk}}) + "##top_play";
-            (void)cmd_button(play_lbl.c_str(), "@play_now");
+            (void)cmd_button(play_lbl.c_str(), "@play_now", "resume", true);
             hover_tip(tr(lang, StrId::TopPlayTip));
             if (ui.same_line) ui.same_line();
             nav_button(tr(lang, StrId::TopPinned), "top_pinned", "@pin_toggle", true);
@@ -1927,12 +2880,12 @@ void contents(App& a, const WidgetsV1& ui) {
         } else {
             if (ui.same_line) ui.same_line();
             const std::string pin_play = with_id(tr(lang, StrId::TopPinPlay), "top_pin_play");
-            (void)cmd_button(pin_play.c_str(), "@pin_play");
+            (void)cmd_button(pin_play.c_str(), "@pin_play", "pin_play");
             hover_tip(tr(lang, StrId::TopPinPlayTip));
         }
         if (ui.same_line) ui.same_line();
-        const std::string lang_btn = "[" + a.locale.active_code + "]##top_lang";
-        (void)cmd_button(lang_btn.c_str(), "@open_lang");
+        const auto lang_btn = native_player ? a.locale.active_code + "##top_lang" : "[" + a.locale.active_code + "]##top_lang";
+        (void)cmd_button(lang_btn.c_str(), "@open_lang", "language");
         const std::string lang_full = a.locale.active_native + " (" + a.locale.active_code + ")";
         hover_tip(tr_fmt(lang, StrId::TopLangTip, {{"lang", lang_full}}));
         if (a.has_solo_hud.load(std::memory_order_relaxed) && a.solo_show_main.load(std::memory_order_relaxed)) {
@@ -1940,7 +2893,7 @@ void contents(App& a, const WidgetsV1& ui) {
             const std::string hide_lbl = with_id(tr(lang, StrId::OverlaySoloHideMenu), "top_solo_hide");
             (void)cmd_button(hide_lbl.c_str(), "@solo_hide_menu");
         }
-        if (structured && ui.same_line) {
+        if (structured && ui.same_line && (!ui.fits_inline || ui.fits_inline(tr(lang, StrId::TopEscHint)))) {
             ui.same_line();
             colored(tr(lang, StrId::TopEscHint), c_muted);
         }
@@ -2348,6 +3301,7 @@ void contents(App& a, const WidgetsV1& ui) {
     if (show_mods) {
         draw_pending_approvals();
         if (structured) {
+            const auto mod_search = [&] {
             ui.push_id(200140);
             if (ui.set_next_item_width) ui.set_next_item_width(std::round(240.0f * ui_s));
             if (ui.input_text_live || ui.input_text) {
@@ -2358,7 +3312,8 @@ void contents(App& a, const WidgetsV1& ui) {
                 }
                 rec_setting_key = "__mods_filter";
                 const std::string flt_lbl = with_id(tr(lang, StrId::ModsFilter), "mods_flt");
-                if (ui.input_text_live) (void)ui.input_text_live(flt_lbl.c_str(), a.mods_filter, sizeof a.mods_filter);
+                if (ui.filter_mods) (void)ui.filter_mods(tr(lang, StrId::WidgetSearch), a.mods_filter, sizeof a.mods_filter);
+                else if (ui.input_text_live) (void)ui.input_text_live(flt_lbl.c_str(), a.mods_filter, sizeof a.mods_filter);
                 else (void)ui.input_text(flt_lbl.c_str(), a.mods_filter, sizeof a.mods_filter);
                 rec_setting_key.clear();
                 ui.pop_id();
@@ -2368,17 +3323,24 @@ void contents(App& a, const WidgetsV1& ui) {
                 const std::string clr_lbl = with_id(tr(lang, StrId::ModsSearchClear), "mods_flt_clear");
                 (void)cmd_button(clr_lbl.c_str(), "@mods_filter_clear");
             }
-            if (ui.same_line) ui.same_line();
-            const std::string view_lbl = with_id(
-                tr(lang, a.mods_stacked_view ? StrId::ModsViewMasterDetail : StrId::ModsViewStacked), "mods_view");
-            (void)cmd_button(view_lbl.c_str(), "@mods_view");
-            if (a.model.console_available) {
+            if (!player) {
                 if (ui.same_line) ui.same_line();
-                const std::string rel_lbl = with_id(tr(lang, StrId::ModsReloadAll), "mods_reload_all");
-                (void)cmd_button(rel_lbl.c_str(), ":reload-all");
+                const std::string view_lbl = with_id(
+                    tr(lang, a.mods_stacked_view ? StrId::ModsViewMasterDetail : StrId::ModsViewStacked), "mods_view");
+                (void)cmd_button(view_lbl.c_str(), "@mods_view");
+                if (a.model.console_available) {
+                    if (ui.same_line) ui.same_line();
+                    const std::string rel_lbl = with_id(tr(lang, StrId::ModsReloadAll), "mods_reload_all");
+                    (void)cmd_button(rel_lbl.c_str(), ":reload-all");
+                }
             }
             ui.pop_id();
 
+            };
+            // Search stays available even when the filter produces no rows.
+            const bool show_search = !player || a.mods_filter[0] || a.focus_mods_search ||
+                a.model.script_rows.size() + a.model.native_panels.size() > 5;
+            if (show_search) mod_search();
             const std::string_view flt(a.mods_filter);
             struct ModGroup {
                 std::string owner;
@@ -2437,22 +3399,22 @@ void contents(App& a, const WidgetsV1& ui) {
             visible_groups.reserve(pinned_groups.size() + regular_groups.size());
             for (auto* g : pinned_groups) visible_groups.push_back(g);
             for (auto* g : regular_groups) visible_groups.push_back(g);
-            if (!visible_groups.empty()) {
+            if (!player && !visible_groups.empty()) {
                 if (ui.same_line) ui.same_line();
                 const std::string m_cnt = std::to_string(visible_groups.size());
                 const std::string p_cnt = std::to_string(total_visible_panels);
                 const std::string stats = tr_fmt(lang, StrId::ModsStats, {{"mods", m_cnt}, {"panels", p_cnt}});
                 colored(stats.c_str(), c_muted);
             }
-            ui.separator();
+            if (!player) ui.separator();
 
-            if (a.mods_stacked_view) {
+            if (!player && a.mods_stacked_view) {
                 if (ui.begin_child("##mods_stacked_scroll", 0.0f, 0.0f, false)) {
                     if (total_visible_panels == 0) {
                         colored(tr(lang, StrId::ModsNoneMatchPanels), c_muted);
                     } else {
                         for (auto* g : visible_groups) {
-                            if (a.solo_owners.count(g->owner) > 0) continue;
+                            if (a.is_owner_solo_effective(g->owner) || a.is_default_ui_replaced(g->owner)) continue;
                             const bool g_paused = !g->is_native && g->is_paused;
                             for (auto* lp : g->lua_panels) {
                                 draw_retained_panel(a, ui, lp->panel_id, lp->title, lp->owner,
@@ -2471,14 +3433,42 @@ void contents(App& a, const WidgetsV1& ui) {
             } else if (visible_groups.empty()) {
                 colored(tr(lang, all_groups.empty() ? StrId::ModsNoneLoaded : StrId::ModsNoneMatch), c_muted);
             } else {
+                const bool auto_select_panel = a.selected_mod_owner.empty() && pinned_groups.empty();
                 ModGroup* selected = visible_groups.front();
                 for (auto* g : visible_groups) {
                     if (g->owner == a.selected_mod_owner) { selected = g; break; }
                 }
                 a.selected_mod_owner = selected->owner;
 
-                const float sidebar_w = std::round(330.0f * ui_s);
-                if (ui.begin_child("##mods_sidebar", sidebar_w, 0.0f, true)) {
+                // Keep the first mod with controls ahead of background-only helpers.
+                if (player && a.selected_mod_owner == visible_groups.front()->owner && auto_select_panel) {
+                    for (auto* g : visible_groups) {
+                        if (g->is_on && !g->is_paused &&
+                            (!g->lua_panels.empty() || !g->native_panels.empty() ||
+                             !a.custom_ui.list_surfaces(g->owner).empty())) {
+                            selected = g;
+                            a.selected_mod_owner = g->owner;
+                            break;
+                        }
+                    }
+                }
+                const float hub_width = native_player && ui.panel_space ? ui.panel_space(nullptr) / ui_s : 1000.f;
+                const float sidebar_w = std::round(std::clamp(hub_width - 356.f, 184.f, player ? 252.f : 282.f) * ui_s);
+                // Keep a useful minimum for the active page at high scale or
+                // in a narrow hub. The picker uses the same filtered, pinned
+                // groups and commands as the permanent sidebar.
+                const bool picker = native_player && ui.panel_space && ui.begin_combo && ui.end_combo &&
+                    ui.selectable && hub_width < 540.f;
+                if (picker && player && show_search && flt.empty() && hub_width >= 430.f && ui.same_line)
+                    ui.same_line();
+                if (picker && ui.set_next_item_width) {
+                    float height = 0;
+                    ui.set_next_item_width((std::max)(1.f, ui.panel_space(&height)));
+                }
+                const bool browse = picker
+                    ? ui.begin_combo("##mods_picker", safe_label(selected->name).c_str())
+                    : ui.begin_child("##mods_sidebar", sidebar_w, 0.0f, true);
+                if (browse) {
                     size_t active_lua = 0, total_lua = 0;
                     for (const auto* g : visible_groups) {
                         if (!g->is_native) {
@@ -2486,27 +3476,31 @@ void contents(App& a, const WidgetsV1& ui) {
                             if (g->is_on && !g->is_paused) ++active_lua;
                         }
                     }
+                    if (player) {
+                        colored(tr(lang, StrId::ModsInstalled), c_muted);
+                        ui.separator();
+                    }
                     auto draw_sidebar_row = [&](const ModGroup* g, size_t gi, bool is_fav) {
                         ui.push_id(static_cast<int>(0x240000 + gi));
                         const size_t pc = g->lua_panels.size() + g->native_panels.size();
-                        if (!g->is_native && a.model.console_available) {
+                        if (!player && !g->is_native && a.model.console_available) {
                             bool enabled = g->is_on && !g->is_paused;
                             const std::string toggle_cmd = !g->is_on
                                 ? (":reload " + g->owner)
                                 : (enabled ? (":pause " + g->owner) : (":resume " + g->owner));
                             rec_button_cmd = toggle_cmd;
-                            const bool toggled = ui.checkbox("##mod_en", &enabled);
+                            const bool toggled = (ui.mod_enabled ? ui.mod_enabled : ui.checkbox)("##mod_en", &enabled);
                             rec_button_cmd.clear();
                             hover_tip(tr(lang, !g->is_on ? StrId::ModsTipReload : (enabled ? StrId::ModsTipPause : StrId::ModsTipResume)));
                             if (toggled) handle_overlay_command(a, toggle_cmd);
                             if (ui.same_line) ui.same_line();
                         }
-                        const bool is_solo = a.solo_owners.count(g->owner) > 0;
+                        const bool is_solo = a.is_owner_solo_effective(g->owner);
                         const std::string prefix = is_fav ? "* " : "";
                         std::string suffix;
-                        if (is_solo) suffix += " [Own]";
-                        else if (pc) suffix += " (" + std::to_string(pc) + ")";
-                        constexpr size_t kMaxRowChars = 52;
+                        if (!player && is_solo) suffix += " [Own]";
+                        else if (!player && pc) suffix += " (" + std::to_string(pc) + ")";
+                        const size_t kMaxRowChars = native_player ? 29 : player ? 24 : 52;
                         const size_t reserved = prefix.size() + suffix.size();
                         const size_t name_budget = (reserved + 6 < kMaxRowChars) ? (kMaxRowChars - reserved) : 16;
                         const std::string item_lbl = prefix + truncate_label_utf8(safe_label(g->name), name_budget) + suffix;
@@ -2517,7 +3511,12 @@ void contents(App& a, const WidgetsV1& ui) {
                         const std::string sel_cmd = "@select_mod:" + g->owner;
                         rec_button_cmd = sel_cmd;
                         const bool is_sel = (g == selected);
-                        const bool clicked = ui.selectable(item_lbl.c_str(), is_sel);
+                        const bool spaced = player && !native_player && ui.push_style_var_vec2 && ui.pop_style_var;
+                        if (spaced) ui.push_style_var_vec2(static_cast<int>(OverlayStyleVar::ItemSpacing), 8*ui_s, 17*ui_s);
+                        const bool clicked = native_player && !picker ? ui.player_button(item_lbl.c_str(),
+                            g->owner == "crimson_frame" ? "camera" : "mod", is_sel, ui_s, row_col)
+                            : ui.selectable(item_lbl.c_str(), is_sel);
+                        if (spaced) ui.pop_style_var(1);
                         rec_button_cmd.clear();
                         if (pushed_col) ui.pop_style_color(1);
                         const std::string safe_st = safe_label(g->state);
@@ -2545,8 +3544,8 @@ void contents(App& a, const WidgetsV1& ui) {
                     const std::string hdr = total_lua > 0
                         ? tr_fmt(lang, StrId::ModsInstalledCount, {{"active", a_cnt}, {"total", t_cnt}})
                         : std::string(tr(lang, StrId::ModsInstalled));
-                    colored(hdr.c_str(), c_muted);
-                    if (a.model.console_available && total_lua > 0) {
+                    if (!player) colored(hdr.c_str(), c_muted);
+                    if (!player && a.model.console_available && total_lua > 0) {
                         ui.push_id(200175);
                         const std::string on_lbl = with_id(tr(lang, StrId::ModsAllOn), "mods_all_on");
                         (void)cmd_button(on_lbl.c_str(), ":resume-all");
@@ -2556,9 +3555,69 @@ void contents(App& a, const WidgetsV1& ui) {
                         ui.pop_id();
                     }
                 }
-                ui.end_child();
-                if (ui.same_line) ui.same_line();
+                if (picker) {
+                    if (browse) ui.end_combo();
+                } else {
+                    ui.end_child();
+                    if (ui.same_line) ui.same_line();
+                }
+                const auto selected_skin = a.ui_skins.find(selected->owner);
+                const UiSkin* active_sel_skin = (selected_skin && selected_skin->enabled) ? selected_skin.get() : nullptr;
+                const bool sel_is_solo = a.is_owner_solo_effective(selected->owner);
+                auto* page = ui.draw_page && !sel_is_solo && !a.is_default_ui_replaced(selected->owner)
+                    ? home_page(a, selected->owner, selected_skin.get()) : nullptr;
+                int hub_skin_colors = 0;
+                int hub_skin_vars = 0;
+                if (active_sel_skin && !sel_is_solo) {
+                    const auto& st = active_sel_skin->style;
+                    if (ui.push_style_color && ui.pop_style_color) {
+                        if (st.child_bg.set) {
+                            float col[4]{};
+                            skin_color_to_arr(st.child_bg, col);
+                            ui.push_style_color(BSX_LUA_UI_COLOR_CHILD_BG, col);
+                            ++hub_skin_colors;
+                        } else if (st.window_bg.set) {
+                            float col[4]{};
+                            skin_color_to_arr(st.window_bg, col);
+                            ui.push_style_color(BSX_LUA_UI_COLOR_CHILD_BG, col);
+                            ++hub_skin_colors;
+                        }
+                        if (st.border.set) {
+                            float col[4]{};
+                            skin_color_to_arr(st.border, col);
+                            ui.push_style_color(BSX_LUA_UI_COLOR_BORDER, col);
+                            ++hub_skin_colors;
+                        }
+                    }
+                    if (ui.pop_style_var) {
+                        if (ui.push_style_var_float) {
+                            if (st.radius.has_value()) {
+                                ui.push_style_var_float(static_cast<int>(OverlayStyleVar::ChildRounding),
+                                                        std::round((*st.radius) * ui_s));
+                                ++hub_skin_vars;
+                            }
+                            if (st.border_width.has_value()) {
+                                ui.push_style_var_float(static_cast<int>(OverlayStyleVar::ChildBorderSize),
+                                                        *st.border_width);
+                                ++hub_skin_vars;
+                            }
+                        }
+                        if (ui.push_style_var_vec2 && (st.padding_x.has_value() || st.padding_y.has_value())) {
+                            ui.push_style_var_vec2(static_cast<int>(OverlayStyleVar::WindowPadding),
+                                                   std::round(st.padding_x.value_or(12.0f) * ui_s),
+                                                   std::round(st.padding_y.value_or(10.0f) * ui_s));
+                            ++hub_skin_vars;
+                        }
+                    }
+                }
                 if (ui.begin_child("##mods_detail", 0.0f, 0.0f, true)) {
+                    if (active_sel_skin && !sel_is_solo) {
+                        if (ui.draw_skin_backdrop) ui.draw_skin_backdrop(active_sel_skin);
+                        if (ui.draw_skin_decorations) ui.draw_skin_decorations(active_sel_skin, UiSkinDecoLayer::MenuBg);
+                        if (ui.draw_skin_header && !active_sel_skin->window.header_image.empty()) {
+                            (void)ui.draw_skin_header(active_sel_skin);
+                        }
+                    }
                     const std::string safe_sel_name = safe_label(selected->name);
                     const std::string safe_sel_st = safe_label(selected->state);
                     const float* st_col = selected->is_native ? c_native
@@ -2568,9 +3627,24 @@ void contents(App& a, const WidgetsV1& ui) {
                            : (selected->is_paused ? tr(lang, StrId::ModsStatePaused)
                               : tr(lang, StrId::ModsStateActive)));
                     const std::string pill = "[" + std::string(pill_lbl) + "]";
-                    colored(safe_sel_name.c_str(), c_accent);
-                    if (ui.same_line) ui.same_line();
-                    colored(pill.c_str(), st_col);
+                    if (player && ui.player_header && active_sel_skin && active_sel_skin->window.show_banner.value_or(false)) {
+                        const auto* win = active_sel_skin ? &active_sel_skin->window : nullptr;
+                        const auto title = win && !win->heading.empty() ? safe_label(win->heading) : safe_sel_name;
+                        const auto subtitle = win ? safe_label(win->subtitle) : std::string{};
+                        float custom_accent[4]{};
+                        const bool custom = active_sel_skin && active_sel_skin->style.accent.set;
+                        if (custom) skin_color_to_arr(active_sel_skin->style.accent, custom_accent);
+                        const char* mark = win && !win->emblem.empty() ? win->emblem.c_str() :
+                            (page && selected->owner == "crimson_frame" ? "camera" : "");
+                        ui.player_header(ui.title_font, title.c_str(), subtitle.c_str(), mark,
+                                         custom ? custom_accent : c_accent);
+                    } else if (!player && !native_player) {
+                        // Native sidebars already identify the active mod.
+                        colored(safe_sel_name.c_str(), c_accent);
+                        if (ui.same_line) ui.same_line();
+                    }
+                    if (native_player) ui.player_button(pill_lbl, "status", false, ui_s, st_col);
+                    else colored(player ? pill_lbl : pill.c_str(), st_col);
                     hover_tip(safe_sel_name + " [" + safe_label(selected->owner) + "]\n" +
                               tr_fmt(lang, StrId::ModsStatusLabel, {{"state", safe_sel_st}}));
 
@@ -2579,70 +3653,59 @@ void contents(App& a, const WidgetsV1& ui) {
                     const std::string fav_cmd = "@fav_toggle:" + selected->owner;
                     const std::string fav_lbl = with_id(tr(lang, is_fav ? StrId::ModsUnpinMod : StrId::ModsPinMod), "mod_fav");
                     if (ui.same_line) ui.same_line();
-                    (void)cmd_button(fav_lbl.c_str(), fav_cmd.c_str());
+                    (void)cmd_button(fav_lbl.c_str(), fav_cmd.c_str(), "pin", is_fav);
 
                     const size_t pc = selected->lua_panels.size() + selected->native_panels.size();
-                    const bool is_solo = a.solo_owners.count(selected->owner) > 0;
-                    const bool solo_is_open = a.open_solo_owners.count(selected->owner) > 0;
+                    const bool is_solo = sel_is_solo;
+                    const bool sel_skin_solo = active_sel_skin && active_sel_skin->window.mode == UiSkinWindowMode::Solo;
+                    const bool solo_is_open = a.open_solo_owners.count(selected->owner) > 0 ||
+                        (sel_skin_solo && a.open.load(std::memory_order_relaxed) && a.skin_solo_dismissed.count(selected->owner) == 0);
                     if (pc > 0 || is_solo) {
                         const std::string mode_cmd = "@solo_mode:" + selected->owner;
-                        const std::string mode_lbl = with_id(
-                            tr(lang, is_solo ? StrId::ModsModeSolo : StrId::ModsModeHub), "mod_display_mode");
-                        if (ui.same_line) ui.same_line();
-                        const bool mode_accent = push_btn_accent(is_solo);
-                        (void)cmd_button(mode_lbl.c_str(), mode_cmd.c_str());
-                        pop_btn_accent(mode_accent);
-                        hover_tip(tr(lang, StrId::ModsModeTip));
-
-                        if (is_solo) {
-                            const std::string open_cmd = "@solo_toggle:" + selected->owner;
-                            const std::string open_lbl = with_id(
-                                tr(lang, solo_is_open ? StrId::ModsCloseSolo : StrId::ModsOpenSolo), "mod_solo_open");
+                        auto placement = [&](bool own) {
+                            const bool active = own == is_solo;
+                            const auto label = with_id(tr(lang, own ? StrId::ModsModeSolo : StrId::ModsModeHub),
+                                                       own ? "mod_display_mode" : "mod_display_hub");
                             if (ui.same_line) ui.same_line();
-                            (void)cmd_button(open_lbl.c_str(), open_cmd.c_str());
-                        } else if (pc > 0) {
-                            const bool is_pop = a.popout_owners.count(selected->owner) > 0;
-                            const std::string pop_cmd = "@popout_toggle:" + selected->owner;
-                            const std::string pop_lbl = with_id(tr(lang, is_pop ? StrId::ModsDock : StrId::ModsPopout), "mod_popout");
-                            if (ui.same_line) ui.same_line();
-                            (void)cmd_button(pop_lbl.c_str(), pop_cmd.c_str());
-                        }
+                            const bool pushed = push_btn_accent(active && !native_player);
+                            const auto command = !active ? mode_cmd : own && !solo_is_open
+                                ? "@solo_toggle:" + selected->owner : std::string{};
+                            (void)cmd_button(label.c_str(), command.c_str(), own ? "pop" : "hub", active);
+                            pop_btn_accent(pushed);
+                            hover_tip(tr(lang, StrId::ModsModeTip));
+                        };
+                        placement(false);
+                        placement(true);
                     }
-                    {
-                        const bool cap_this = a.capturing_hotkey && a.capture_mod_hotkey_owner == selected->owner;
-                        const auto hk_it = a.mod_hotkeys.find(selected->owner);
-                        const std::string hk_val = cap_this
-                            ? std::string(tr(lang, StrId::WidgetHotkeyPress))
-                            : ((hk_it != a.mod_hotkeys.end() && !hk_it->second.empty())
-                                ? hk_it->second
-                                : std::string(tr(lang, StrId::WidgetHotkeyNone)));
-                        const std::string hk_lbl = tr_fmt(lang, StrId::ModsWindowHotkey, {{"key", hk_val}}) + "##mod_win_hk";
-                        const std::string hk_cmd = "@rebind_mod_hk:" + selected->owner;
-                        const bool cap_p = push_btn_accent(cap_this);
-                        (void)cmd_button(hk_lbl.c_str(), hk_cmd.c_str());
-                        pop_btn_accent(cap_p);
-                    }
-
+                    const bool binding = a.capturing_hotkey && a.capture_mod_hotkey_owner == selected->owner;
+                    const auto shortcut = shortcut_label(a, selected->owner) + "##mod_win_hk";
+                    if (ui.same_line && (native_player || ui_s < 1.25f)) ui.same_line();
+                    (void)cmd_button(shortcut.c_str(), ("@rebind_mod_hk:" + selected->owner).c_str(), "key", binding);
+                    hover_tip(tr(lang, StrId::HotkeysOpenMod));
                     if (!selected->is_native && a.model.console_available) {
-                        if (a.model.settings_available) {
+                        if (a.model.settings_available && (!player || pc == 0 || a.settings_folder == selected->owner)) {
                             if (ui.same_line) ui.same_line();
                             const std::string scmd = "@settings:" + selected->owner;
                             const std::string s_lbl = with_id(
-                                tr(lang, a.settings_folder == selected->owner ? StrId::ModsHideIni : StrId::ModsIniSettings), "mod_ini");
+                                tr(lang, a.settings_folder == selected->owner ? StrId::ModsHideIni : (player ? StrId::ModsOptions : StrId::ModsIniSettings)), "mod_ini");
                             (void)cmd_button(s_lbl.c_str(), scmd.c_str());
                         }
                         if (selected->is_on) {
                             if (ui.same_line) ui.same_line();
                             const std::string pcmd = std::string(selected->is_paused ? ":resume " : ":pause ") + selected->owner;
                             const std::string p_lbl = with_id(tr(lang, selected->is_paused ? StrId::ModsResume : StrId::ModsPause), "mod_pause");
-                            (void)cmd_button(p_lbl.c_str(), pcmd.c_str());
+                            (void)cmd_button(p_lbl.c_str(), pcmd.c_str(), selected->is_paused ? "resume" : "pause");
                         }
-                        if (ui.same_line) ui.same_line();
-                        const std::string rcmd = ":reload " + selected->owner;
-                        const std::string rel_lbl = with_id(tr(lang, StrId::ModsReload), "mod_reload");
-                        (void)cmd_button(rel_lbl.c_str(), rcmd.c_str());
+                        if (!player || !selected->is_on) {
+                            if (ui.same_line) ui.same_line();
+                            const std::string rcmd = ":reload " + selected->owner;
+                            const std::string rel_lbl = with_id(tr(lang, StrId::ModsReload), "mod_reload");
+                            (void)cmd_button(rel_lbl.c_str(), rcmd.c_str());
+                        }
                     }
                     ui.pop_id();
+                    if (!a.mod_hotkey_notice.empty() && a.notice_owner == selected->owner)
+                        colored(a.mod_hotkey_notice.c_str(), c_warn);
                     if (a.settings_folder == selected->owner) draw_settings_editor();
                     ui.separator();
 
@@ -2653,16 +3716,16 @@ void contents(App& a, const WidgetsV1& ui) {
 
                     const auto owner_cui_surfaces = a.custom_ui.list_surfaces(selected->owner);
                     if (!owner_cui_surfaces.empty()) {
-                        colored("Custom UIs", c_accent);
+                        if (!player) colored("Custom UIs", c_accent);
                         ui.push_id(200192);
                         for (size_t ci = 0; ci < owner_cui_surfaces.size(); ++ci) {
                             const auto& cs = owner_cui_surfaces[ci];
                             ui.push_id(static_cast<int>(ci));
                             const std::string state_tag = cs.visible ? "[Visible]" : "[Hidden]";
-                            const std::string row_txt = safe_label(cs.surface_title) + " (" + cs.surface_id + ") " + state_tag;
+                            const std::string row_txt = safe_label(cs.surface_title) + (player ? "" : " (" + cs.surface_id + ") " + state_tag);
                             colored(row_txt.c_str(), cs.visible ? c_ok : c_muted);
                             if (ui.same_line) ui.same_line();
-                            const std::string btn_lbl = std::string(cs.visible ? "Hide" : "Show") + "##cui_tgl";
+                            const std::string btn_lbl = with_id(tr(lang, cs.visible ? StrId::ModsHidePage : StrId::ModsOpenPage), "cui_tgl");
                             const std::string tgl_cmd = "@cui_toggle:" + cs.owner + "|" + cs.doc_id + "|" + cs.surface_id;
                             const bool acc = push_btn_accent(cs.visible);
                             (void)cmd_button(btn_lbl.c_str(), tgl_cmd.c_str());
@@ -2673,7 +3736,11 @@ void contents(App& a, const WidgetsV1& ui) {
                         ui.separator();
                     }
 
-                    if (pc == 0) {
+                    if (a.is_default_ui_replaced(selected->owner)) {
+                        if (!player && pc > 0) {
+                            colored("Default UI replaced by Custom UI", c_muted);
+                        }
+                    } else if (pc == 0 && !page) {
                         if (owner_cui_surfaces.empty()) {
                             colored(tr(lang, StrId::ModsNoUiPanels), c_muted);
                         }
@@ -2685,63 +3752,23 @@ void contents(App& a, const WidgetsV1& ui) {
                         const std::string open_cmd = "@solo_toggle:" + selected->owner;
                         const std::string open_lbl = with_id(
                             tr(lang, solo_is_open ? StrId::ModsCloseSolo : StrId::ModsOpenSolo), "solo_card_open");
-                        (void)cmd_button(open_lbl.c_str(), open_cmd.c_str());
+                        (void)cmd_button(open_lbl.c_str(), open_cmd.c_str(), solo_is_open ? "pop" : "play");
                         if (ui.same_line) ui.same_line();
                         const std::string hub_cmd = "@solo_mode:" + selected->owner;
                         const std::string hub_lbl = with_id(tr(lang, StrId::ModsMoveToHub), "solo_card_hub");
-                        (void)cmd_button(hub_lbl.c_str(), hub_cmd.c_str());
+                        (void)cmd_button(hub_lbl.c_str(), hub_cmd.c_str(), "hub");
                         ui.pop_id();
-                    } else if (pc == 1 || !ui.begin_tab_bar || !ui.begin_tab_item || !ui.end_tab_item || !ui.end_tab_bar) {
-                        for (auto* lp : selected->lua_panels) {
-                            colored(safe_label(lp->title).c_str(), c_accent);
-                            ui.push_id(static_cast<int>(lp->panel_id & 0x7FFFFFFFull));
-                            rec_panel_id = lp->panel_id; rec_is_native = false;
-                            draw_themed_lua_widgets(a, ui, *lp, paused_lua);
-                            rec_panel_id = 0; rec_widget_id = 0;
-                            ui.pop_id();
-                        }
-                        for (auto* np : selected->native_panels) {
-                            colored(safe_label(np->title).c_str(), c_native);
-                            ui.push_id(static_cast<int>(0x20000000u + (np->panel_id & 0x0FFFFFFFull)));
-                            rec_panel_id = np->panel_id; rec_is_native = true;
-                            draw_retained_widgets(a, ui, np->panel_id, np->widgets.data(),
-                                                  static_cast<uint32_t>(np->widgets.size()),
-                                                  uint32_t(BSX_OVERLAY_UI_MAX_WIDGETS), true);
-                            rec_panel_id = 0; rec_widget_id = 0; rec_is_native = false;
-                            ui.pop_id();
-                        }
                     } else {
-                        const std::string tbar_id = "##mod_tabs_" + selected->owner;
-                        if (ui.begin_tab_bar(tbar_id.c_str())) {
-                            for (auto* lp : selected->lua_panels) {
-                                const std::string tab_lbl = safe_label(lp->title) + "##mp_" + std::to_string(lp->panel_id);
-                                if (ui.begin_tab_item(tab_lbl.c_str())) {
-                                    ui.push_id(static_cast<int>(lp->panel_id & 0x7FFFFFFFull));
-                                    rec_panel_id = lp->panel_id; rec_is_native = false;
-                                    draw_themed_lua_widgets(a, ui, *lp, paused_lua);
-                                    rec_panel_id = 0; rec_widget_id = 0;
-                                    ui.pop_id();
-                                    ui.end_tab_item();
-                                }
-                            }
-                            for (auto* np : selected->native_panels) {
-                                const std::string tab_lbl = safe_label(np->title) + "##np_" + std::to_string(np->panel_id);
-                                if (ui.begin_tab_item(tab_lbl.c_str())) {
-                                    ui.push_id(static_cast<int>(0x20000000u + (np->panel_id & 0x0FFFFFFFull)));
-                                    rec_panel_id = np->panel_id; rec_is_native = true;
-                                    draw_retained_widgets(a, ui, np->panel_id, np->widgets.data(),
-                                                          static_cast<uint32_t>(np->widgets.size()),
-                                                          uint32_t(BSX_OVERLAY_UI_MAX_WIDGETS), true);
-                                    rec_panel_id = 0; rec_widget_id = 0; rec_is_native = false;
-                                    ui.pop_id();
-                                    ui.end_tab_item();
-                                }
-                            }
-                            ui.end_tab_bar();
-                        }
+                        draw_mod_tabs(a, ui, selected->owner, selected->name, selected->lua_panels, selected->native_panels,
+                                      page, paused_lua, paused_lua || !selected->is_on || a.play_through.load(), false);
+                    }
+                    if (active_sel_skin && !sel_is_solo && ui.draw_skin_decorations) {
+                        ui.draw_skin_decorations(active_sel_skin, UiSkinDecoLayer::MenuFg);
                     }
                 }
                 ui.end_child();
+                if (hub_skin_vars > 0 && ui.pop_style_var) ui.pop_style_var(hub_skin_vars);
+                if (hub_skin_colors > 0 && ui.pop_style_color) ui.pop_style_color(hub_skin_colors);
             }
         } else {
             if (ui.input_text) {
@@ -2771,6 +3798,7 @@ void contents(App& a, const WidgetsV1& ui) {
             } else {
                 size_t shown = 0;
                 for (auto& panel : a.model.script_panels) {
+                    if (a.is_default_ui_replaced(panel.owner)) continue;
                     if (!matches_filter(panel.title, panel.owner)) continue;
                     bool is_panel_paused = false;
                     for (const auto& sr : a.model.script_rows) {
@@ -2785,6 +3813,7 @@ void contents(App& a, const WidgetsV1& ui) {
                     ++shown;
                 }
                 for (auto& panel : a.model.native_panels) {
+                    if (a.is_default_ui_replaced(panel.owner)) continue;
                     if (!matches_filter(panel.title, panel.owner)) continue;
                     draw_retained_panel(a, ui, panel.panel_id, panel.title, panel.owner,
                                         panel.widgets.data(), static_cast<uint32_t>(panel.widgets.size()),
@@ -2947,8 +3976,11 @@ void contents(App& a, const WidgetsV1& ui) {
                 }
                 ++shown_mods;
                 ui.push_id(static_cast<int>(0x260000 + gi));
-                const bool is_solo = a.solo_owners.count(g->owner) > 0;
-                const bool is_open_solo = a.open_solo_owners.count(g->owner) > 0;
+                const bool is_solo = a.is_owner_solo_effective(g->owner);
+                const auto hk_sk = a.ui_skins.find(g->owner);
+                const bool hk_skin_solo = hk_sk && hk_sk->enabled && hk_sk->window.mode == UiSkinWindowMode::Solo;
+                const bool is_open_solo = a.open_solo_owners.count(g->owner) > 0 ||
+                    (hk_skin_solo && a.open.load(std::memory_order_relaxed) && a.skin_solo_dismissed.count(g->owner) == 0);
                 const std::string mod_hdr = (a.favorite_mods.count(g->owner) ? "* " : "") + safe_label(g->name);
                 colored(mod_hdr.c_str(), g->is_native ? c_native : c_accent);
                 if (g->has_panels || is_solo) {
@@ -3291,7 +4323,7 @@ void contents(App& a, const WidgetsV1& ui) {
         draw_log_body();
     }
 
-    if (!show_settings) {
+    if (!show_settings && !(player && show_mods)) {
         if (structured) colored(a.model.versions.c_str(), c_muted);
         else ui.text(a.model.versions.c_str());
     }
@@ -3307,9 +4339,6 @@ void draw_hud_panels_v2(App& a, const WidgetsV1& ui,
     const bool interactive = a.is_interactive();
     const size_t lang = a.locale.display_index;
     const float ui_s = std::clamp(a.current_ui_scale, 0.85f, 2.0f);
-    const float popout_alpha = interactive
-        ? (static_cast<float>(std::clamp(a.config.overlay_alpha, 50, 100)) / 100.0f)
-        : (static_cast<float>(std::clamp(a.config.pinned_alpha, 20, 100)) / 100.0f);
     rec_panel_id = 0; rec_widget_id = 0; rec_is_native = false;
     rec_expand_key.clear(); rec_button_cmd.clear(); rec_setting_key.clear(); rec_items_nul.clear();
     auto push_title_tint = [&](const bsx_lua_ui_panel_v6& panel) -> bool {
@@ -3340,20 +4369,13 @@ void draw_hud_panels_v2(App& a, const WidgetsV1& ui,
         }
         return false;
     };
-    size_t popout_idx = 0;
     for (auto& panel : a.model.script_panels) {
+        if (a.is_default_ui_replaced(panel.owner)) continue;
         HudPanelConfig cfg{};
-        const bool is_native_hud = panel_hud_config(panel, cfg);
-        if (is_native_hud && cfg.hide_when_closed && !overlay_open) continue;
+        if (!panel_hud_config(panel, cfg) || (cfg.hide_when_closed && !overlay_open)) continue;
+        const auto skin = a.ui_skins.find(panel.owner);
+        const UiSkin* active_skin = (skin && skin->enabled) ? skin.get() : nullptr;
         float alpha = cfg.alpha, x = cfg.x, y = cfg.y;
-        const bool is_popout = !is_native_hud && a.popout_owners.count(panel.owner) > 0 && a.solo_owners.count(panel.owner) == 0;
-        if (!is_native_hud && !is_popout) continue;
-        if (is_popout) {
-            alpha = popout_alpha;
-            x = 28.0f + static_cast<float>((popout_idx % 6) * 28);
-            y = 28.0f + static_cast<float>((popout_idx % 6) * 28);
-            ++popout_idx;
-        }
         // Keep the initial HUD storage key stable for this panel_id across live title translations.
         const auto pk_it = a.hud_panel_keys.emplace(panel.panel_id, hud_pos_key(panel.owner, panel.title)).first;
         const std::string& pos_key = pk_it->second;
@@ -3362,15 +4384,40 @@ void draw_hud_panels_v2(App& a, const WidgetsV1& ui,
             x = saved_it->second.first;
             y = saved_it->second.second;
         }
-        float w = is_native_hud ? (panel.hud_width > 0.0f ? panel.hud_width : cfg.w) : 0.0f;
-        float h = is_native_hud ? (panel.hud_height > 0.0f ? panel.hud_height : cfg.h) : 0.0f;
-        const bool resizable = is_native_hud &&
-            (((panel.hud_flags & BSX_LUA_UI_HUD_FLAG_RESIZABLE) != 0u) || (cfg.w > 0.0f || cfg.h > 0.0f));
-        const bool no_title_bar = is_native_hud && (panel.hud_flags & BSX_LUA_UI_HUD_FLAG_NO_TITLE_BAR) != 0u;
+        float w = panel.hud_width > 0.0f ? panel.hud_width : cfg.w;
+        float h = panel.hud_height > 0.0f ? panel.hud_height : cfg.h;
+        bool resizable = (((panel.hud_flags & BSX_LUA_UI_HUD_FLAG_RESIZABLE) != 0u) || (cfg.w > 0.0f || cfg.h > 0.0f));
+        bool no_title_bar = (panel.hud_flags & BSX_LUA_UI_HUD_FLAG_NO_TITLE_BAR) != 0u;
         const auto sz_it = a.hud_sizes.find(pos_key);
         if (resizable && sz_it != a.hud_sizes.end()) {
             w = sz_it->second.first;
             h = sz_it->second.second;
+        }
+        bool force_pos = false, force_size = false;
+        const bool skin_geom_dirty = active_skin &&
+            (a.skin_applied_geom_rev.find(panel.owner) == a.skin_applied_geom_rev.end() ||
+             a.skin_applied_geom_rev[panel.owner] != active_skin->revision);
+        if (active_skin) {
+            const auto& swin = active_skin->window;
+            if (swin.alpha.has_value()) alpha = *swin.alpha;
+            if (swin.no_title_bar.has_value()) no_title_bar = *swin.no_title_bar;
+            if (swin.resizable.has_value()) resizable = *swin.resizable;
+            if (swin.x.has_value() && (skin_geom_dirty || saved_it == a.hud_positions.end())) {
+                x = *swin.x * swin.placement_factor(ui_s);
+                force_pos = skin_geom_dirty;
+            }
+            if (swin.y.has_value() && (skin_geom_dirty || saved_it == a.hud_positions.end())) {
+                y = *swin.y * swin.placement_factor(ui_s);
+                force_pos = skin_geom_dirty;
+            }
+            if (swin.w.has_value() && (skin_geom_dirty || sz_it == a.hud_sizes.end())) {
+                w = *swin.w * swin.placement_factor(ui_s);
+                force_size = skin_geom_dirty;
+            }
+            if (swin.h.has_value() && (skin_geom_dirty || sz_it == a.hud_sizes.end())) {
+                h = *swin.h * swin.placement_factor(ui_s);
+                force_size = skin_geom_dirty;
+            }
         }
         rec_panel_id = panel.panel_id;
         rec_is_native = false;
@@ -3380,17 +4427,21 @@ void draw_hud_panels_v2(App& a, const WidgetsV1& ui,
         const bool tinted = push_title_tint(panel);
         const bool win_bg_tinted = (panel.theme_mask & BSX_LUA_UI_THEME_WINDOW_BG) && ui.push_style_color && ui.pop_style_color;
         if (win_bg_tinted) ui.push_style_color(BSX_LUA_UI_COLOR_WINDOW_BG, panel.theme_window_bg);
-        HudWindowSpec spec{win_title.c_str(), alpha, x, y, w, h, interactive, resizable, no_title_bar};
+        const SkinStyleCounts sw = active_skin ? push_skin_window_style(ui, *active_skin, ui_s) : SkinStyleCounts{};
+        HudWindowSpec spec{win_title.c_str(), alpha, x, y, w, h, interactive, resizable, no_title_bar, nullptr, force_pos, force_size};
         float out_x = -1.0f, out_y = -1.0f, out_w = 0.0f, out_h = 0.0f;
         if (begin_window(spec, &out_x, &out_y, &out_w, &out_h)) {
-            if (is_popout && interactive) {
-                const std::string dock_lbl = std::string(tr(lang, StrId::ModsDock)) + "##pop_dock";
-                if (ui.button(dock_lbl.c_str())) {
-                    handle_overlay_command(a, "@popout_toggle:" + std::string(panel.owner));
+            if (active_skin) {
+                if (ui.draw_skin_backdrop) ui.draw_skin_backdrop(active_skin);
+                if (ui.draw_skin_decorations) ui.draw_skin_decorations(active_skin, UiSkinDecoLayer::MenuBg);
+                if (ui.draw_skin_header && !active_skin->window.header_image.empty()) {
+                    (void)ui.draw_skin_header(active_skin);
                 }
-                ui.separator();
             }
-            draw_themed_lua_widgets(a, ui, panel, is_popout && is_owner_paused(panel.owner));
+            draw_themed_lua_widgets(a, ui, panel);
+            if (active_skin && ui.draw_skin_decorations) {
+                ui.draw_skin_decorations(active_skin, UiSkinDecoLayer::MenuFg);
+            }
             if (interactive && std::isfinite(out_x) && std::isfinite(out_y) &&
                 out_x >= 0.0f && out_y >= 0.0f && out_x <= 16384.0f && out_y <= 16384.0f) {
                 const bool changed = saved_it == a.hud_positions.end() ||
@@ -3412,64 +4463,47 @@ void draw_hud_panels_v2(App& a, const WidgetsV1& ui,
                 }
             }
         }
+        if (skin_geom_dirty) a.skin_applied_geom_rev[panel.owner] = active_skin->revision;
         end_window();
+        pop_skin_style(ui, sw);
         if (win_bg_tinted) ui.pop_style_color(1);
         if (tinted) ui.pop_style_color(1);
         ui.pop_id();
         rec_panel_id = 0;
     }
-    if (!a.popout_owners.empty()) {
-        for (auto& np : a.model.native_panels) {
-            if (a.popout_owners.count(np.owner) == 0 || a.solo_owners.count(np.owner) > 0) continue;
-            const std::string pos_key = hud_pos_key(np.owner, np.title);
-            float x = 28.0f + static_cast<float>((popout_idx % 6) * 28);
-            float y = 28.0f + static_cast<float>((popout_idx % 6) * 28);
-            ++popout_idx;
-            const auto saved_it = a.hud_positions.find(pos_key);
-            if (saved_it != a.hud_positions.end()) {
-                x = saved_it->second.first;
-                y = saved_it->second.second;
+    std::vector<std::string> owners_snapshot;
+    owners_snapshot.reserve(a.open_solo_owners.size() + 4);
+    std::set<std::string> seen_solo;
+    for (const auto& o : a.open_solo_owners) {
+        if (a.is_default_ui_replaced(o)) continue;
+        if (seen_solo.insert(o).second) owners_snapshot.push_back(o);
+    }
+    if (overlay_open) {
+        for (const auto& sp : a.model.script_panels) {
+            if (!sp.owner[0] || a.hub_owners.count(sp.owner) || seen_solo.count(sp.owner) > 0 || a.skin_solo_dismissed.count(sp.owner) > 0 ||
+                a.is_default_ui_replaced(sp.owner)) continue;
+            float ha = 0.0f, hx = 0.0f, hy = 0.0f;
+            if (panel_is_hud(sp, ha, hx, hy)) continue;
+            const auto sk = a.ui_skins.find(sp.owner);
+            if (sk && sk->enabled && sk->window.mode == UiSkinWindowMode::Solo) {
+                seen_solo.insert(sp.owner);
+                owners_snapshot.emplace_back(sp.owner);
             }
-            rec_panel_id = np.panel_id;
-            rec_is_native = true;
-            const std::string win_title = safe_label(np.title) + " [" + safe_label(np.owner) + "]##nhud_" +
-                std::to_string(np.panel_id);
-            ui.push_id(static_cast<int>(0x28000000u + (np.panel_id & 0x0FFFFFFFull)));
-            HudWindowSpec spec{win_title.c_str(), popout_alpha, x, y, 0.0f, 0.0f, interactive, false, false};
-            float out_x = -1.0f, out_y = -1.0f, out_w = 0.0f, out_h = 0.0f;
-            if (begin_window(spec, &out_x, &out_y, &out_w, &out_h)) {
-                if (interactive) {
-                    const std::string dock_lbl = std::string(tr(lang, StrId::ModsDock)) + "##npop_dock";
-                    if (ui.button(dock_lbl.c_str())) {
-                        handle_overlay_command(a, std::string("@popout_toggle:") + np.owner);
-                    }
-                    ui.separator();
-                }
-                draw_retained_widgets(a, ui, np.panel_id, np.widgets.data(),
-                                      static_cast<uint32_t>(np.widgets.size()),
-                                      uint32_t(BSX_OVERLAY_UI_MAX_WIDGETS), true);
-                if (interactive && std::isfinite(out_x) && std::isfinite(out_y) &&
-                    out_x >= 0.0f && out_y >= 0.0f && out_x <= 16384.0f && out_y <= 16384.0f) {
-                    const bool changed = saved_it == a.hud_positions.end() ||
-                        std::fabs(out_x - saved_it->second.first) > 1.5f ||
-                        std::fabs(out_y - saved_it->second.second) > 1.5f;
-                    if (changed) {
-                        a.hud_positions[pos_key] = {out_x, out_y};
-                        a.hud_positions_dirty = true;
-                    }
-                }
+        }
+        for (const auto& np : a.model.native_panels) {
+            if (!np.owner[0] || a.hub_owners.count(np.owner) || seen_solo.count(np.owner) > 0 || a.skin_solo_dismissed.count(np.owner) > 0 ||
+                a.is_default_ui_replaced(np.owner)) continue;
+            const auto sk = a.ui_skins.find(np.owner);
+            if (sk && sk->enabled && sk->window.mode == UiSkinWindowMode::Solo) {
+                seen_solo.insert(np.owner);
+                owners_snapshot.emplace_back(np.owner);
             }
-            end_window();
-            ui.pop_id();
-            rec_panel_id = 0;
-            rec_is_native = false;
         }
     }
-    if (!a.open_solo_owners.empty()) {
+    if (!owners_snapshot.empty()) {
         const float solo_alpha = static_cast<float>(std::clamp(a.config.overlay_alpha, 50, 100)) / 100.0f;
         const float vw = a.last_viewport_w > 64.0f ? a.last_viewport_w : 1920.0f;
         const float vh = a.last_viewport_h > 64.0f ? a.last_viewport_h : 1080.0f;
-        std::vector<std::string> owners_snapshot(a.open_solo_owners.begin(), a.open_solo_owners.end());
         std::vector<std::string> to_close;
         int slot_idx = 0;
         for (const auto& owner : owners_snapshot) {
@@ -3483,6 +4517,8 @@ void draw_hud_panels_v2(App& a, const WidgetsV1& ui,
             for (auto& np : a.model.native_panels) {
                 if (np.owner == owner) nat_ps.push_back(&np);
             }
+            const auto skin = a.ui_skins.find(owner);
+            const UiSkin* active_skin = (skin && skin->enabled) ? skin.get() : nullptr;
             std::string disp_name = owner;
             for (const auto& sr : a.model.script_rows) {
                 if (sr.folder == owner && !sr.name.empty()) { disp_name = sr.name; break; }
@@ -3494,22 +4530,83 @@ void draw_hud_panels_v2(App& a, const WidgetsV1& ui,
             }
             const std::string pos_key = "solo_" + hud_pos_key(owner, "drawer");
             const float margin = std::round(24.0f * ui_s);
-            float w = (std::min)(std::round(440.0f * ui_s), (std::max)((std::min)(320.0f, vw), vw * 0.40f));
-            float h = (std::min)((std::max)(std::round(460.0f * ui_s), vh * 0.78f), (std::max)(240.0f, vh - margin * 2.0f));
+            float w = (std::min)(std::round(652.0f * ui_s), (std::max)((std::min)(350.0f, vw), vw * 0.56f));
+            float h = (std::min)(std::round(820.0f * ui_s), (std::max)(240.0f, vh - margin * 2.0f));
             const float stagger = static_cast<float>((slot_idx % 4) * 32) * ui_s;
-            float x = std::clamp(vw - w - margin - stagger, 0.0f, (std::max)(0.0f, vw - w));
-            float y = std::clamp((vh - h) * 0.5f, 0.0f, (std::max)(0.0f, vh - h));
+            float alpha = solo_alpha;
+            bool resizable = true;
+            bool no_title_bar = false;
             ++slot_idx;
 
             const auto saved_it = a.hud_positions.find(pos_key);
-            if (saved_it != a.hud_positions.end()) {
-                x = saved_it->second.first;
-                y = saved_it->second.second;
-            }
             const auto sz_it = a.hud_sizes.find(pos_key);
             if (sz_it != a.hud_sizes.end()) {
                 w = sz_it->second.first;
                 h = sz_it->second.second;
+            }
+            bool force_pos = false, force_size = false;
+            const bool skin_geom_dirty = active_skin &&
+                (a.skin_applied_geom_rev.find(owner) == a.skin_applied_geom_rev.end() ||
+                 a.skin_applied_geom_rev[owner] != active_skin->revision);
+            if (active_skin && (!active_skin->window.place_hub.value_or(false) || active_skin->window.mode == UiSkinWindowMode::Solo)) {
+                const auto& swin = active_skin->window;
+                if (swin.alpha.has_value()) alpha = *swin.alpha;
+                if (swin.no_title_bar.has_value()) no_title_bar = *swin.no_title_bar;
+                if (swin.resizable.has_value()) resizable = *swin.resizable;
+                if (swin.w.has_value() && (skin_geom_dirty || sz_it == a.hud_sizes.end())) {
+                    w = *swin.w * swin.placement_factor(ui_s);
+                    force_size = skin_geom_dirty;
+                }
+                if (swin.h.has_value() && (skin_geom_dirty || sz_it == a.hud_sizes.end())) {
+                    h = *swin.h * swin.placement_factor(ui_s);
+                    force_size = skin_geom_dirty;
+                }
+            }
+            float x = std::clamp(vw - w - margin - stagger, 0.0f, (std::max)(0.0f, vw - w));
+            float y = std::clamp((vh - h) * 0.5f, 0.0f, (std::max)(0.0f, vh - h));
+            if (saved_it != a.hud_positions.end()) {
+                x = saved_it->second.first;
+                y = saved_it->second.second;
+            }
+            if (active_skin && (!active_skin->window.place_hub.value_or(false) || active_skin->window.mode == UiSkinWindowMode::Solo)) {
+                const auto& swin = active_skin->window;
+                if (swin.x.has_value() && (skin_geom_dirty || saved_it == a.hud_positions.end())) {
+                    x = *swin.x * swin.placement_factor(ui_s);
+                    force_pos = skin_geom_dirty;
+                } else if (!swin.x.has_value() && swin.w.has_value() && skin_geom_dirty) {
+                    if (saved_it == a.hud_positions.end()) {
+                        force_pos = true;
+                    } else if (x + w > vw) {
+                        x = std::clamp(x, 0.0f, (std::max)(0.0f, vw - w));
+                        force_pos = true;
+                    }
+                }
+                if (swin.y.has_value() && (skin_geom_dirty || saved_it == a.hud_positions.end())) {
+                    y = *swin.y * swin.placement_factor(ui_s);
+                    force_pos = skin_geom_dirty;
+                } else if (!swin.y.has_value() && swin.h.has_value() && skin_geom_dirty) {
+                    if (saved_it == a.hud_positions.end()) {
+                        force_pos = true;
+                    } else if (y + h > vh) {
+                        y = std::clamp(y, 0.0f, (std::max)(0.0f, vh - h));
+                        force_pos = true;
+                    }
+                }
+            }
+            x = std::clamp(x, 0.0f, (std::max)(0.0f, vw - w));
+            y = std::clamp(y, 0.0f, (std::max)(0.0f, vh - h));
+            // A saved drawer height is the user's preferred ceiling. A short
+            // page can give space back to the game without shrinking that
+            // preference or an explicit Designer artboard.
+            auto& fit = a.solo_fit[owner];
+            const bool adaptive = ui.panel_content_height && resizable &&
+                !(active_skin && active_skin->window.h &&
+                  (!active_skin->window.place_hub.value_or(false) || active_skin->window.mode == UiSkinWindowMode::Solo));
+            const float preferred_h = (std::min)(h, vh);
+            if (adaptive && fit.content > 0) h = (std::min)(fit.content, preferred_h);
+            if (fit.shown > 0 && std::fabs(fit.shown-h) > 1.5f) {
+                force_size = true;
+                if (saved_it != a.hud_positions.end() && saved_it->second.second+h > vh) force_pos = true;
             }
             const std::string win_title = safe_label(disp_name) + "###solo_" + owner;
             ui.push_id(static_cast<int>(0x30000000u + (std::hash<std::string>{}(owner) & 0x0FFFFFFFu)));
@@ -3521,93 +4618,71 @@ void draw_hud_panels_v2(App& a, const WidgetsV1& ui,
                     ui.push_style_color && ui.pop_style_color;
                 if (win_bg_tinted) ui.push_style_color(BSX_LUA_UI_COLOR_WINDOW_BG, lua_ps.front()->theme_window_bg);
             }
+            const SkinStyleCounts sw = active_skin ? push_skin_window_style(ui, *active_skin, ui_s) : SkinStyleCounts{};
             bool open_flag = true;
-            HudWindowSpec spec{win_title.c_str(), solo_alpha, x, y, w, h, true, true, false, &open_flag};
+            const bool edit = a.open ? !a.play_through : a.has_interactive_solo.load();
+            if (!edit) alpha *= std::clamp(a.config.pinned_alpha, 20, 100) / 100.0f;
+            HudWindowSpec spec{win_title.c_str(), alpha, x, y, w, h, edit, resizable, no_title_bar,
+                               edit ? &open_flag : nullptr, force_pos, force_size, true};
             float out_x = -1.0f, out_y = -1.0f, out_w = 0.0f, out_h = 0.0f;
             if (begin_window(spec, &out_x, &out_y, &out_w, &out_h)) {
-                const std::string hub_lbl = std::string(tr(lang, StrId::ModsMoveToHub)) + "##solo_to_hub";
-                if (ui.button(hub_lbl.c_str())) {
-                    handle_overlay_command(a, "@solo_mode:" + owner);
-                }
-                if (ui.same_line) ui.same_line();
-                const bool cap_this = a.capturing_hotkey && a.capture_mod_hotkey_owner == owner;
-                const auto hk_it = a.mod_hotkeys.find(owner);
-                const std::string hk_val = cap_this
-                    ? std::string(tr(lang, StrId::WidgetHotkeyPress))
-                    : ((hk_it != a.mod_hotkeys.end() && !hk_it->second.empty())
-                        ? hk_it->second
-                        : std::string(tr(lang, StrId::WidgetHotkeyNone)));
-                const std::string hk_lbl = tr_fmt(lang, StrId::ModsWindowHotkey, {{"key", hk_val}}) + "##solo_hk";
-                if (ui.button(hk_lbl.c_str())) {
-                    handle_overlay_command(a, "@rebind_mod_hk:" + owner);
-                }
-                if (ui.same_line) ui.same_line();
-                const std::string cls_lbl = std::string(tr(lang, StrId::ModsCloseSolo)) + "##solo_cls";
-                if (ui.button(cls_lbl.c_str())) {
-                    open_flag = false;
-                }
-                ui.separator();
-
-                const size_t pc = lua_ps.size() + nat_ps.size();
-                const bool paused_lua = is_owner_paused(owner);
-                if (pc == 0) {
-                    ui.text(tr(lang, StrId::ModsNoUiPanels));
-                } else if (pc == 1 || !ui.begin_tab_bar || !ui.begin_tab_item || !ui.end_tab_item || !ui.end_tab_bar) {
-                    for (auto* lp : lua_ps) {
-                        rec_panel_id = lp->panel_id; rec_is_native = false;
-                        ui.push_id(static_cast<int>(lp->panel_id & 0x7FFFFFFFull));
-                        draw_themed_lua_widgets(a, ui, *lp, paused_lua);
-                        ui.pop_id();
-                        rec_panel_id = 0; rec_widget_id = 0;
+                if (active_skin) {
+                    if (ui.draw_skin_backdrop) ui.draw_skin_backdrop(active_skin);
+                    if (ui.draw_skin_decorations) ui.draw_skin_decorations(active_skin, UiSkinDecoLayer::MenuBg);
+                    if (ui.draw_skin_header && !active_skin->window.header_image.empty()) {
+                        (void)ui.draw_skin_header(active_skin);
                     }
-                    for (auto* np : nat_ps) {
-                        rec_panel_id = np->panel_id; rec_is_native = true;
-                        ui.push_id(static_cast<int>(0x20000000u + (np->panel_id & 0x0FFFFFFFull)));
-                        draw_retained_widgets(a, ui, np->panel_id, np->widgets.data(),
-                                              static_cast<uint32_t>(np->widgets.size()),
-                                              uint32_t(BSX_OVERLAY_UI_MAX_WIDGETS), true);
-                        ui.pop_id();
-                        rec_panel_id = 0; rec_widget_id = 0; rec_is_native = false;
+                }
+                if (edit) {
+                    auto toolbar = [&](const std::string& label, const char* tag, const std::string& command, bool active = false) {
+                        const bool pressed = ui.player_button ? ui.player_button(label.c_str(), tag, active, ui_s, nullptr)
+                                                              : ui.button(label.c_str());
+                        if (pressed) handle_overlay_command(a, command);
+                    };
+                    toolbar(std::string(tr(lang, StrId::ModsMoveToHub)) + "##solo_to_hub", "hub", "@solo_mode:" + owner);
+                    if (ui.same_line) ui.same_line();
+                    toolbar(shortcut_label(a, owner) + "##solo_hk", "key", "@rebind_mod_hk:" + owner,
+                            a.capturing_hotkey && a.capture_mod_hotkey_owner == owner);
+                    show_live_tooltip(ui, tr(lang, StrId::HotkeysOpenMod));
+                    if (ui.same_line) ui.same_line();
+                    const bool pinned = a.play_owners.count(owner) != 0;
+                    const std::string action = tr(lang, pinned ? StrId::ModsUnpinMod : StrId::TopPinPlay);
+                    toolbar(action + "##solo_play", pinned ? "pin" : "play", "@solo_play:" + owner, pinned);
+                    show_live_tooltip(ui, tr(lang, pinned ? StrId::ModsUnpinMod : StrId::TopPinPlayTip));
+                    if (a.pinned_solo_visible) {
+                        if (ui.same_line) ui.same_line();
+                        toolbar(tr_fmt(lang, StrId::TopPlayBtn, {{"key", toggle_key_name(a.config.toggle_key)}}) +
+                                "##solo_resume", "resume", "@solo_resume", true);
+                        show_live_tooltip(ui, tr(lang, StrId::TopPlayTip));
+                    }
+                    if (no_title_bar) {
+                        if (ui.same_line) ui.same_line();
+                        const auto close = std::string(tr(lang, StrId::ModsCloseSolo)) + "##solo_cls";
+                        if (ui.button(close.c_str())) open_flag = false;
+                    }
+                    if (!a.mod_hotkey_notice.empty() && a.notice_owner == owner) {
+                        if (ui.text_wrapped) ui.text_wrapped(a.mod_hotkey_notice.c_str());
+                        else ui.text(a.mod_hotkey_notice.c_str());
                     }
                 } else {
-                    const std::string tbar_id = "##solo_tabs_" + owner;
-                    if (ui.begin_tab_bar(tbar_id.c_str())) {
-                        for (auto* lp : lua_ps) {
-                            const std::string tlbl = safe_label(lp->title) + "##sp_" + std::to_string(lp->panel_id);
-                            if (ui.begin_tab_item(tlbl.c_str())) {
-                                rec_panel_id = lp->panel_id; rec_is_native = false;
-                                ui.push_id(static_cast<int>(lp->panel_id & 0x7FFFFFFFull));
-                                draw_themed_lua_widgets(a, ui, *lp, paused_lua);
-                                ui.pop_id();
-                                rec_panel_id = 0; rec_widget_id = 0;
-                                ui.end_tab_item();
-                            }
-                        }
-                        for (auto* np : nat_ps) {
-                            const std::string tlbl = safe_label(np->title) + "##snp_" + std::to_string(np->panel_id);
-                            if (ui.begin_tab_item(tlbl.c_str())) {
-                                rec_panel_id = np->panel_id; rec_is_native = true;
-                                ui.push_id(static_cast<int>(0x20000000u + (np->panel_id & 0x0FFFFFFFull)));
-                                draw_retained_widgets(a, ui, np->panel_id, np->widgets.data(),
-                                                      static_cast<uint32_t>(np->widgets.size()),
-                                                      uint32_t(BSX_OVERLAY_UI_MAX_WIDGETS), true);
-                                ui.pop_id();
-                                rec_panel_id = 0; rec_widget_id = 0; rec_is_native = false;
-                                ui.end_tab_item();
-                            }
-                        }
-                        ui.end_tab_bar();
-                    }
+                    const auto caption = tr_fmt(lang, StrId::TopPlayingBadge, {{"key", toggle_key_name(a.config.toggle_key)}});
+                    if (ui.player_button) ui.player_button(caption.c_str(), "status", true, ui_s, nullptr);
+                    else if (ui.text_wrapped) ui.text_wrapped(caption.c_str());
+                    else ui.text(caption.c_str());
                 }
                 ui.separator();
-                const std::string ftr = (hk_it != a.mod_hotkeys.end() && !hk_it->second.empty())
-                    ? tr_fmt(lang, StrId::ModsSoloFooter, {{"key", hk_it->second}})
-                    : std::string(tr(lang, StrId::TopEscHint));
-                if (ui.colored_text) {
-                    static constexpr float c_ftr[4]{0.60f, 0.62f, 0.66f, 1.0f};
-                    ui.colored_text(ftr.c_str(), c_ftr);
-                } else {
-                    ui.text(ftr.c_str());
+                const bool paused = is_owner_paused(owner);
+                auto* page = ui.draw_page ? home_page(a, owner, active_skin) : nullptr;
+                if (lua_ps.empty() && nat_ps.empty() && !page) ui.text(tr(lang, StrId::ModsNoUiPanels));
+                else {
+                    auto panel = ui;
+                    if (adaptive) panel.panel_spare_height = (std::max)(0.0f, preferred_h-out_h);
+                    draw_mod_tabs(a, panel, owner, disp_name, lua_ps, nat_ps, page, paused, paused || !edit, true);
+                }
+                fit.shown = out_h;
+                fit.content = adaptive ? (std::max)(180.0f, ui.panel_content_height()) : 0;
+                if (active_skin && ui.draw_skin_decorations) {
+                    ui.draw_skin_decorations(active_skin, UiSkinDecoLayer::MenuFg);
                 }
 
                 if (std::isfinite(out_x) && std::isfinite(out_y) &&
@@ -3620,18 +4695,22 @@ void draw_hud_panels_v2(App& a, const WidgetsV1& ui,
                         a.hud_positions_dirty = true;
                     }
                 }
-                if (std::isfinite(out_w) && std::isfinite(out_h) &&
+                if (resizable && std::isfinite(out_w) && std::isfinite(out_h) &&
                     out_w >= 240.0f && out_h >= 180.0f && out_w <= 16384.0f && out_h <= 16384.0f) {
+                    const bool manual = !force_size && std::fabs(out_h-h) > 1.5f;
+                    const float save_h = adaptive && !manual ? preferred_h : out_h;
                     const bool sz_changed = sz_it == a.hud_sizes.end() ||
                         std::fabs(out_w - sz_it->second.first) > 1.5f ||
-                        std::fabs(out_h - sz_it->second.second) > 1.5f;
+                        std::fabs(save_h - sz_it->second.second) > 1.5f;
                     if (sz_changed) {
-                        a.hud_sizes[pos_key] = {out_w, out_h};
+                        a.hud_sizes[pos_key] = {out_w, save_h};
                         a.hud_positions_dirty = true;
                     }
                 }
             }
+            if (skin_geom_dirty) a.skin_applied_geom_rev[owner] = active_skin->revision;
             end_window();
+            pop_skin_style(ui, sw);
             if (win_bg_tinted) ui.pop_style_color(1);
             if (tinted) ui.pop_style_color(1);
             ui.pop_id();
@@ -3640,7 +4719,10 @@ void draw_hud_panels_v2(App& a, const WidgetsV1& ui,
             if (!open_flag) to_close.push_back(owner);
         }
         if (!to_close.empty()) {
-            for (const auto& o : to_close) a.open_solo_owners.erase(o);
+            for (const auto& o : to_close) {
+                a.open_solo_owners.erase(o);
+                a.skin_solo_dismissed.insert(o);
+            }
             a.sync_surface_flags();
             a.clear_input.store(true, std::memory_order_relaxed);
         }
@@ -3822,6 +4904,55 @@ void record_ui(App& a) {
     recorder.pop_style_color = [](int count) {
         recording->ui_commands.push_back({UiCommand::pop_style_color, {}, count});
     };
+    recorder.push_style_var_float = [](int idx, float val) {
+        UiCommand c{UiCommand::push_style_var_float, {}, idx};
+        c.fval = val;
+        recording->ui_commands.push_back(std::move(c));
+    };
+    recorder.push_style_var_vec2 = [](int idx, float x, float y) {
+        UiCommand c{UiCommand::push_style_var_vec2, {}, idx};
+        c.fval = x;
+        c.fmin = y;
+        recording->ui_commands.push_back(std::move(c));
+    };
+    recorder.pop_style_var = [](int count) {
+        recording->ui_commands.push_back({UiCommand::pop_style_var, {}, count});
+    };
+    recorder.set_window_font_scale = [](float scale) {
+        UiCommand c{UiCommand::set_window_font_scale, {}};
+        c.fval = scale;
+        recording->ui_commands.push_back(std::move(c));
+    };
+    recorder.button_sized = [](const char* label, float w, float h) {
+        if (rec_is_hotkey) {
+            UiCommand c{UiCommand::hotkey, label ? label : "", 0, rec_panel_id, rec_widget_id, BSX_LUA_UI_HOTKEY, rec_is_native};
+            c.fval = w;
+            c.fh = h;
+            recording->ui_commands.push_back(std::move(c));
+            return false;
+        }
+        UiCommand c{UiCommand::button, label ? label : "", 0, rec_panel_id, rec_widget_id, BSX_LUA_UI_BUTTON, rec_is_native};
+        c.command = rec_button_cmd;
+        c.fval = w;
+        c.fh = h;
+        recording->ui_commands.push_back(std::move(c));
+        return rec_panel_id == 0 && rec_button_cmd.empty() && recording->console_run;
+    };
+    recorder.progress_sized = [](float frac, float w, float h, const char* ov) {
+        UiCommand c{UiCommand::progress, {}, 0, rec_panel_id, rec_widget_id, BSX_LUA_UI_PROGRESS, rec_is_native, false, frac};
+        c.fmin = w;
+        c.fh = h;
+        c.text_val = ov ? ov : "";
+        recording->ui_commands.push_back(std::move(c));
+    };
+    recorder.push_item_height = [](float h) {
+        UiCommand c{UiCommand::push_item_height, {}};
+        c.fh = h;
+        recording->ui_commands.push_back(std::move(c));
+    };
+    recorder.pop_item_height = [] {
+        recording->ui_commands.push_back({UiCommand::pop_item_height, {}});
+    };
     recorder.input_text_live = [](const char* label, char* data, size_t) {
         UiCommand c{UiCommand::input_text, label ? label : "", 0, rec_panel_id, rec_widget_id, BSX_LUA_UI_INPUT_TEXT, rec_is_native, true};
         c.text_val = data ? data : "";
@@ -3903,10 +5034,14 @@ void replay_ui(App& a, const WidgetsV1& ui) {
         bool begun = false;
         bool need_pop = false;
         int pushed_colors = 0;
+        int pushed_vars = 0;
         bool disabled_flag = false;
     };
     bool header_visible = true;
     int pushed_colors = 0;
+    int pushed_vars = 0;
+    int pushed_heights = 0;
+    bool font_scaled = false;
     std::vector<UiScope> scopes;
     const auto all_visible = [&]() noexcept {
         if (!header_visible) return false;
@@ -3923,6 +5058,7 @@ void replay_ui(App& a, const WidgetsV1& ui) {
         return false;
     };
     const auto pop_one = [&](const UiScope& sc) {
+        if (sc.pushed_vars > 0 && ui.pop_style_var) ui.pop_style_var(sc.pushed_vars);
         if (sc.pushed_colors > 0 && ui.pop_style_color) ui.pop_style_color(sc.pushed_colors);
         switch (sc.kind) {
         case UiScope::Section:
@@ -4163,12 +5299,7 @@ void replay_ui(App& a, const WidgetsV1& ui) {
             else ui.text(cmd.label.c_str());
             break;
         case UiCommand::tooltip:
-            if (ui.is_item_hovered && ui.begin_tooltip && ui.end_tooltip && ui.is_item_hovered()) {
-                if (ui.begin_tooltip()) {
-                    ui.text(cmd.label.c_str());
-                    ui.end_tooltip();
-                }
-            }
+            show_live_tooltip(ui, cmd.label);
             break;
         case UiCommand::separator: ui.separator(); break;
         case UiCommand::same_line: if (ui.same_line) ui.same_line(); break;
@@ -4191,8 +5322,50 @@ void replay_ui(App& a, const WidgetsV1& ui) {
             }
             break;
         }
+        case UiCommand::push_style_var_float:
+            if (ui.push_style_var_float && ui.pop_style_var) {
+                ui.push_style_var_float(cmd.id, cmd.fval);
+                auto& slot = scopes.empty() ? pushed_vars : scopes.back().pushed_vars;
+                ++slot;
+            }
+            break;
+        case UiCommand::push_style_var_vec2:
+            if (ui.push_style_var_vec2 && ui.pop_style_var) {
+                ui.push_style_var_vec2(cmd.id, cmd.fval, cmd.fmin);
+                auto& slot = scopes.empty() ? pushed_vars : scopes.back().pushed_vars;
+                ++slot;
+            }
+            break;
+        case UiCommand::pop_style_var: {
+            auto& slot = scopes.empty() ? pushed_vars : scopes.back().pushed_vars;
+            const int cnt = (std::min)(slot, (std::max)(1, cmd.id));
+            if (cnt > 0 && ui.pop_style_var) {
+                ui.pop_style_var(cnt);
+                slot -= cnt;
+            }
+            break;
+        }
+        case UiCommand::set_window_font_scale:
+            if (ui.set_window_font_scale) {
+                ui.set_window_font_scale(cmd.fval);
+                font_scaled = (std::fabs(cmd.fval - 1.0f) > 0.001f);
+            }
+            break;
+        case UiCommand::push_item_height:
+            if (ui.push_item_height && ui.pop_item_height) {
+                ui.push_item_height(cmd.fh);
+                ++pushed_heights;
+            }
+            break;
+        case UiCommand::pop_item_height:
+            if (pushed_heights > 0 && ui.pop_item_height) {
+                ui.pop_item_height();
+                --pushed_heights;
+            }
+            break;
         case UiCommand::progress:
-            if (ui.progress) ui.progress(cmd.fval, cmd.text_val.c_str());
+            if (cmd.fh > 0.0f && ui.progress_sized) ui.progress_sized(cmd.fval, cmd.fmin, cmd.fh, cmd.text_val.c_str());
+            else if (ui.progress) ui.progress(cmd.fval, cmd.text_val.c_str());
             else ui.text(cmd.text_val.empty() ? tr(a.locale.display_index, StrId::WidgetProgress) : cmd.text_val.c_str());
             break;
         case UiCommand::input:
@@ -4206,18 +5379,26 @@ void replay_ui(App& a, const WidgetsV1& ui) {
             if (clicked && !cmd.command.empty()) handle_overlay_command(a, cmd.command);
             break;
         }
-        case UiCommand::button:
-            if (ui.button(cmd.label.c_str()) && !ro) {
+        case UiCommand::button: {
+            const bool clicked = ((cmd.fval != 0.0f || cmd.fh != 0.0f) && ui.button_sized)
+                ? ui.button_sized(cmd.label.c_str(), cmd.fval, cmd.fh)
+                : ui.button(cmd.label.c_str());
+            if (clicked && !ro) {
                 if (!cmd.command.empty()) handle_overlay_command(a, cmd.command);
                 else if (cmd.panel_id == 0) a.console_run = true;
                 else queue_retained_action(a, cmd.is_native, cmd.panel_id, cmd.widget_id, RetainedKind::Button, false, 0.0f);
             }
             break;
-        case UiCommand::hotkey:
-            if (ui.button(cmd.label.c_str()) && !ro) {
+        }
+        case UiCommand::hotkey: {
+            const bool clicked = ((cmd.fval != 0.0f || cmd.fh != 0.0f) && ui.button_sized)
+                ? ui.button_sized(cmd.label.c_str(), cmd.fval, cmd.fh)
+                : ui.button(cmd.label.c_str());
+            if (clicked && !ro) {
                 start_widget_hotkey_capture(a, cmd.is_native, cmd.panel_id, cmd.widget_id);
             }
             break;
+        }
         case UiCommand::checkbox: {
             bool v = cmd.bval;
             if (ui.checkbox(cmd.label.c_str(), &v) && !ro) {
@@ -4358,6 +5539,16 @@ void replay_ui(App& a, const WidgetsV1& ui) {
         pop_one(scopes.back());
         scopes.pop_back();
     }
+    while (pushed_heights > 0 && ui.pop_item_height) {
+        ui.pop_item_height();
+        --pushed_heights;
+    }
+    if (font_scaled && ui.set_window_font_scale) {
+        ui.set_window_font_scale(1.0f);
+    }
+    if (pushed_vars > 0 && ui.pop_style_var) {
+        ui.pop_style_var(pushed_vars);
+    }
     if (pushed_colors > 0 && ui.pop_style_color) {
         ui.pop_style_color(pushed_colors);
     }
@@ -4425,6 +5616,252 @@ void draw_script_primitives(const App& a, const ForegroundDrawApi& fg) {
         }
     }
 }
+
+namespace {
+
+void split_bound_widget_spec(const char* default_owner, const char* spec,
+                             std::string& out_owner, std::string& out_key) {
+    out_owner.clear();
+    out_key.clear();
+    if (!spec || !spec[0]) return;
+    const std::string_view sv(spec);
+    const size_t sep = sv.find("::");
+    if (sep != std::string_view::npos) {
+        out_owner.assign(sv.substr(0, sep));
+        out_key.assign(sv.substr(sep + 2));
+    } else {
+        if (default_owner) out_owner = default_owner;
+        out_key.assign(sv);
+    }
+}
+
+void unpack_nul_list(const char* buf, size_t cap, std::vector<std::string>& out) {
+    out.clear();
+    if (!buf || cap == 0) return;
+    size_t pos = 0;
+    while (pos < cap && buf[pos] != '\0') {
+        const char* end = static_cast<const char*>(std::memchr(buf + pos, '\0', cap - pos));
+        const size_t len = end ? static_cast<size_t>(end - (buf + pos)) : (cap - pos);
+        if (len == 0) break;
+        out.emplace_back(buf + pos, len);
+        pos += len + 1;
+    }
+}
+
+} // namespace
+
+bool read_app_bound_widget(const App& a, const char* default_owner, const char* spec,
+                           BoundWidgetSnapshot& out) {
+    out = {};
+    std::string target_owner, target_key;
+    split_bound_widget_spec(default_owner, spec, target_owner, target_key);
+    if (target_key.empty()) return false;
+
+    for (const auto& panel : a.model.script_panels) {
+        if (!target_owner.empty() && panel.owner != target_owner) continue;
+        std::map<std::string, uint32_t> seen;
+        const uint32_t wc = (std::min)(panel.widget_count, uint32_t(BSX_LUA_UI_V6_MAX_WIDGETS));
+        for (uint32_t wi = 0; wi < wc; ++wi) {
+            const auto& w = panel.widgets[wi];
+            if (w.kind == BSX_LUA_UI_HUD_CONFIG) continue;
+            const std::string key = make_widget_skin_key(lua_widget_kind_name(w.kind), w.label, seen);
+            if (key != target_key) continue;
+
+            out.panel_id = panel.panel_id;
+            out.widget_id = w.widget_id;
+            out.kind = w.kind;
+            out.owner = panel.owner;
+            out.key = key;
+            out.label = std::string(clean_widget_visible_label(w.label));
+            out.bool_value = (w.bool_value != 0);
+            out.float_value = w.float_value;
+            out.min_value = w.min_value;
+            out.max_value = w.max_value;
+            out.int_value = w.int_value;
+            out.text_value = w.text_value;
+            for (int ci = 0; ci < 4; ++ci) out.color[ci] = w.color[ci];
+
+            const auto map_key = std::make_pair(panel.panel_id, w.widget_id);
+            if (w.kind == BSX_LUA_UI_LISTBOX) {
+                if (const auto lit = a.listbox_cache.find(map_key); lit != a.listbox_cache.end()) {
+                    out.items.reserve(lit->second.items.size());
+                    for (const auto& it : lit->second.items) {
+                        if (!it.category.empty()) out.items.push_back(it.category + "\x1F" + it.label);
+                        else out.items.push_back(it.label);
+                    }
+                }
+            } else if (w.kind == BSX_LUA_UI_COMBO || w.kind == BSX_LUA_UI_BEGIN_TABLE) {
+                bool loaded = false;
+                if (w.list_count > 0) {
+                    if (const auto oit = a.widget_overflow_cache.find(map_key);
+                        oit != a.widget_overflow_cache.end() && !oit->second.raw_nul.empty()) {
+                        unpack_nul_list(oit->second.raw_nul.data(), oit->second.raw_nul.size(), out.items);
+                        loaded = !out.items.empty();
+                    }
+                }
+                if (!loaded) {
+                    unpack_nul_list(w.items_nul, sizeof(w.items_nul), out.items);
+                }
+            } else if ((w.kind == BSX_LUA_UI_TEXT || w.kind == BSX_LUA_UI_TOOLTIP ||
+                        w.kind == BSX_LUA_UI_COLORED_TEXT || w.kind == BSX_LUA_UI_TEXT_WRAPPED) &&
+                       w.list_count > 0) {
+                if (const auto oit = a.widget_overflow_cache.find(map_key);
+                    oit != a.widget_overflow_cache.end() && !oit->second.raw_nul.empty()) {
+                    const size_t z = oit->second.raw_nul.find('\0');
+                    const std::string_view full(oit->second.raw_nul.data(),
+                                                z == std::string::npos ? oit->second.raw_nul.size() : z);
+                    if (!full.empty()) out.label.assign(full);
+                }
+            }
+            return true;
+        }
+    }
+    return false;
+}
+
+bool write_app_bound_widget(App& a, const char* default_owner, const char* spec,
+                            const BoundWidgetWrite& write) {
+    std::string target_owner, target_key;
+    split_bound_widget_spec(default_owner, spec, target_owner, target_key);
+    if (target_key.empty()) return false;
+
+    for (auto& panel : a.model.script_panels) {
+        if (!target_owner.empty() && panel.owner != target_owner) continue;
+        std::map<std::string, uint32_t> seen;
+        const uint32_t wc = (std::min)(panel.widget_count, uint32_t(BSX_LUA_UI_V6_MAX_WIDGETS));
+        uint32_t depth = 0, disabled_at = 0;
+        for (uint32_t wi = 0; wi < wc; ++wi) {
+            auto& w = panel.widgets[wi];
+            if (w.kind == BSX_LUA_UI_HUD_CONFIG) continue;
+            if (w.kind == BSX_LUA_UI_BEGIN_DISABLED) {
+                ++depth;
+                if (!disabled_at && w.bool_value) disabled_at = depth;
+            } else if (w.kind == BSX_LUA_UI_END_DISABLED && depth) {
+                if (disabled_at == depth) disabled_at = 0;
+                --depth;
+            }
+            const std::string key = make_widget_skin_key(lua_widget_kind_name(w.kind), w.label, seen);
+            if (key != target_key) continue;
+            if (disabled_at) return false;
+            for (const auto& row : a.model.script_rows) {
+                if (row.folder == panel.owner && (!row.is_on || row.is_paused)) return false;
+            }
+
+            switch (write.field) {
+            case BoundWidgetWrite::Field::Action: {
+                if (w.kind == BSX_LUA_UI_CHECKBOX) {
+                    const bool next = (w.bool_value == 0);
+                    w.bool_value = next ? 1 : 0;
+                    queue_retained_action(a, false, panel.panel_id, w.widget_id,
+                                          RetainedKind::Checkbox, next, 0.0f);
+                } else {
+                    queue_retained_action(a, false, panel.panel_id, w.widget_id,
+                                          RetainedKind::Button, false, 0.0f);
+                }
+                return true;
+            }
+            case BoundWidgetWrite::Field::Bool: {
+                w.bool_value = write.bool_value ? 1 : 0;
+                queue_retained_action(a, false, panel.panel_id, w.widget_id,
+                                      RetainedKind::Checkbox, write.bool_value, 0.0f);
+                return true;
+            }
+            case BoundWidgetWrite::Field::Float: {
+                float fv = write.float_value;
+                if (w.max_value > w.min_value) fv = std::clamp(fv, w.min_value, w.max_value);
+                w.float_value = fv;
+                const RetainedKind rk = (w.kind == BSX_LUA_UI_DRAG_FLOAT)
+                    ? RetainedKind::DragFloat : RetainedKind::Slider;
+                queue_retained_action(a, false, panel.panel_id, w.widget_id, rk, false, fv);
+                return true;
+            }
+            case BoundWidgetWrite::Field::Int: {
+                w.int_value = write.int_value;
+                const RetainedKind rk = (w.kind == BSX_LUA_UI_LISTBOX)
+                    ? RetainedKind::ListBox : RetainedKind::Combo;
+                queue_retained_action(a, false, panel.panel_id, w.widget_id, rk, false, 0.0f, write.int_value);
+                return true;
+            }
+            case BoundWidgetWrite::Field::Text: {
+                std::memset(w.text_value, 0, sizeof(w.text_value));
+                const size_t n = (std::min)(write.text_value.size(), sizeof(w.text_value) - 1);
+                if (n) std::memcpy(w.text_value, write.text_value.data(), n);
+                const auto map_key = std::make_pair(panel.panel_id, w.widget_id);
+                auto& ibuf = a.widget_inputs[map_key];
+                std::memset(ibuf.data(), 0, ibuf.size());
+                if (n) std::memcpy(ibuf.data(), write.text_value.data(), (std::min)(n, ibuf.size() - 1));
+                a.widget_inputs_synced[map_key] = w.text_value;
+                RetainedKind rk = RetainedKind::InputText;
+                if (w.kind == BSX_LUA_UI_HOTKEY) rk = RetainedKind::Hotkey;
+                else if (w.kind == BSX_LUA_UI_MULTILINE) rk = RetainedKind::Multiline;
+                queue_retained_action(a, false, panel.panel_id, w.widget_id, rk, false, 0.0f, 0, w.text_value);
+                return true;
+            }
+            case BoundWidgetWrite::Field::Color: {
+                for (int ci = 0; ci < 4; ++ci) w.color[ci] = std::clamp(write.color[ci], 0.0f, 1.0f);
+                queue_retained_action(a, false, panel.panel_id, w.widget_id,
+                                      RetainedKind::ColorPicker, false, 0.0f, 0, nullptr, w.color);
+                return true;
+            }
+            }
+        }
+    }
+    return false;
+}
+
+void hydrate_app_panels_from_dump(App& a,
+                                  const std::vector<bsx_lua_ui_panel_v6>& panels,
+                                  const std::map<uint64_t, std::map<uint64_t, std::vector<std::string>>>& lists) {
+    a.model.script_panels = panels;
+    a.listbox_cache.clear();
+    a.widget_overflow_cache.clear();
+
+    for (const auto& panel : a.model.script_panels) {
+        const auto pit = lists.find(panel.panel_id);
+        if (pit == lists.end()) continue;
+        const uint32_t wc = (std::min)(panel.widget_count, uint32_t(BSX_LUA_UI_V6_MAX_WIDGETS));
+        for (uint32_t wi = 0; wi < wc; ++wi) {
+            const auto& w = panel.widgets[wi];
+            const auto wit = pit->second.find(w.widget_id);
+            if (wit == pit->second.end()) continue;
+            const auto& entries = wit->second;
+            const auto key = std::make_pair(panel.panel_id, w.widget_id);
+            if (w.kind == BSX_LUA_UI_LISTBOX) {
+                ListBoxCache cache;
+                cache.version = w.list_version ? w.list_version : 1u;
+                cache.items.reserve(entries.size());
+                for (const auto& entry : entries) {
+                    ListBoxItem item;
+                    size_t sep = entry.find('\x1F');
+                    if (sep == std::string::npos) sep = entry.find('|');
+                    if (sep != std::string::npos && sep > 0 && sep + 1 < entry.size()) {
+                        item.category = entry.substr(0, sep);
+                        item.label = entry.substr(sep + 1);
+                    } else {
+                        item.label = entry;
+                    }
+                    if (!item.category.empty() &&
+                        std::find(cache.categories.begin(), cache.categories.end(), item.category) == cache.categories.end()) {
+                        cache.categories.push_back(item.category);
+                    }
+                    cache.items.push_back(std::move(item));
+                }
+                std::sort(cache.categories.begin(), cache.categories.end());
+                a.listbox_cache[key] = std::move(cache);
+            } else {
+                OverflowTextCache ov;
+                ov.version = w.list_version ? w.list_version : 1u;
+                for (const auto& s : entries) {
+                    ov.raw_nul.append(s);
+                    ov.raw_nul.push_back('\0');
+                }
+                ov.raw_nul.push_back('\0');
+                a.widget_overflow_cache[key] = std::move(ov);
+            }
+        }
+    }
+    a.sync_surface_flags();
+}
 namespace {
 void native_ui_defer_callback(void* user) {
     auto* a = static_cast<App*>(user);
@@ -4460,5 +5897,40 @@ void App::init_custom_ui() {
         }
         return false;
     }, this);
+}
+void App::sync_ui_skins_state() noexcept {
+    last_skin_revision = ui_skins.revision();
+    try {
+        const auto skins = ui_skins.snapshot_all();
+        std::set<std::string> live_skin_owners;
+        for (const auto& s : skins) {
+            if (!s) continue;
+            live_skin_owners.insert(s->owner);
+            if (!s->enabled) continue;
+            if (s->window.mode == UiSkinWindowMode::Solo && !hub_owners.count(s->owner)) {
+                const auto git = skin_applied_geom_rev.find(s->owner);
+                const bool updated = (git == skin_applied_geom_rev.end() || git->second != s->revision);
+                if (updated) {
+                    skin_solo_dismissed.erase(s->owner);
+                    if (open.load(std::memory_order_relaxed)) {
+                        open_solo_owners.insert(s->owner);
+                    }
+                }
+            }
+        }
+        for (auto it = open_solo_owners.begin(); it != open_solo_owners.end(); ) {
+            if (!is_owner_solo_effective(*it)) it = open_solo_owners.erase(it);
+            else ++it;
+        }
+        for (auto it = skin_solo_dismissed.begin(); it != skin_solo_dismissed.end(); ) {
+            if (live_skin_owners.count(*it) == 0) it = skin_solo_dismissed.erase(it);
+            else ++it;
+        }
+        for (auto it = skin_applied_geom_rev.begin(); it != skin_applied_geom_rev.end(); ) {
+            if (live_skin_owners.count(it->first) == 0) it = skin_applied_geom_rev.erase(it);
+            else ++it;
+        }
+    } catch (...) {}
+    sync_surface_flags();
 }
 }

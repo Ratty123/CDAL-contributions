@@ -1338,6 +1338,277 @@ async fn bsx_custom_ui_status(st: State<'_, AppState>) -> CmdResult<dev_bridge::
 }
 
 #[tauri::command]
+async fn bsx_ui_panels(st: State<'_, AppState>, owner: Option<String>) -> CmdResult<serde_json::Value> {
+    work(&st, "bsx_ui_panels", move || dev_bridge::ui_panels(owner.as_deref())).await
+}
+
+#[tauri::command]
+async fn bsx_inspect_mod_ui_offline(
+    st: State<'_, AppState>,
+    folder: String,
+    sdk_dir: Option<String>,
+    language: Option<String>,
+) -> CmdResult<serde_json::Value> {
+    work(&st, "bsx_inspect_mod_ui_offline", move || {
+        let sdk = sdk_dir.filter(|v| !v.trim().is_empty()).map(PathBuf::from);
+        let lang = language.filter(|v| !v.trim().is_empty());
+        scripter::inspect_mod_ui_offline(Path::new(&folder), sdk.as_deref(), lang.as_deref())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn bsx_ui_skin_push(
+    st: State<'_, AppState>,
+    owner: String,
+    skin_json: String,
+    persist: bool,
+) -> CmdResult<serde_json::Value> {
+    work(&st, "bsx_ui_skin_push", move || {
+        dev_bridge::ui_skin_push(&owner, &skin_json, persist)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn bsx_ui_skin_get(st: State<'_, AppState>, owner: String) -> CmdResult<serde_json::Value> {
+    work(&st, "bsx_ui_skin_get", move || dev_bridge::ui_skin_get(&owner)).await
+}
+
+#[tauri::command]
+async fn bsx_ui_skin_clear(
+    st: State<'_, AppState>,
+    owner: String,
+    delete_file: bool,
+) -> CmdResult<serde_json::Value> {
+    work(&st, "bsx_ui_skin_clear", move || {
+        dev_bridge::ui_skin_clear(&owner, delete_file)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn bsx_ui_skin_list(st: State<'_, AppState>) -> CmdResult<serde_json::Value> {
+    work(&st, "bsx_ui_skin_list", dev_bridge::ui_skin_list).await
+}
+
+#[tauri::command]
+async fn bsx_ui_skin_load_disk(
+    st: State<'_, AppState>,
+    game_dir: String,
+    owner: String,
+) -> CmdResult<Option<String>> {
+    work(&st, "bsx_ui_skin_load_disk", move || {
+        scripter::load_ui_skin(Path::new(&game_dir), &owner)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn bsx_ui_skin_save_disk(
+    st: State<'_, AppState>,
+    game_dir: String,
+    owner: String,
+    skin_json: String,
+) -> CmdResult<String> {
+    let owner_log = owner.clone();
+    let path = work(&st, "bsx_ui_skin_save_disk", move || {
+        scripter::save_ui_skin(Path::new(&game_dir), &owner, &skin_json).map(|p| p.display().to_string())
+    })
+    .await?;
+    st.log("INFO", &format!("saved BSX UI skin for {owner_log} -> {path}"));
+    Ok(path)
+}
+
+#[tauri::command]
+async fn bsx_ui_skin_delete_disk(
+    st: State<'_, AppState>,
+    game_dir: String,
+    owner: String,
+) -> CmdResult<bool> {
+    let owner_log = owner.clone();
+    let deleted = work(&st, "bsx_ui_skin_delete_disk", move || {
+        scripter::delete_ui_skin(Path::new(&game_dir), &owner)
+    })
+    .await?;
+    if deleted {
+        st.log("INFO", &format!("deleted BSX UI skin for {owner_log}"));
+    }
+    Ok(deleted)
+}
+
+#[tauri::command]
+async fn bsx_ui_skin_list_disk(st: State<'_, AppState>, game_dir: String) -> CmdResult<Vec<String>> {
+    work(&st, "bsx_ui_skin_list_disk", move || {
+        scripter::list_ui_skins(Path::new(&game_dir))
+    })
+    .await
+}
+
+#[tauri::command]
+async fn bsx_ui_asset_import(
+    st: State<'_, AppState>,
+    scope: String,
+    game_dir: Option<String>,
+    owner: Option<String>,
+    mod_dir: Option<String>,
+    source_file: String,
+) -> CmdResult<scripter::UiAssetEntry> {
+    let scope_log = scope.clone();
+    let entry = work(&st, "bsx_ui_asset_import", move || {
+        let g = game_dir.filter(|v| !v.trim().is_empty()).map(PathBuf::from);
+        let o = owner.filter(|v| !v.trim().is_empty());
+        let m = mod_dir.filter(|v| !v.trim().is_empty()).map(PathBuf::from);
+        scripter::import_ui_asset(
+            &scope,
+            g.as_deref(),
+            o.as_deref(),
+            m.as_deref(),
+            Path::new(&source_file),
+        )
+    })
+    .await?;
+    st.log(
+        "INFO",
+        &format!(
+            "imported BSX UI asset ({scope_log}): {} ({} bytes)",
+            entry.rel_path, entry.size_bytes
+        ),
+    );
+    Ok(entry)
+}
+
+#[tauri::command]
+async fn bsx_ui_asset_list(
+    st: State<'_, AppState>,
+    scope: String,
+    game_dir: Option<String>,
+    owner: Option<String>,
+    mod_dir: Option<String>,
+) -> CmdResult<Vec<scripter::UiAssetEntry>> {
+    work(&st, "bsx_ui_asset_list", move || {
+        let g = game_dir.filter(|v| !v.trim().is_empty()).map(PathBuf::from);
+        let o = owner.filter(|v| !v.trim().is_empty());
+        let m = mod_dir.filter(|v| !v.trim().is_empty()).map(PathBuf::from);
+        scripter::list_ui_assets(&scope, g.as_deref(), o.as_deref(), m.as_deref())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn bsx_ui_asset_data_url(
+    st: State<'_, AppState>,
+    scope: String,
+    game_dir: Option<String>,
+    owner: Option<String>,
+    mod_dir: Option<String>,
+    rel_path: String,
+) -> CmdResult<String> {
+    work(&st, "bsx_ui_asset_data_url", move || {
+        let g = game_dir.filter(|v| !v.trim().is_empty()).map(PathBuf::from);
+        let o = owner.filter(|v| !v.trim().is_empty());
+        let m = mod_dir.filter(|v| !v.trim().is_empty()).map(PathBuf::from);
+        scripter::read_ui_asset_data_url(&scope, g.as_deref(), o.as_deref(), m.as_deref(), &rel_path)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn bsx_ui_asset_delete(
+    st: State<'_, AppState>,
+    scope: String,
+    game_dir: Option<String>,
+    owner: Option<String>,
+    mod_dir: Option<String>,
+    rel_path: String,
+) -> CmdResult<bool> {
+    let scope_log = scope.clone();
+    let rel_log = rel_path.clone();
+    let deleted = work(&st, "bsx_ui_asset_delete", move || {
+        let g = game_dir.filter(|v| !v.trim().is_empty()).map(PathBuf::from);
+        let o = owner.filter(|v| !v.trim().is_empty());
+        let m = mod_dir.filter(|v| !v.trim().is_empty()).map(PathBuf::from);
+        scripter::delete_ui_asset(&scope, g.as_deref(), o.as_deref(), m.as_deref(), &rel_path)
+    })
+    .await?;
+    if deleted {
+        st.log("INFO", &format!("deleted BSX UI asset ({scope_log}): {rel_log}"));
+    }
+    Ok(deleted)
+}
+
+#[tauri::command]
+async fn bsx_designer_create_binding(st: State<'_, AppState>, folder: String, text: String) -> CmdResult<String> {
+    work(&st, "bsx_designer_create_binding", move || {
+        studio_core::mcp::create_designer_binding(Path::new(&folder), &text)
+    }).await
+}
+
+#[tauri::command]
+async fn bsx_designer_save(st: State<'_, AppState>, folder: String, file: String, expected: Option<String>, text: String) -> CmdResult<()> {
+    work(&st, "bsx_designer_save", move || {
+        studio_core::mcp::save_designer_document(Path::new(&folder), &file, expected.as_deref(), &text)
+    }).await
+}
+
+#[tauri::command]
+async fn bsx_designer_theme(
+    st: State<'_, AppState>,
+    game_dir: String,
+) -> CmdResult<Option<&'static str>> {
+    work(&st, "bsx_designer_theme", move || {
+        Ok(scripter::designer_theme(Path::new(&game_dir)))
+    }).await
+}
+
+#[tauri::command]
+async fn bsx_designer_display(
+    app: tauri::AppHandle,
+    st: State<'_, AppState>,
+    game_dir: Option<String>,
+) -> CmdResult<scripter::DesignerDisplay> {
+    let monitor = app.primary_monitor().ok().flatten().map(|m| {
+        (m.size().width, m.size().height, (m.scale_factor() * 96.0).round() as u32)
+    });
+    work(&st, "bsx_designer_display", move || {
+        let game = game_dir.filter(|p| !p.trim().is_empty()).map(PathBuf::from).or_else(|| {
+            let mut games = doctor::find_games();
+            if games.len() == 1 { games.pop() } else { None }
+        });
+        Ok(scripter::designer_display(game.as_deref(), monitor))
+    }).await
+}
+
+#[tauri::command]
+fn bsx_designer_launch() -> bool {
+    // The portable Designer is the same Companion binary. Its file name
+    // opens the canvas directly when started from Explorer.
+    std::env::args_os().skip(1).any(|s| s == "--ui-designer")
+        || std::env::current_exe().ok().is_some_and(|path| {
+            path.file_stem().is_some_and(|s| s.eq_ignore_ascii_case("cdal-designer"))
+        })
+}
+
+#[tauri::command]
+fn bsx_designer_cli() -> Option<String> {
+    let exe = std::env::current_exe().ok()?;
+    let dir = exe.parent()?;
+    [dir.join("cdal-studio.exe"), dir.join("resources/bsx/bin/cdal-studio.exe")]
+        .into_iter().find(|p| p.is_file()).map(|p| p.to_string_lossy().into_owned())
+}
+
+#[tauri::command]
+async fn bsx_overlay_render_snapshot(
+    st: State<'_, AppState>,
+    request: scripter::OverlaySnapshotRequest,
+) -> CmdResult<scripter::OverlaySnapshotResult> {
+    work(&st, "bsx_overlay_render_snapshot", move || {
+        scripter::render_overlay_snapshot(&request)
+    })
+    .await
+}
+
+#[tauri::command]
 fn launch_game(app: tauri::AppHandle, st: State<'_, AppState>) -> CmdResult<()> {
     let uri = dev_bridge::game_launch_uri();
     st.log("INFO", &format!("launching Crimson Desert via {uri}"));
@@ -2777,6 +3048,27 @@ pub fn run() {
             bsx_custom_ui_push,
             bsx_custom_ui_state,
             bsx_custom_ui_status,
+            bsx_ui_panels,
+            bsx_inspect_mod_ui_offline,
+            bsx_ui_skin_push,
+            bsx_ui_skin_get,
+            bsx_ui_skin_clear,
+            bsx_ui_skin_list,
+            bsx_ui_skin_load_disk,
+            bsx_ui_skin_save_disk,
+            bsx_ui_skin_delete_disk,
+            bsx_ui_skin_list_disk,
+            bsx_ui_asset_import,
+            bsx_ui_asset_list,
+            bsx_ui_asset_data_url,
+            bsx_ui_asset_delete,
+            bsx_designer_save,
+            bsx_designer_create_binding,
+            bsx_designer_cli,
+            bsx_designer_launch,
+            bsx_designer_display,
+            bsx_designer_theme,
+            bsx_overlay_render_snapshot,
             launch_game,
             player_status,
             player_run,

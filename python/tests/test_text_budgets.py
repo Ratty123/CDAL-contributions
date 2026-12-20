@@ -68,7 +68,8 @@ STUDIO_PAGES = {
     "PlayerFiles": 355, # Raised from 300 for BSX Lua script install button, drag-and-drop hint, and Remove script confirmation.
     "LiveLog": 160,
     "Inspector": 400,   # Raised from 370 for UI State panel, Wwise/Observed Audio tables, and 1-click INI enables.
-    "Scripter": 545,    # Raised from 510 for API 8 recipes, tweaks schema v5, tier pills, and Event Spy -> Flow triggers.
+    "Scripter": 555,    # Raised from 545 (+10) for the Open in UI Designer button after moving UI Builder out of Scripter.
+    "UiDesigner": 40,   # Standalone Mod Menu and Custom UI Designer page.
 }
 
 

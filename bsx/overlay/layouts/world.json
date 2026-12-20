@@ -1,0 +1,376 @@
+{
+  "schema": "bsx.ui/1",
+  "id": "world_controller",
+  "title": "Time & weather",
+  "theme": {
+    "bg": "#101722FF",
+    "surface": "#192639FF",
+    "accent": "#80B8FFFF",
+    "accent_secondary": "#68ACF4FF",
+    "text": "#F0F5FFFF",
+    "text_muted": "#A7BACFFF",
+    "border": "#324158FF",
+    "preset": "slate_glass",
+    "border_width": 1,
+    "radius": 16,
+    "shadow_alpha": 0,
+    "shadow_size": 0,
+    "padding": 18,
+    "spacing": 14,
+    "font": "",
+    "font_size": 15
+  },
+  "fonts": [],
+  "surfaces": [
+    {
+      "id": "world",
+      "kind": "window",
+      "title": "Time & weather",
+      "anchor": "center",
+      "x": 0,
+      "y": 0,
+      "w": 510,
+      "h": 426,
+      "interactive": true,
+      "draggable": true,
+      "resizable": true,
+      "visible": true,
+      "show_title_bar": false,
+      "closable": false,
+      "animation": {
+        "enter": "none",
+        "duration_ms": 0
+      },
+      "style": {
+        "top_rule": false
+      },
+      "children": [
+        {
+          "id": "world_columns",
+          "kind": "grid",
+          "layer_name": "Time and weather",
+          "columns": 2,
+          "min_column_width": 348,
+          "style": {
+            "gap": 14
+          },
+          "children": [
+            {
+              "id": "clock",
+              "kind": "card",
+              "layer_name": "Daylight",
+              "style": {
+                "bg": "$surface",
+                "border": "$border",
+                "radius": 12,
+                "padding": 16,
+                "spacing": 12,
+                "edge": "round",
+                "border_width": 1
+              },
+              "children": [
+                {
+                  "id": "daylight",
+                  "kind": "row",
+                  "style": {
+                    "gap": 10
+                  },
+                  "children": [
+                    {
+                      "id": "clock_label",
+                      "kind": "label",
+                      "text": "Time of day",
+                      "h": 51,
+                      "style": {
+                        "color": "$text",
+                        "font": "clean",
+                        "font_size": 21,
+                        "vertical_align": "center"
+                      }
+                    },
+                    {
+                      "id": "freeze_time",
+                      "kind": "toggle",
+                      "label": "Freeze time",
+                      "bind": "freeze_time",
+                      "default_value": false,
+                      "bind_widget": "world_controller::checkbox:Freeze Time",
+                      "h": 51,
+                      "track_color": "$track",
+                      "fill_color": "$accent",
+                      "switch_style": "pill",
+                      "switch_w": 39,
+                      "switch_h": 22,
+                      "style": {
+                        "font_size": 17,
+                        "radius": 12,
+                        "border_width": 0
+                      }
+                    }
+                  ],
+                  "min_column_width": 142
+                },
+                {
+                  "id": "time_action",
+                  "kind": "row",
+                  "style": {
+                    "gap": 22
+                  },
+                  "children": [
+                    {
+                      "id": "hour",
+                      "kind": "slider",
+                      "label": "Hour",
+                      "bind": "hour",
+                      "default_value": 12,
+                      "bind_widget": "world_controller::slider:Hour",
+                      "h": 45,
+                      "min": 0,
+                      "max": 23,
+                      "step": 1,
+                      "format": "%02.0f:00",
+                      "show_value": true,
+                      "thumb": "round",
+                      "thumb_size": 14,
+                      "thumb_color": "#FFFFFFFF",
+                      "track_size": 5,
+                      "fill_color": "$accent",
+                      "fill_gradient_end": "$accent_secondary",
+                      "track_color": "$track",
+                      "style": {
+                        "font_size": 17,
+                        "border_width": 0,
+                        "radius": 5
+                      }
+                    },
+                    {
+                      "id": "apply_time",
+                      "kind": "button",
+                      "h": 40,
+                      "label": "Set time",
+                      "action": "apply_time",
+                      "action_widget": "world_controller::button:Apply Time",
+                      "style": {
+                        "radius": 10,
+                        "edge": "round",
+                        "font_size": 17,
+                        "bg": "$accent",
+                        "hover_bg": "$accent_secondary",
+                        "pressed_bg": "$accent_secondary",
+                        "border_width": 0,
+                        "color": "$on_accent"
+                      },
+                      "icon": "clock",
+                      "icon_size": 16,
+                      "w": 126
+                    }
+                  ],
+                  "min_column_width": 136
+                }
+              ]
+            },
+            {
+              "id": "weather",
+              "kind": "card",
+              "layer_name": "Weather",
+              "style": {
+                "bg": "$surface",
+                "border": "$border",
+                "radius": 12,
+                "padding": 16,
+                "spacing": 12,
+                "edge": "round",
+                "border_width": 1
+              },
+              "children": [
+                {
+                  "id": "condition",
+                  "kind": "dropdown",
+                  "label": "Weather preset",
+                  "bind": "condition",
+                  "options": [
+                    "Clear",
+                    "Partly Cloudy",
+                    "Overcast",
+                    "Dense Fog",
+                    "Light Rain",
+                    "Storm",
+                    "Snow",
+                    "Blizzard"
+                  ],
+                  "default_value": 0,
+                  "bind_widget": "world_controller::combo:Weather preset",
+                  "style": {
+                    "radius": 7,
+                    "surface": "$control"
+                  }
+                },
+                {
+                  "id": "weather_actions",
+                  "kind": "row",
+                  "style": {
+                    "gap": 10
+                  },
+                  "children": [
+                    {
+                      "id": "clear_sky",
+                      "kind": "button",
+                      "h": 40,
+                      "label": "Reset weather",
+                      "action": "clear_sky",
+                      "action_widget": "world_controller::button:Reset Weather",
+                      "style": {
+                        "radius": 10,
+                        "edge": "round",
+                        "font_size": 17,
+                        "bg": "$control",
+                        "hover_bg": "$hover",
+                        "pressed_bg": "$pressed",
+                        "border_width": 0,
+                        "color": "$text"
+                      },
+                      "icon": "reset",
+                      "icon_size": 16,
+                      "set_state": {
+                        "condition": "Clear"
+                      }
+                    },
+                    {
+                      "id": "apply_weather",
+                      "kind": "button",
+                      "h": 40,
+                      "label": "Apply weather",
+                      "action": "apply_weather",
+                      "action_widget": "world_controller::button:Apply Weather",
+                      "style": {
+                        "radius": 10,
+                        "edge": "round",
+                        "font_size": 17,
+                        "bg": "$accent",
+                        "hover_bg": "$accent_secondary",
+                        "pressed_bg": "$accent_secondary",
+                        "border_width": 0,
+                        "color": "$on_accent"
+                      },
+                      "icon": "sun",
+                      "icon_size": 16
+                    }
+                  ],
+                  "min_column_width": 138
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "time_scale",
+          "kind": "slider",
+          "label": "World speed",
+          "bind": "time_scale",
+          "default_value": 1.0,
+          "bind_widget": "world_controller::slider:World Speed",
+          "h": 45,
+          "min": 0.1,
+          "max": 2.0,
+          "step": 0.05,
+          "format": "%.2fx",
+          "show_value": true,
+          "thumb": "round",
+          "thumb_size": 14,
+          "thumb_color": "#FFFFFFFF",
+          "track_size": 5,
+          "fill_color": "$accent",
+          "fill_gradient_end": "$accent_secondary",
+          "track_color": "$track",
+          "style": {
+            "font_size": 17,
+            "border_width": 0,
+            "radius": 5
+          }
+        },
+        {
+          "id": "rates",
+          "kind": "row",
+          "style": {
+            "gap": 10
+          },
+          "children": [
+            {
+              "id": "slow",
+              "kind": "button",
+              "h": 40,
+              "label": "0.5x",
+              "action": "slow",
+              "action_widget": "world_controller::button:0.5x",
+              "style": {
+                "radius": 10,
+                "edge": "round",
+                "font_size": 17,
+                "bg": "$control",
+                "hover_bg": "$hover",
+                "pressed_bg": "$pressed",
+                "border_width": 0,
+                "color": "$text",
+                "selected_bg": "$accent",
+                "selected_color": "$on_accent"
+              },
+              "selected_when": "state.time_scale == 0.5",
+              "set_state": {
+                "time_scale": 0.5
+              }
+            },
+            {
+              "id": "normal",
+              "kind": "button",
+              "h": 40,
+              "label": "1.0x",
+              "action": "normal",
+              "action_widget": "world_controller::button:1.0x",
+              "style": {
+                "radius": 10,
+                "edge": "round",
+                "font_size": 17,
+                "bg": "$control",
+                "hover_bg": "$hover",
+                "pressed_bg": "$pressed",
+                "border_width": 0,
+                "color": "$text",
+                "selected_bg": "$accent",
+                "selected_color": "$on_accent"
+              },
+              "selected_when": "state.time_scale == 1.0",
+              "set_state": {
+                "time_scale": 1.0
+              }
+            },
+            {
+              "id": "fast",
+              "kind": "button",
+              "h": 40,
+              "label": "1.5x",
+              "action": "fast",
+              "action_widget": "world_controller::button:1.5x",
+              "style": {
+                "radius": 10,
+                "edge": "round",
+                "font_size": 17,
+                "bg": "$control",
+                "hover_bg": "$hover",
+                "pressed_bg": "$pressed",
+                "border_width": 0,
+                "color": "$text",
+                "selected_bg": "$accent",
+                "selected_color": "$on_accent"
+              },
+              "selected_when": "state.time_scale == 1.5",
+              "set_state": {
+                "time_scale": 1.5
+              }
+            }
+          ],
+          "min_column_width": 76
+        }
+      ]
+    }
+  ]
+}

@@ -11,7 +11,7 @@
     "nav.log": "21e49eb2",
     "nav.all": "a52ace42",
     "nav.all_view": "c901d974",
-    "top.playing_badge": "42f403ee",
+    "top.playing_badge": "b779592c",
     "top.play_btn": "50a3f8a8",
     "top.play_tip": "49e47178",
     "top.pinned": "f20c8794",
@@ -205,7 +205,13 @@
     "hotkeys.conflict_badge": "bf92555f",
     "hotkeys.conflict_tip": "75f2d5d6",
     "hotkeys.mod_invalid": "544ba5a8",
-    "hotkeys.none_match": "a8ec6cda"
+    "hotkeys.none_match": "a8ec6cda",
+    "nav.advanced": "9f088dbe",
+    "nav.player": "64aee8c6",
+    "mods.open_page": "ed077f3d",
+    "mods.hide_page": "ac20a57b",
+    "mods.options": "98c0ff8a",
+    "mods.bind_key": "ef3f5505"
   },
   "window.title": "CDAL / BSX",
   "banner.fg_warning": "フレーム生成がオンです: オーバーレイがちらつく場合があります。オーバーレイを使うにはオフにしてください",
@@ -218,7 +224,7 @@
   "nav.log": "ログ",
   "nav.all": "すべて",
   "nav.all_view": "一覧表示",
-  "top.playing_badge": "[プレイ中 | {key}: 編集 | Shift+{key}: 非表示]",
+  "top.playing_badge": "プレイ中     {key}  編集     Shift+{key}  非表示",
   "top.play_btn": "プレイ ({key})",
   "top.play_tip": "メニューを表示したまま、マウスとキーボードの操作をゲームに戻します。",
   "top.pinned": "固定中",
@@ -412,5 +418,11 @@
   "hotkeys.conflict_badge": "[競合]",
   "hotkeys.conflict_tip": "競合相手: {others}",
   "hotkeys.mod_invalid": "未対応のキーです。キーボードまたはマウスキーを押してください（Backspaceで解除）。",
-  "hotkeys.none_match": "(一致するホットキー・MODがありません)"
+  "hotkeys.none_match": "(一致するホットキー・MODがありません)",
+  "nav.advanced": "詳細",
+  "nav.player": "プレイヤー",
+  "mods.open_page": "開く",
+  "mods.hide_page": "隠す",
+  "mods.options": "MODの設定",
+  "mods.bind_key": "ショートカット設定"
 }

@@ -473,6 +473,131 @@ export interface DevBridgeCustomUiStatusOutcome {
   connected: boolean; ok: boolean; available: boolean;
   docs: unknown; error: string | null;
 }
+export interface UiWidgetSnapshot {
+  widget_id: number;
+  kind: number;
+  kind_name: string;
+  key: string;
+  label: string;
+  bool_value?: boolean;
+  float_value?: number;
+  min_value?: number;
+  max_value?: number;
+  int_value?: number;
+  text_value?: string;
+  color?: string;
+  flags?: number;
+  items?: string[];
+}
+export interface UiPanelSnapshot {
+  panel_id: number;
+  owner: string;
+  title: string;
+  is_hud?: boolean;
+  hud_solo?: boolean;
+  hud_hide_when_closed?: boolean;
+  hud_alpha?: number;
+  hud_x?: number;
+  hud_y?: number;
+  hud_w?: number;
+  hud_h?: number;
+  hud_flags?: number;
+  theme_mask?: number;
+  theme?: Record<string, unknown>;
+  widgets: UiWidgetSnapshot[];
+}
+export interface UiPanelsResponse {
+  ok: boolean;
+  source: "live" | "offline" | string;
+  panels: UiPanelSnapshot[];
+  error?: string | null;
+}
+export interface UiSkinBridgeResponse {
+  ok: boolean;
+  owner?: string;
+  persisted?: boolean;
+  deleted?: boolean;
+  found?: boolean;
+  skin?: unknown;
+  skins?: Array<{ owner: string; enabled?: boolean; mode?: string } | string>;
+  error?: string | null;
+}
+export type UiAssetScope = "skin" | "mod";
+export interface UiAssetTarget {
+  scope: UiAssetScope;
+  gameDir?: string | null;
+  owner?: string | null;
+  modDir?: string | null;
+}
+export interface UiAssetEntry {
+  rel_path: string;
+  name: string;
+  size_bytes: number;
+  mime: string;
+  data_url: string;
+}
+export interface PreviewHit {
+  kind: "widget" | "surface" | "node" | "group" | "art" | "window" | "content";
+  full?: [number, number, number, number];
+  parent: string;
+  id: string;
+  rect: [number, number, number, number];
+}
+export interface PreviewGesture { x: number; y: number; x2: number; y2: number; wheel: number }
+export interface PreviewFrame {
+  width: number;
+  height: number;
+  ui_scale: number;
+  theme: string;
+  design: {
+    dpi: number;
+    alpha: number;
+    advanced: boolean;
+    language: string;
+    useSavedLayout?: boolean;
+    playing?: boolean;
+    mods?: {owner:string; name:string}[];
+    gestures: PreviewGesture[];
+    hover?: [number, number];
+    name?: string;
+    state?: Record<string, unknown>;
+    visibility?: Record<string, boolean>;
+  };
+}
+export interface DesignerDisplay {
+  width: number;
+  height: number;
+  scale: number;
+  dpi: number;
+  theme: string;
+  alpha: number;
+  source: "game" | "monitor" | "default";
+}
+export interface OverlaySnapshotRequest {
+  design?: PreviewFrame["design"];
+  owner: string;
+  mode: "hub" | "solo" | "custom" | string;
+  panels_json: string;
+  skin_json?: string | null;
+  custom_ui_json?: string | null;
+  active_panel_id?: number | null;
+  game_dir?: string | null;
+  mod_dir?: string | null;
+  sdk_dir?: string | null;
+  theme?: string | null;
+  ui_scale?: number | null;
+  width: number;
+  height: number;
+}
+export interface OverlaySnapshotResult {
+  layout?: { version: number; scale: number; items: PreviewHit[]; events?: {node:string;kind:string;payload?:{action?:string}}[]; state: Record<string, unknown> };
+  ok: boolean;
+  width: number;
+  height: number;
+  window_rect: [number, number, number, number];
+  png_data_url: string;
+  error?: string | null;
+}
 export interface AsiHookOverlap {
   site: string; id?: number | null; kind: string; owners: string[]; detail: string; advice?: string | null;
 }
@@ -654,6 +779,71 @@ export const api = {
       state: args.state,
     }),
   bsxCustomUiStatus: () => call<DevBridgeCustomUiStatusOutcome>("bsx_custom_ui_status"),
+  bsxUiPanels: (owner?: string | null) =>
+    call<UiPanelsResponse>("bsx_ui_panels", { owner: owner ?? null }),
+  bsxInspectModUiOffline: (folder: string, sdkDir?: string | null, language?: string | null) =>
+    call<UiPanelsResponse>("bsx_inspect_mod_ui_offline", {
+      folder,
+      sdkDir: sdkDir ?? null,
+      language: language ?? null,
+    }),
+  bsxUiSkinPush: (owner: string, skinJson: string, persist = true) =>
+    call<UiSkinBridgeResponse>("bsx_ui_skin_push", { owner, skinJson, persist }),
+  bsxUiSkinGet: (owner: string) =>
+    call<UiSkinBridgeResponse>("bsx_ui_skin_get", { owner }),
+  bsxUiSkinClear: (owner: string, deleteFile = true) =>
+    call<UiSkinBridgeResponse>("bsx_ui_skin_clear", { owner, deleteFile }),
+  bsxUiSkinList: () =>
+    call<UiSkinBridgeResponse>("bsx_ui_skin_list"),
+  bsxUiSkinLoadDisk: (gameDir: string, owner: string) =>
+    call<string | null>("bsx_ui_skin_load_disk", { gameDir, owner }),
+  bsxUiSkinSaveDisk: (gameDir: string, owner: string, skinJson: string) =>
+    call<string>("bsx_ui_skin_save_disk", { gameDir, owner, skinJson }),
+  bsxUiSkinDeleteDisk: (gameDir: string, owner: string) =>
+    call<boolean>("bsx_ui_skin_delete_disk", { gameDir, owner }),
+  bsxUiSkinListDisk: (gameDir: string) =>
+    call<string[]>("bsx_ui_skin_list_disk", { gameDir }),
+  bsxUiAssetList: (args: UiAssetTarget) =>
+    call<UiAssetEntry[]>("bsx_ui_asset_list", {
+      scope: args.scope,
+      gameDir: args.gameDir ?? null,
+      owner: args.owner ?? null,
+      modDir: args.modDir ?? null,
+    }),
+  bsxUiAssetImport: (args: UiAssetTarget & { sourceFile: string }) =>
+    call<UiAssetEntry>("bsx_ui_asset_import", {
+      scope: args.scope,
+      gameDir: args.gameDir ?? null,
+      owner: args.owner ?? null,
+      modDir: args.modDir ?? null,
+      sourceFile: args.sourceFile,
+    }),
+  bsxUiAssetDataUrl: (args: UiAssetTarget & { relPath: string }) =>
+    call<string>("bsx_ui_asset_data_url", {
+      scope: args.scope,
+      gameDir: args.gameDir ?? null,
+      owner: args.owner ?? null,
+      modDir: args.modDir ?? null,
+      relPath: args.relPath,
+    }),
+  bsxUiAssetDelete: (args: UiAssetTarget & { relPath: string }) =>
+    call<boolean>("bsx_ui_asset_delete", {
+      scope: args.scope,
+      gameDir: args.gameDir ?? null,
+      owner: args.owner ?? null,
+      modDir: args.modDir ?? null,
+      relPath: args.relPath,
+    }),
+  bsxDesignerSave: (folder:string, file:"ui.json"|"skin.json", expected:string|null, text:string) =>
+    call<void>("bsx_designer_save", {folder,file,expected,text}),
+  bsxDesignerCreateBinding: (folder: string, text: string) =>
+    call<string>("bsx_designer_create_binding", {folder,text}),
+  bsxDesignerLaunch: () => call<boolean>("bsx_designer_launch"),
+  bsxDesignerTheme: (gameDir: string) => call<string | null>("bsx_designer_theme", {gameDir}),
+  bsxDesignerDisplay: (gameDir: string | null) => call<DesignerDisplay>("bsx_designer_display", {gameDir}),
+  bsxDesignerCli: () => call<string | null>("bsx_designer_cli"),
+  bsxOverlayRenderSnapshot: (request: OverlaySnapshotRequest) =>
+    call<OverlaySnapshotResult>("bsx_overlay_render_snapshot", { request }),
   launchGame: () => call<void>("launch_game"),
   asiHookOverlaps: (bin64: string) => call<AsiHookOverlapsReport>("asi_hook_overlaps", { bin64 }),
   enrollFromSource: (folder: string, name: string, author: string) => call<Enrollment>("enroll_from_source", { folder, name, author }),
@@ -690,6 +880,17 @@ export async function pickFolder(title: string, defaultPath?: string | null): Pr
 
 export async function pickFile(title: string, extensions: string[], defaultPath?: string | null): Promise<string | null> {
   const r = await open({ directory: false, multiple: false, title, defaultPath: defaultPath ?? undefined, filters: [{ name: "Mod", extensions }] });
+  return typeof r === "string" ? r : null;
+}
+
+export async function pickImageFile(title = "Import Image", defaultPath?: string | null): Promise<string | null> {
+  const r = await open({
+    directory: false,
+    multiple: false,
+    title,
+    defaultPath: defaultPath ?? undefined,
+    filters: [{ name: "Images", extensions: ["png", "jpg", "jpeg", "bmp", "webp"] }],
+  });
   return typeof r === "string" ? r : null;
 }
 

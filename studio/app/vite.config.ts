@@ -6,6 +6,6 @@ export default defineConfig({
   plugins: [svelte()],
   clearScreen: false,
   // fs.allow: the translations are in studio/locales, next to this app (src/lib/i18n.svelte.ts).
-  server: { port: 1420, strictPort: true, watch: { ignored: ["**/src-tauri/**"] }, fs: { allow: [".."] } },
+  server: { port: 1420, strictPort: true, watch: { ignored: ["**/src-tauri/**"] }, fs: { allow: ["..", "../../bsx/overlay/layouts"] } },
   build: { target: "es2022", minify: "esbuild", sourcemap: false, chunkSizeWarningLimit: 400 },
 });

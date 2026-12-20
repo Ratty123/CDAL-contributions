@@ -3,6 +3,9 @@
 //! Exposes CDAL ID search, BSX Lua API docs, script verification, offline mock-world tests,
 //! deploy INI preflight, live game log tails, and opt-in `--allow-deploy` deployment.
 
+#[path = "mcp_ui.rs"]
+mod ui;
+pub use ui::{create_designer_binding, save_designer_document};
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 
@@ -17,6 +20,8 @@ pub struct McpConfig {
     pub game: Option<PathBuf>,
     pub sdk: Option<PathBuf>,
     pub allow_deploy: bool,
+    pub ui_root: Option<PathBuf>,
+    pub designer: ui::Designer,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -231,6 +236,7 @@ fn tools_schema(allow_deploy: bool) -> Value {
         }),
     ];
 
+    list.extend(ui::tools());
     list.push(json!({
         "name": "deploy_and_approve",
         "description": if allow_deploy {
@@ -253,6 +259,9 @@ fn tools_schema(allow_deploy: bool) -> Value {
 }
 
 fn call_tool(cat: &Catalog, cfg: &McpConfig, name: &str, args: &Value) -> std::result::Result<Value, String> {
+    if name.starts_with("ui_") {
+        return cfg.designer.call(cfg, name, args);
+    }
     match name {
         "search_cdal_ids" => {
             let query = args.get("query").and_then(|v| v.as_str()).unwrap_or("");
@@ -412,7 +421,10 @@ pub fn handle_request(cat: &Catalog, cfg: &McpConfig, msg: &Value) -> Option<Val
 
     let resp = match method {
         "initialize" => ok(json!({
-            "protocolVersion": "2024-11-05",
+            "protocolVersion": match params.get("protocolVersion").and_then(Value::as_str) {
+                Some(v @ ("2025-11-25" | "2025-06-18" | "2025-03-26")) => v,
+                _ => "2024-11-05",
+            },
             "capabilities": {
                 "tools": {},
                 "resources": {},
@@ -430,6 +442,14 @@ pub fn handle_request(cat: &Catalog, cfg: &McpConfig, msg: &Value) -> Option<Val
             };
             let args = params.get("arguments").unwrap_or(&Value::Null);
             match call_tool(cat, cfg, name, args) {
+                Ok(mut payload) if name.starts_with("ui_") => {
+                    let image = payload.as_object_mut().and_then(|o| o.remove("_png"));
+                    let mut content = vec![json!({"type":"text","text":payload.to_string()})];
+                    if let Some(Value::String(data)) = image {
+                        content.push(json!({"type":"image","mimeType":"image/png","data":data}));
+                    }
+                    ok(json!({"content":content,"structuredContent":payload,"isError":false}))
+                }
                 Ok(payload) => ok(json!({
                     "content": [{
                         "type": "text",

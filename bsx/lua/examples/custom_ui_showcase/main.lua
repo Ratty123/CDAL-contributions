@@ -5,7 +5,7 @@ local DOC_ID = "showcase"
 
 local function default_state()
     return {
-        hud_enabled = true,
+        hud_enabled = false,
         animate_ring = true,
         mode = "Balanced",
         ring_charge = 0.72,
@@ -23,6 +23,16 @@ local frame_counter = 0
 local function push_state()
     if mounted and bsx.custom_ui and bsx.custom_ui.available() then
         bsx.custom_ui.set_state(DOC_ID, state)
+    end
+end
+
+local function set_hud(enabled)
+    state.hud_enabled = enabled
+    push_state()
+    if enabled then
+        bsx.custom_ui.show(DOC_ID, "telemetry_ring_hud")
+    else
+        bsx.custom_ui.hide(DOC_ID, "telemetry_ring_hud")
     end
 end
 
@@ -49,8 +59,7 @@ local function handle_action(action)
         bsx.custom_ui.toggle(DOC_ID, "studio_drawer")
         bsx.custom_ui.hide(DOC_ID, "quick_wheel")
     elseif action == "toggle_hud" then
-        state.hud_enabled = not state.hud_enabled
-        push_state()
+        set_hud(not state.hud_enabled)
         bsx.custom_ui.hide(DOC_ID, "quick_wheel")
     elseif action == "mode_balanced" then
         apply_profile("Balanced")
@@ -63,8 +72,7 @@ local function handle_action(action)
         bsx.custom_ui.hide(DOC_ID, "quick_wheel")
     elseif action == "reset_state" then
         state = default_state()
-        push_state()
-        bsx.custom_ui.show(DOC_ID, "telemetry_ring_hud")
+        set_hud(false)
         bsx.custom_ui.hide(DOC_ID, "quick_wheel")
         bsx.log("Custom UI showcase state reset to defaults")
     end
@@ -89,7 +97,8 @@ local function on_ui_event(ev)
     if ev.kind == "change" then
         local bind = raw and raw.bind or nil
         if bind == "hud_enabled" or ev.node_id == "toggle_hud" then
-            state.hud_enabled = ev.value and true or false
+            set_hud(ev.value == true)
+            return
         elseif bind == "animate_ring" or ev.node_id == "toggle_pulse" then
             state.animate_ring = ev.value and true or false
         elseif bind == "mode" or ev.node_id == "mode_select" then
@@ -129,9 +138,6 @@ local function init_custom_ui()
 
     mounted = true
     push_state()
-    bsx.custom_ui.show(DOC_ID, "studio_drawer")
-    bsx.custom_ui.show(DOC_ID, "telemetry_ring_hud")
-    bsx.custom_ui.hide(DOC_ID, "quick_wheel")
     bsx.custom_ui.on_event(DOC_ID, on_ui_event)
 
     -- Surface hotkeys ("ctrl+alt+u" on studio_drawer and "ctrl+alt+r" on quick_wheel)
@@ -140,7 +146,7 @@ local function init_custom_ui()
 end
 
 bsx.on("frame", function()
-    if not mounted or not state.animate_ring then return end
+    if not mounted or not state.hud_enabled or not state.animate_ring then return end
     frame_counter = frame_counter + 1
     if frame_counter % 6 ~= 0 then return end
     local phase = (frame_counter * 0.03) % (math.pi * 2)

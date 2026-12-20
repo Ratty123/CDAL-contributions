@@ -1,0 +1,222 @@
+{
+  "schema": "bsx.ui/1",
+  "id": "focus",
+  "title": "Focus",
+  "theme": {
+    "preset": "arcane_emerald",
+    "bg": "#0D1513FF",
+    "surface": "#152720FF",
+    "accent": "#3ACB99FF",
+    "accent_secondary": "#21B789FF",
+    "text": "#ECFDF5FF",
+    "text_muted": "#A1C3B6FF",
+    "border": "#294C40FF",
+    "border_width": 1,
+    "radius": 6,
+    "shadow_alpha": 0,
+    "shadow_size": 0,
+    "padding": 20,
+    "spacing": 12,
+    "font": "",
+    "font_size": 14
+  },
+  "fonts": [],
+  "surfaces": [
+    {
+      "id": "focus_panel",
+      "kind": "card",
+      "title": "Focus",
+      "anchor": "center",
+      "x": 0,
+      "y": 0,
+      "w": 398,
+      "h": 292,
+      "interactive": true,
+      "draggable": true,
+      "resizable": false,
+      "visible": true,
+      "show_title_bar": false,
+      "closable": false,
+      "animation": {
+        "enter": "none",
+        "duration_ms": 0
+      },
+      "children": [
+        {
+          "id": "identity",
+          "kind": "stack",
+          "h": 50,
+          "children": [
+            {
+              "id": "focus_title",
+              "kind": "heading",
+              "text": "Focus pull",
+              "x": 0,
+              "y": 0,
+              "w": 196,
+              "style": {
+                "color": "$text",
+                "font": "clean",
+                "font_size": 22
+              },
+              "h": 24
+            },
+            {
+              "id": "focus_summary",
+              "kind": "label",
+              "text": "Camera smoothing",
+              "x": 0,
+              "y": 27,
+              "w": 180,
+              "style": {
+                "color": "$text_muted",
+                "font_size": 16
+              },
+              "visible_when": "!state.saved",
+              "h": 20
+            },
+            {
+              "id": "confirmed",
+              "kind": "label",
+              "text": "Focus applied",
+              "x": 0,
+              "y": 27,
+              "w": 190,
+              "style": {
+                "color": "$text",
+                "font_size": 16
+              },
+              "visible_when": "state.saved",
+              "h": 20
+            }
+          ]
+        },
+        {
+          "id": "autofocus",
+          "kind": "toggle",
+          "label": "Track subject",
+          "bind": "tracking",
+          "default_value": true,
+          "style": {
+            "font_size": 17
+          },
+          "switch_w": 41,
+          "switch_h": 23,
+          "h": 25,
+          "track_color": "$track"
+        },
+        {
+          "id": "falloff",
+          "kind": "slider",
+          "label": "Response",
+          "min": 0,
+          "max": 100,
+          "step": 1,
+          "bind": "response",
+          "value": 60,
+          "thumb": "round",
+          "track_size": 5,
+          "format": "%.0f%%",
+          "fill_color": "$accent",
+          "style": {
+            "font_size": 17
+          },
+          "track_color": "$track",
+          "fill_gradient_end": "$accent_secondary",
+          "thumb_color": "#FFFFFFFF"
+        },
+        {
+          "id": "depth",
+          "kind": "slider",
+          "label": "Focal distance",
+          "min": 1,
+          "max": 20,
+          "step": 0.1,
+          "bind": "distance",
+          "value": 5,
+          "thumb": "round",
+          "track_size": 5,
+          "format": "%.1f m",
+          "fill_color": "$accent",
+          "style": {
+            "font_size": 17
+          },
+          "track_color": "$track",
+          "fill_gradient_end": "$accent_secondary",
+          "thumb_color": "#FFFFFFFF"
+        },
+        {
+          "id": "focus_actions",
+          "kind": "row",
+          "children": [
+            {
+              "id": "clear_focus",
+              "kind": "button",
+              "label": "Reset",
+              "h": 38,
+              "action": "clear_focus",
+              "style": {
+                "color": "$text",
+                "bg": "$control",
+                "hover_bg": "$hover",
+                "pressed_bg": "$pressed",
+                "edge": "round",
+                "radius": 9,
+                "border_width": 1,
+                "font_size": 16
+              },
+              "set_state": {
+                "tracking": true,
+                "response": 60,
+                "distance": 5,
+                "saved": false
+              },
+              "icon": "reset",
+              "icon_size": 17
+            },
+            {
+              "id": "apply_focus",
+              "kind": "button",
+              "label": "Apply",
+              "h": 38,
+              "action": "apply_focus",
+              "style": {
+                "color": "$on_accent",
+                "bg": "$accent",
+                "hover_bg": "$accent_secondary",
+                "pressed_bg": "$accent_secondary",
+                "edge": "round",
+                "radius": 9,
+                "border_width": 0,
+                "font_size": 16,
+                "selected_bg": "$text",
+                "selected_color": "$on_text"
+              },
+              "set_state": {
+                "saved": true
+              },
+              "icon": "check",
+              "icon_size": 17,
+              "selected_when": "state.saved"
+            }
+          ]
+        }
+      ],
+      "style": {
+        "edge": "round",
+        "corners": [
+          16,
+          16,
+          16,
+          16
+        ]
+      }
+    }
+  ],
+  "state": {
+    "tracking": true,
+    "response": 60,
+    "distance": 5,
+    "saved": false
+  }
+}

@@ -1,0 +1,936 @@
+{
+  "schema": "bsx.ui/1",
+  "id": "performance",
+  "title": "Performance",
+  "theme": {
+    "preset": "cdal_dark",
+    "bg": "#0C0D0FFF",
+    "surface": "#17181CFF",
+    "accent": "#82AEFFFF",
+    "accent_secondary": "#82AEFFFF",
+    "text": "#F6F7F9FF",
+    "text_muted": "#A9ACB5FF",
+    "border": "#2C2E34FF",
+    "border_width": 1,
+    "radius": 24,
+    "shadow_alpha": 0,
+    "shadow_size": 0,
+    "padding": 20,
+    "spacing": 12,
+    "font": "",
+    "font_size": 14
+  },
+  "fonts": [],
+  "surfaces": [
+    {
+      "id": "performance",
+      "kind": "card",
+      "title": "Performance",
+      "anchor": "center",
+      "x": 0,
+      "y": 0,
+      "w": 826,
+      "h": 544,
+      "interactive": true,
+      "draggable": true,
+      "resizable": false,
+      "visible": true,
+      "show_title_bar": false,
+      "closable": false,
+      "animation": {
+        "enter": "none",
+        "duration_ms": 0
+      },
+      "children": [
+        {
+          "id": "activity",
+          "kind": "icon",
+          "x": 2,
+          "y": 5,
+          "w": 24,
+          "h": 24,
+          "icon": "activity",
+          "icon_size": 24,
+          "fill": "$text",
+          "layer_name": "Activity",
+          "floating": true
+        },
+        {
+          "id": "title",
+          "kind": "label",
+          "x": 38,
+          "y": 0,
+          "w": 270,
+          "h": 34,
+          "text": "Performance",
+          "style": {
+            "font_size": 25,
+            "color": "$text",
+            "text_align": "left",
+            "font": "clean"
+          },
+          "floating": true
+        },
+        {
+          "id": "mode_dot",
+          "kind": "shape",
+          "x": 536,
+          "y": 15,
+          "w": 7.0,
+          "h": 7.0,
+          "shape_kind": "circle",
+          "radius": 3.5,
+          "fill": "#66D9AFFF",
+          "layer_name": "Indicator",
+          "floating": true
+        },
+        {
+          "id": "mode",
+          "kind": "label",
+          "x": 551,
+          "y": 6,
+          "w": 117,
+          "h": 24,
+          "text": "Sample session",
+          "style": {
+            "font_size": 16,
+            "color": "$text_muted",
+            "text_align": "left"
+          },
+          "floating": true
+        },
+        {
+          "id": "reset",
+          "kind": "button",
+          "x": 680,
+          "y": 0,
+          "w": 106,
+          "h": 35,
+          "label": "Reset",
+          "style": {
+            "bg": "$control",
+            "color": "$text",
+            "border_width": 1,
+            "radius": 18,
+            "edge": "round",
+            "font_size": 16,
+            "border": "$border"
+          },
+          "icon": "reset",
+          "icon_size": 15,
+          "set_state": {
+            "frame": 7,
+            "metric": "FPS",
+            "cost": 0,
+            "limit": 120,
+            "cap": true,
+            "sample": 18
+          },
+          "floating": true
+        },
+        {
+          "id": "frames",
+          "kind": "stack",
+          "x": 0,
+          "y": 55,
+          "w": 466,
+          "h": 249,
+          "layer_name": "Frame history",
+          "children": [
+            {
+              "id": "frames_panel",
+              "kind": "shape",
+              "x": 0,
+              "y": 0,
+              "w": 466,
+              "h": 249,
+              "shape_kind": "rect",
+              "fill": "$surface",
+              "style": {
+                "radius": 16,
+                "edge": "round"
+              },
+              "layer_name": "Background",
+              "stroke": "$border",
+              "stroke_width": 1
+            },
+            {
+              "id": "frames_name",
+              "kind": "label",
+              "x": 20,
+              "y": 16,
+              "w": 205,
+              "h": 24,
+              "text": "Frame history",
+              "style": {
+                "font_size": 18,
+                "color": "$text",
+                "text_align": "left",
+                "font": "sans"
+              }
+            },
+            {
+              "id": "metric",
+              "kind": "segmented",
+              "x": 307,
+              "y": 15,
+              "w": 139,
+              "h": 28,
+              "bind": "metric",
+              "label": "",
+              "options": [
+                "FPS",
+                "Time"
+              ],
+              "style": {
+                "radius": 15,
+                "accent": "$accent",
+                "accent_secondary": "$accent_secondary",
+                "color": "$on_accent",
+                "text_muted": "$text_muted",
+                "border": "$border",
+                "surface": "$control",
+                "border_width": 0
+              },
+              "layer_name": "FPS or time"
+            },
+            {
+              "id": "fps",
+              "kind": "chart",
+              "x": 20,
+              "y": 46,
+              "w": 426,
+              "h": 186,
+              "plot": "bars",
+              "bind": "frame",
+              "value": 7,
+              "show_value": true,
+              "options": [
+                "5s",
+                "10s",
+                "15s",
+                "20s",
+                "25s",
+                "30s",
+                "35s",
+                "40s",
+                "45s",
+                "50s",
+                "55s",
+                "60s"
+              ],
+              "value_size": 32,
+              "style": {
+                "radius": 7,
+                "font_size": 14
+              },
+              "hatched": true,
+              "markers": true,
+              "track_color": "$track",
+              "segment_gap": 7,
+              "fill_color": "$accent",
+              "format": "%.0f fps",
+              "samples": [
+                89,
+                71,
+                82,
+                103,
+                95,
+                74,
+                113,
+                124,
+                80,
+                89,
+                108,
+                95
+              ],
+              "data_bind": "fps",
+              "visible_when": "state.metric != \"Time\"",
+              "layer_name": "Frame rate"
+            },
+            {
+              "id": "time",
+              "kind": "chart",
+              "x": 20,
+              "y": 46,
+              "w": 426,
+              "h": 186,
+              "plot": "bars",
+              "bind": "frame",
+              "value": 7,
+              "show_value": true,
+              "options": [
+                "5s",
+                "10s",
+                "15s",
+                "20s",
+                "25s",
+                "30s",
+                "35s",
+                "40s",
+                "45s",
+                "50s",
+                "55s",
+                "60s"
+              ],
+              "value_size": 32,
+              "style": {
+                "radius": 7,
+                "font_size": 14
+              },
+              "hatched": true,
+              "markers": true,
+              "track_color": "$track",
+              "segment_gap": 7,
+              "fill_color": "#66D9AFFF",
+              "format": "%.1f ms",
+              "samples": [
+                11.2,
+                14.1,
+                12.2,
+                9.7,
+                10.5,
+                13.5,
+                8.8,
+                8.1,
+                12.5,
+                11.2,
+                9.3,
+                10.5
+              ],
+              "data_bind": "frame_ms",
+              "visible_when": "state.metric == \"Time\"",
+              "layer_name": "Frame time"
+            }
+          ],
+          "floating": true
+        },
+        {
+          "id": "budget",
+          "kind": "stack",
+          "x": 478,
+          "y": 55,
+          "w": 308,
+          "h": 249,
+          "layer_name": "Frame budget",
+          "children": [
+            {
+              "id": "budget_panel",
+              "kind": "shape",
+              "x": 0,
+              "y": 0,
+              "w": 308,
+              "h": 249,
+              "shape_kind": "rect",
+              "fill": "$surface",
+              "style": {
+                "radius": 16,
+                "edge": "round"
+              },
+              "layer_name": "Background",
+              "stroke": "$border",
+              "stroke_width": 1
+            },
+            {
+              "id": "budget_name",
+              "kind": "label",
+              "x": 19,
+              "y": 16,
+              "w": 205,
+              "h": 24,
+              "text": "Frame budget",
+              "style": {
+                "font_size": 18,
+                "color": "$text",
+                "text_align": "left",
+                "font": "sans"
+              }
+            },
+            {
+              "id": "budget_icon",
+              "kind": "icon",
+              "x": 266,
+              "y": 19,
+              "w": 17,
+              "h": 17,
+              "icon": "pie",
+              "icon_size": 17,
+              "fill": "$text_muted",
+              "layer_name": "Pie"
+            },
+            {
+              "id": "donut",
+              "kind": "chart",
+              "x": 12,
+              "y": 62,
+              "w": 151,
+              "h": 151,
+              "plot": "donut",
+              "label": "Frame",
+              "samples": [
+                4.2,
+                2.1,
+                1.3,
+                0.5
+              ],
+              "data_bind": "budget",
+              "options": [
+                "GPU",
+                "CPU",
+                "Present",
+                "Other"
+              ],
+              "colors": [
+                "#66D9AFFF",
+                "#82AEFFFF",
+                "#FD995FFF",
+                "#B09DF8FF"
+              ],
+              "thickness": 16,
+              "segment_gap": 4,
+              "round_caps": false,
+              "format": "%.1f ms",
+              "bind": "cost",
+              "value": 0,
+              "markers": true,
+              "show_value": true,
+              "value_size": 24,
+              "style": {
+                "font_size": 16
+              },
+              "layer_name": "Time by process"
+            },
+            {
+              "id": "dot0",
+              "kind": "shape",
+              "x": 177,
+              "y": 87,
+              "w": 8,
+              "h": 8,
+              "shape_kind": "circle",
+              "radius": 4,
+              "fill": "#66D9AFFF",
+              "layer_name": "Indicator"
+            },
+            {
+              "id": "key0",
+              "kind": "label",
+              "x": 193,
+              "y": 80,
+              "w": 72,
+              "h": 22,
+              "text": "GPU",
+              "style": {
+                "font_size": 16,
+                "color": "$text_muted",
+                "text_align": "left"
+              }
+            },
+            {
+              "id": "val0",
+              "kind": "label",
+              "x": 253,
+              "y": 80,
+              "w": 34,
+              "h": 22,
+              "text": "4.2",
+              "style": {
+                "font_size": 16,
+                "color": "$text",
+                "text_align": "right"
+              },
+              "bind": "budget.0",
+              "format": "%.1f"
+            },
+            {
+              "id": "dot1",
+              "kind": "shape",
+              "x": 177,
+              "y": 119,
+              "w": 8,
+              "h": 8,
+              "shape_kind": "circle",
+              "radius": 4,
+              "fill": "#82AEFFFF",
+              "layer_name": "Indicator"
+            },
+            {
+              "id": "key1",
+              "kind": "label",
+              "x": 193,
+              "y": 112,
+              "w": 72,
+              "h": 22,
+              "text": "CPU",
+              "style": {
+                "font_size": 16,
+                "color": "$text_muted",
+                "text_align": "left"
+              }
+            },
+            {
+              "id": "val1",
+              "kind": "label",
+              "x": 253,
+              "y": 112,
+              "w": 34,
+              "h": 22,
+              "text": "2.1",
+              "style": {
+                "font_size": 16,
+                "color": "$text",
+                "text_align": "right"
+              },
+              "bind": "budget.1",
+              "format": "%.1f"
+            },
+            {
+              "id": "dot2",
+              "kind": "shape",
+              "x": 177,
+              "y": 151,
+              "w": 8,
+              "h": 8,
+              "shape_kind": "circle",
+              "radius": 4,
+              "fill": "#FD995FFF",
+              "layer_name": "Indicator"
+            },
+            {
+              "id": "key2",
+              "kind": "label",
+              "x": 193,
+              "y": 144,
+              "w": 72,
+              "h": 22,
+              "text": "Present",
+              "style": {
+                "font_size": 16,
+                "color": "$text_muted",
+                "text_align": "left"
+              }
+            },
+            {
+              "id": "val2",
+              "kind": "label",
+              "x": 253,
+              "y": 144,
+              "w": 34,
+              "h": 22,
+              "text": "1.3",
+              "style": {
+                "font_size": 16,
+                "color": "$text",
+                "text_align": "right"
+              },
+              "bind": "budget.2",
+              "format": "%.1f"
+            },
+            {
+              "id": "dot3",
+              "kind": "shape",
+              "x": 177,
+              "y": 183,
+              "w": 8,
+              "h": 8,
+              "shape_kind": "circle",
+              "radius": 4,
+              "fill": "#B09DF8FF",
+              "layer_name": "Indicator"
+            },
+            {
+              "id": "key3",
+              "kind": "label",
+              "x": 193,
+              "y": 176,
+              "w": 72,
+              "h": 22,
+              "text": "Other",
+              "style": {
+                "font_size": 16,
+                "color": "$text_muted",
+                "text_align": "left"
+              }
+            },
+            {
+              "id": "val3",
+              "kind": "label",
+              "x": 253,
+              "y": 176,
+              "w": 34,
+              "h": 22,
+              "text": "0.5",
+              "style": {
+                "font_size": 16,
+                "color": "$text",
+                "text_align": "right"
+              },
+              "bind": "budget.3",
+              "format": "%.1f"
+            }
+          ],
+          "floating": true
+        },
+        {
+          "id": "threads",
+          "kind": "stack",
+          "x": 0,
+          "y": 316,
+          "w": 466,
+          "h": 188,
+          "layer_name": "Processor load",
+          "children": [
+            {
+              "id": "threads_panel",
+              "kind": "shape",
+              "x": 0,
+              "y": 0,
+              "w": 466,
+              "h": 188,
+              "shape_kind": "rect",
+              "fill": "$surface",
+              "style": {
+                "radius": 16,
+                "edge": "round"
+              },
+              "layer_name": "Background",
+              "stroke": "$border",
+              "stroke_width": 1
+            },
+            {
+              "id": "threads_name",
+              "kind": "label",
+              "x": 20,
+              "y": 16,
+              "w": 170,
+              "h": 24,
+              "text": "Processor load",
+              "style": {
+                "font_size": 18,
+                "color": "$text",
+                "text_align": "left",
+                "font": "sans"
+              }
+            },
+            {
+              "id": "gpu_dot",
+              "kind": "shape",
+              "x": 318,
+              "y": 25,
+              "w": 8,
+              "h": 8,
+              "shape_kind": "circle",
+              "radius": 4,
+              "fill": "#66D9AFFF",
+              "layer_name": "Indicator"
+            },
+            {
+              "id": "gpu_key",
+              "kind": "label",
+              "x": 333,
+              "y": 17,
+              "w": 54,
+              "h": 24,
+              "text": "GPU",
+              "style": {
+                "font_size": 15,
+                "color": "$text_muted",
+                "text_align": "left"
+              }
+            },
+            {
+              "id": "cpu_dot",
+              "kind": "shape",
+              "x": 391,
+              "y": 25,
+              "w": 8,
+              "h": 8,
+              "shape_kind": "circle",
+              "radius": 4,
+              "fill": "#B09DF8FF",
+              "layer_name": "Indicator"
+            },
+            {
+              "id": "cpu_key",
+              "kind": "label",
+              "x": 406,
+              "y": 17,
+              "w": 44,
+              "h": 24,
+              "text": "CPU",
+              "style": {
+                "font_size": 15,
+                "color": "$text_muted",
+                "text_align": "left"
+              }
+            },
+            {
+              "id": "load",
+              "kind": "chart",
+              "x": 19,
+              "y": 54,
+              "w": 428,
+              "h": 114,
+              "plot": "area",
+              "samples": [
+                61,
+                62,
+                72,
+                66,
+                79,
+                78,
+                79,
+                85,
+                80,
+                76,
+                77,
+                85,
+                82,
+                84,
+                86,
+                80,
+                79,
+                74,
+                84,
+                90,
+                88,
+                84,
+                94,
+                89,
+                92
+              ],
+              "compare": [
+                43,
+                55,
+                51,
+                55,
+                49,
+                60,
+                55,
+                61,
+                57,
+                63,
+                59,
+                61,
+                60,
+                66,
+                64,
+                59,
+                60,
+                61,
+                64,
+                57,
+                66,
+                59,
+                69,
+                67,
+                65
+              ],
+              "data_bind": "gpu",
+              "compare_bind": "cpu",
+              "thickness": 2.3,
+              "grid_lines": 3,
+              "markers": true,
+              "value": 18,
+              "bind": "sample",
+              "show_value": false,
+              "format": "%.0f%%",
+              "fill_color": "#66D9AFFF",
+              "fill_gradient_end": "#B09DF8FF",
+              "area_opacity": 0.42,
+              "layer_name": "Utilization"
+            }
+          ],
+          "floating": true
+        },
+        {
+          "id": "limits",
+          "kind": "stack",
+          "x": 478,
+          "y": 316,
+          "w": 308,
+          "h": 188,
+          "layer_name": "Display target",
+          "children": [
+            {
+              "id": "limits_panel",
+              "kind": "shape",
+              "x": 0,
+              "y": 0,
+              "w": 308,
+              "h": 188,
+              "shape_kind": "rect",
+              "fill": "$surface",
+              "style": {
+                "radius": 16,
+                "edge": "round"
+              },
+              "layer_name": "Background",
+              "stroke": "$border",
+              "stroke_width": 1
+            },
+            {
+              "id": "target_name",
+              "kind": "label",
+              "x": 19,
+              "y": 16,
+              "w": 180,
+              "h": 24,
+              "text": "Display target",
+              "style": {
+                "font_size": 18,
+                "color": "$text",
+                "text_align": "left",
+                "font": "sans"
+              }
+            },
+            {
+              "id": "cap",
+              "kind": "toggle",
+              "x": 246,
+              "y": 15,
+              "w": 42,
+              "h": 27,
+              "bind": "cap",
+              "default_value": true,
+              "switch_w": 41,
+              "switch_h": 23,
+              "style": {
+                "radius": 12,
+                "accent": "$accent",
+                "accent_secondary": "$accent_secondary"
+              },
+              "switch_style": "pill",
+              "layer_name": "Target enabled"
+            },
+            {
+              "id": "limit",
+              "kind": "slider",
+              "x": 19,
+              "y": 55,
+              "w": 269,
+              "h": 48,
+              "label": "Target rate",
+              "bind": "limit",
+              "min": 30,
+              "max": 240,
+              "step": 1,
+              "value": 120,
+              "format": "%.0f fps",
+              "fill_color": "$accent",
+              "fill_gradient_end": "$accent_secondary",
+              "thumb": "round",
+              "track_color": "$track",
+              "thumb_size": 14,
+              "track_size": 5,
+              "style": {
+                "font_size": 16
+              },
+              "disabled_when": "state.cap == false"
+            },
+            {
+              "id": "target60",
+              "kind": "button",
+              "x": 19,
+              "y": 121,
+              "w": 62,
+              "h": 42,
+              "label": "60",
+              "style": {
+                "bg": "$control",
+                "color": "$text",
+                "border_width": 0,
+                "radius": 11,
+                "edge": "round",
+                "font_size": 16,
+                "selected_bg": "$accent",
+                "selected_color": "$on_accent"
+              },
+              "set_state": {
+                "cap": true,
+                "limit": 60
+              },
+              "selected_when": "state.cap != false && (state.limit == 60)"
+            },
+            {
+              "id": "target90",
+              "kind": "button",
+              "x": 88,
+              "y": 121,
+              "w": 62,
+              "h": 42,
+              "label": "90",
+              "style": {
+                "bg": "$control",
+                "color": "$text",
+                "border_width": 0,
+                "radius": 11,
+                "edge": "round",
+                "font_size": 16,
+                "selected_bg": "$accent",
+                "selected_color": "$on_accent"
+              },
+              "set_state": {
+                "cap": true,
+                "limit": 90
+              },
+              "selected_when": "state.cap != false && (state.limit == 90)"
+            },
+            {
+              "id": "target120",
+              "kind": "button",
+              "x": 157,
+              "y": 121,
+              "w": 62,
+              "h": 42,
+              "label": "120",
+              "style": {
+                "bg": "$control",
+                "color": "$text",
+                "border_width": 0,
+                "radius": 11,
+                "edge": "round",
+                "font_size": 16,
+                "selected_bg": "$accent",
+                "selected_color": "$on_accent"
+              },
+              "set_state": {
+                "cap": true,
+                "limit": 120
+              },
+              "selected_when": "state.cap != false && (!state.limit || state.limit == 120)"
+            },
+            {
+              "id": "target144",
+              "kind": "button",
+              "x": 226,
+              "y": 121,
+              "w": 62,
+              "h": 42,
+              "label": "144",
+              "style": {
+                "bg": "$control",
+                "color": "$text",
+                "border_width": 0,
+                "radius": 11,
+                "edge": "round",
+                "font_size": 16,
+                "selected_bg": "$accent",
+                "selected_color": "$on_accent"
+              },
+              "set_state": {
+                "cap": true,
+                "limit": 144
+              },
+              "selected_when": "state.cap != false && (state.limit == 144)"
+            }
+          ],
+          "floating": true
+        }
+      ],
+      "style": {
+        "top_rule": false
+      }
+    }
+  ]
+}

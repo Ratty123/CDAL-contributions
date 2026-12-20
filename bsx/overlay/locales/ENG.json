@@ -10,7 +10,7 @@
   "nav.log": "Log",
   "nav.all": "All",
   "nav.all_view": "All View",
-  "top.playing_badge": "[PLAYING | {key}: Edit | Shift+{key}: Hide]",
+  "top.playing_badge": "Playing     {key}  Edit     Shift+{key}  Hide",
   "top.play_btn": "Play ({key})",
   "top.play_tip": "Hand mouse and keyboard back to the game while keeping the menu visible.",
   "top.pinned": "Pinned",
@@ -204,5 +204,11 @@
   "hotkeys.conflict_badge": "[Conflict]",
   "hotkeys.conflict_tip": "Shared with: {others}",
   "hotkeys.mod_invalid": "Unsupported key for mod hotkey. Press a keyboard or mouse key (Backspace clears).",
-  "hotkeys.none_match": "(no matching hotkeys or mods)"
+  "hotkeys.none_match": "(no matching hotkeys or mods)",
+  "nav.advanced": "Advanced",
+  "nav.player": "Player",
+  "mods.open_page": "Open",
+  "mods.hide_page": "Hide",
+  "mods.options": "Mod settings",
+  "mods.bind_key": "Set shortcut"
 }

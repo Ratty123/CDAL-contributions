@@ -4,6 +4,8 @@
 #include "font_atlas.hpp"
 #include "hotkey_capture.hpp"
 #include "item_width.hpp"
+#include "ui_help.hpp"
+#include "imgui_internal.h"
 #include "overlay.hpp"
 #include "presentation.hpp"
 #include "reshade_cursor.hpp"
@@ -110,6 +112,20 @@ int main() {
         frame(); CHECK(io.MouseDrawCursor && io.DisplaySize.x == 800 && io.DeltaTime > 0); ImGui::EndFrame();
         CHECK(overlay_input_message(WM_CHAR) && overlay_input_message(WM_MOUSEWHEEL));
         CHECK(!overlay_input_message(WM_SIZE) && !overlay_input_message(WM_ACTIVATEAPP));
+        // A fresh auto-sized tooltip must wrap on the first frame and
+        // preserve hard breaks instead of measuring against its own width.
+        for (int i = 0; i < 3; ++i) {
+            frame();
+            show_help_text("Initial speed of blood droplets flying off hits.\nLower: tight close drips.\n"
+                           "Higher: fast far arcs. Vanilla: 1.0. Hover a second time to compare this value.");
+            auto* tip = ImGui::FindWindowByName("##Tooltip_00");
+            CHECK(tip && tip->Active);
+            if (i == 2) {
+                CHECK(tip->ContentSize.x > 150 && tip->ContentSize.x <= 25 * ImGui::GetFontSize() + 1);
+                CHECK(tip->ContentSize.y >= 3 * ImGui::GetFontSize() && tip->ContentSize.y <= 7 * ImGui::GetFontSize());
+            }
+            ImGui::EndFrame();
+        }
         // Keyboard/Unicode are delivered on FRAME; modifiers are copied at the
         // message time, so a busy render thread cannot turn Ctrl+A into plain A.
         CHECK(input.push(message(WM_KEYDOWN, 'A', 0, 1)));

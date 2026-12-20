@@ -611,6 +611,8 @@ The overlay keeps drawing when frame-generation providers are loaded. Optional s
 
 When porting pointer controls, use `BSX.Overlay.State/2` for hover, position and buttons on DX12 and ReShade. See the [service guide](../guides/INTEROP.md).
 
+Use [UI Designer](../../bsx/overlay/README.md#design-a-player-page) or its [MCP tools](../../bsx/overlay/README.md#design-with-mcp) to bind player page layers to retained controls. Check the owner and published widget keys. Use linked paints for controls that should follow palette changes. Resize the native preview to check paired columns and stacked controls. Verify gameplay separately.
+
 For an overlay on BSX, start with the optional
 [BSX Overlay](../../bsx/overlay/README.md). Keep plugin load free of DXGI/D3D calls
 and waits. Keep the [independent deadlines before and after the first FRAME](../../bsx/overlay/README.md#rendering-input-and-lifetime). Observe loaded DXGI

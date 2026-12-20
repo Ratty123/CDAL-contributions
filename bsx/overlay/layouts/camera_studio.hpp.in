@@ -1,0 +1,5 @@
+// Shared with Companion. The embedded default needs no extra files at runtime.
+#pragma once
+inline constexpr char kCameraStudio[] = R"BSX_UI(@BSX_CAMERA_STUDIO@)BSX_UI";
+inline constexpr char kWorldControls[] = R"BSX_UI(@BSX_WORLD_CONTROLS@)BSX_UI";
+inline constexpr char kWardrobe[] = R"BSX_UI(@BSX_WARDROBE@)BSX_UI";

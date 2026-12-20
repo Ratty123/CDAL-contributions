@@ -11,7 +11,7 @@
     "nav.log": "21e49eb2",
     "nav.all": "a52ace42",
     "nav.all_view": "c901d974",
-    "top.playing_badge": "42f403ee",
+    "top.playing_badge": "b779592c",
     "top.play_btn": "50a3f8a8",
     "top.play_tip": "49e47178",
     "top.pinned": "f20c8794",
@@ -205,7 +205,13 @@
     "hotkeys.conflict_badge": "bf92555f",
     "hotkeys.conflict_tip": "75f2d5d6",
     "hotkeys.mod_invalid": "544ba5a8",
-    "hotkeys.none_match": "a8ec6cda"
+    "hotkeys.none_match": "a8ec6cda",
+    "nav.advanced": "9f088dbe",
+    "nav.player": "64aee8c6",
+    "mods.open_page": "ed077f3d",
+    "mods.hide_page": "ac20a57b",
+    "mods.options": "98c0ff8a",
+    "mods.bind_key": "ef3f5505"
   },
   "window.title": "CDAL / BSX",
   "banner.fg_warning": "توليد الإطارات مفعل: قد تومض الواجهة؛ أوقفه لاستخدام الواجهة",
@@ -218,7 +224,7 @@
   "nav.log": "السجل",
   "nav.all": "الكل",
   "nav.all_view": "عرض الكل",
-  "top.playing_badge": "[لعب | {key}: تحرير | Shift+{key}: إخفاء]",
+  "top.playing_badge": "لعب     {key}  تحرير     Shift+{key}  إخفاء",
   "top.play_btn": "لعب ({key})",
   "top.play_tip": "إعادة التحكم بالماوس ولوحة المفاتيح للعبة مع إبقاء القائمة ظاهرة.",
   "top.pinned": "مثبت",
@@ -412,5 +418,11 @@
   "hotkeys.conflict_badge": "[تعارض]",
   "hotkeys.conflict_tip": "مشترك مع: {others}",
   "hotkeys.mod_invalid": "مفتاح غير مدعوم. اضغط مفتاح لوحة مفاتيح أو فأرة (Backspace للمسح).",
-  "hotkeys.none_match": "(لا توجد اختصارات أو تعديلات مطابقة)"
+  "hotkeys.none_match": "(لا توجد اختصارات أو تعديلات مطابقة)",
+  "nav.advanced": "متقدم",
+  "nav.player": "اللاعب",
+  "mods.open_page": "فتح",
+  "mods.hide_page": "إخفاء",
+  "mods.options": "إعدادات التعديل",
+  "mods.bind_key": "تعيين اختصار"
 }

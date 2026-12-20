@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-CDAL-BSX-Source-Available-1.0
 #include "custom_ui_renderer.hpp"
 #include "custom_ui_schema.hpp"
+#include "overlay.hpp"
 #include <imgui.h>
+#include <imgui_internal.h>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -136,6 +139,44 @@ void test_schema_validation_and_inheritance() {
     const UiTheme t_em = resolve_theme_preset("Arcane Emerald");
     CHECK(t_em.preset == "arcane_emerald" && t_em.accent.g > 0.7f);
 
+    CHECK(resolve_theme_preset("").padding == 12);
+    CHECK(resolve_theme_preset("CDAL").radius == 4);
+    CHECK(resolve_theme_preset("  Studio-Light ").padding == 24);
+    CHECK(resolve_theme_preset("Tactical").preset == "slate_neutral");
+    CHECK(resolve_theme_preset("Neon").shadow_size == 18);
+
+    // Resolve links once against the document palette, including accent
+    // overrides. A literal paint and content beginning with '$' stay intact.
+    const std::string linked_json = R"JSON({
+        "schema":"bsx.ui/1", "id":"linked",
+        "theme":{"preset":"studio_light","accent":"#080A0C"},
+        "surfaces":[{"id":"photo","kind":"card","children":[
+          {"id":"plate","kind":"shape","shape":"rect","fill":"$surface","stroke":"#512233"},
+          {"id":"title","kind":"label","text":"$surface","style":{"color":"$text"}},
+          {"id":"apply","kind":"button","style":{"bg":"$accent","color":"$on_accent"}},
+          {"id":"amount","kind":"slider","track_color":"$track"}
+        ]}]
+    })JSON";
+    CustomUiDoc linked;
+    CHECK(parse_custom_ui_doc(linked_json, "mod", "linked", "", linked, err));
+    CHECK(linked.theme.surface.r > .8f && linked.theme.text.r < .3f);
+    const auto& nodes = linked.surfaces.at(0).children;
+    CHECK(nodes.at(0).fill_color.r == linked.theme.surface.r);
+    CHECK(std::fabs(nodes.at(0).stroke_color.r - 81.f / 255.f) < .001f);
+    CHECK(nodes.at(1).style.text.g == linked.theme.text.g);
+    CHECK(nodes.at(2).style.bg.b == linked.theme.accent.b);
+    CHECK(nodes.at(2).style.text.g == 1.f);
+    CHECK(nodes.at(3).track_color.r < linked.theme.surface.r);
+    CHECK(nodes.at(3).track_color.r > linked.theme.text.r);
+    CHECK(ui_ink_on(linked.theme.surface).r < .1f);
+    for (const auto& k : {"$surface", "#080A0C"}) {
+        std::string bad = linked_json;
+        bad.replace(bad.find(k), std::string(k).size(), "$misspelled");
+        CustomUiDoc rejected;
+        CHECK(!parse_custom_ui_doc(bad, "mod", "linked", "", rejected, err));
+        CHECK(!err.empty());
+    }
+
     // Studio canonical field fallbacks: center_label, fill, tint, stroke, stroke_width, style.color
     const char* studio_alias_json = R"JSON({
         "schema": "bsx.ui/1",
@@ -161,6 +202,73 @@ void test_schema_validation_and_inheritance() {
     CHECK(std::fabs(adoc.surfaces[0].children[2].thickness - 3.5f) < 0.01f);
     CHECK(adoc.surfaces[0].children[3].label == "Quick Actions");
 
+    const char* design = R"JSON({"schema":"bsx.ui/1","surfaces":[{"id":"s","w_pct":0.5,"h_pct":0.25,
+      "style":{"edge":"cut","corners":[1,12,3,14],"border_edges":"tr","stroke_style":"dashed","gradient_angle":120},
+      "children":[{"kind":"button","id":"hit","hide_label":true,"style":{"text_overflow":"shrink","vertical_align":"bottom"},"set_state":{"controls.gain":0.4,"ready":true}},
+        {"kind":"shape","id":"curve","shape_kind":"bezier","points":[[0,10],[4,4],[12,7],[20,5]]},
+        {"kind":"ring","id":"iris","face":"iris","pointer":"line","blades":10,"floating":true,
+         "thumb_size":8,"reverse":true,"response":2,"segments":22,"segment_gap":3,"round_caps":true},
+        {"kind":"slider","id":"trim","track_style":"ruler","thumb":"fader","thumb_src":"assets/fader.png",
+         "flex":2,"offset_x":-10,"offset_y":12},
+        {"kind":"toggle","id":"on","switch_style":"rocker","hidden":true},
+        {"kind":"chart","id":"activity","plot":"area","samples":[1,3,7],"compare":[4,2],
+         "data_bind":"cpu","markers":true,"colors":["#AB1223FF"],"grid_lines":2},
+        {"kind":"icon","id":"sound","icon":"audio"},
+        {"kind":"button","id":"step","icon":"plus","selected_when":"state.open","toggle_state":"open",
+         "step_state":{"key":"page","by":2,"min":0,"max":5,"wrap":true},
+         "style":{"selected_bg":"#0044FF","selected_color":"#121212"}}]}]})JSON";
+    CHECK(parse_custom_ui_doc(design, "mod", "design", "", adoc, err));
+    const auto& panel = adoc.surfaces[0];
+    CHECK(panel.w_pct == .5f && panel.h_pct == .25f && panel.style.edge == "cut");
+    CHECK(panel.style.corners && panel.style.corners->at(3) == 14.f);
+    CHECK(panel.style.border_edges == "tr" && panel.style.stroke_style == "dashed");
+    CHECK(panel.children[0].hide_label && panel.children[0].click_values.size() == 2);
+    CHECK(panel.children[1].points.size() == 4);
+    const auto& iris=panel.children[2];
+    CHECK(panel.children[0].style.text_overflow=="shrink" && panel.children[0].style.vertical_align=="bottom");
+    CHECK(iris.face=="iris" && iris.pointer=="line" && iris.blades==10 && iris.floating);
+    CHECK(iris.reverse && iris.response==2 && iris.segments==22 && iris.segment_gap==3 && iris.round_caps && iris.thumb_size==8);
+    const auto& trim=panel.children[3];
+    CHECK(trim.track_style=="ruler" && trim.thumb=="fader" && trim.thumb_src=="assets/fader.png");
+    CHECK(trim.flex==2 && trim.offset_x==-10 && trim.offset_y==12);
+    CHECK(panel.children[4].switch_style=="rocker" && panel.children[4].hidden);
+    const auto& chart = panel.children[5];
+    CHECK(chart.kind == UiNodeKind::Chart && chart.plot=="area" && chart.data_bind=="cpu");
+    CHECK(chart.samples.size()==3 && chart.samples[2]==7 && chart.compare.size()==2 && chart.grid_lines==2);
+    CHECK(chart.colors.size()==1 && panel.children[6].kind==UiNodeKind::Icon && panel.children[6].icon=="audio");
+    const auto& step = panel.children[7];
+    CHECK(step.toggle_state=="open" && step.step_state=="page" && step.increment==2 && step.ceiling==5 && step.wrap);
+    CHECK(step.style.selected_color.set && step.style.selected_bg.set && step.selected_when=="state.open");
+    JsonValue stats;
+    CHECK(parse_json(R"({"cpu":[9,17]})",stats,err));
+    CHECK(resolve_state_path(stats,"state.cpu.1") && resolve_state_path(stats,"state.cpu.1")->as_number()==17);
+    CHECK(!resolve_state_path(stats,"cpu.2") && !resolve_state_path(stats,"cpu.bad"));
+    set_state_path(stats, "state.cpu.1", JsonValue::make_number(42));
+    set_state_path(stats, "cpu.broken", JsonValue::make_number(888));
+    set_state_path(stats, "cpu.1.invalid", JsonValue::make_number(888));
+    set_state_path(stats, "cpu.22", JsonValue::make_number(888));
+    CHECK(stats.find("cpu") && stats.find("cpu")->is_array() && stats.find("cpu")->arr_val.size()==2);
+    CHECK(resolve_state_path(stats,"cpu.1") && resolve_state_path(stats,"cpu.1")->as_number()==42);
+    CHECK(resolve_state_path(stats,"cpu.0") && resolve_state_path(stats,"cpu.0")->as_number()==9);
+    set_state_path(stats, "page.info.label", JsonValue::make_string("GPU"));
+    CHECK(resolve_state_path(stats,"page.info.label") && resolve_state_path(stats,"page.info.label")->str_val=="GPU");
+    for (const auto& bad : {R"({"kind":"button","set_state":{"bad..path":3}})",
+                            R"({"kind":"chart","plot":"nope"})",
+                            R"({"kind":"chart","samples":[3,"4"]})",
+                            R"({"kind":"chart","colors":["nope"]})",
+                            R"({"kind":"button","step_state":{"key":"x","by":0}})",
+                            R"({"kind":"button","toggle_state":"bad..path"})",
+                            R"({"kind":"label","style":{"corners":[1,2]}})",
+                            R"({"kind":"label","style":{"text_overflow":"invalid"}})",
+                            R"({"kind":"heading","style":{"vertical_align":"invalid"}})",
+                            R"({"kind":"ring","face":"unknown"})",
+                            R"({"kind":"slider","track_style":"unknown"})",
+                            R"({"kind":"slider","thumb":"unknown"})",
+                            R"({"kind":"toggle","switch_style":"unknown"})",
+                            R"({"kind":"shape","shape_kind":"bezier","points":[[0,1]]})"}) {
+        const auto invalid_doc = std::string(R"({"schema":"bsx.ui/1","surfaces":[{"id":"s","children":[)") + bad + "]}]}";
+        CHECK(!parse_custom_ui_doc(invalid_doc, "mod", "bad", "", adoc, err));
+    }
     std::cout << "PASS schema validation and style token inheritance\n";
 }
 
@@ -293,8 +401,38 @@ void test_path_confinement_and_wic_decode() {
 
     // Valid confined paths
     CHECK(resolve_confined_asset_path(root_u8, "images/frame.png", AssetKind::Image, resolved, &err));
+    CHECK(resolve_confined_asset_path(root_u8, "images/modern.webp", AssetKind::Image, resolved, &err));
     CHECK(resolve_confined_asset_path(root_u8, "fonts/custom.ttf", AssetKind::Font, resolved, &err));
     CHECK(resolve_confined_asset_path(root_u8, "fonts/custom.otf", AssetKind::Font, resolved, &err));
+
+    // Reject > 8 MiB file in both resolve_confined_asset_path and decode_image_rgba_wic
+    const fs::path big_img = temp_root / "images" / "oversize.png";
+    {
+        std::ofstream ofs(big_img, std::ios::binary);
+        ofs.seekp(static_cast<std::streamoff>(kMaxAssetFileBytes + 32));
+        ofs.put('\0');
+    }
+    CHECK(!resolve_confined_asset_path(root_u8, "images/oversize.png", AssetKind::Image, resolved, &err));
+    {
+        uint32_t bw = 0, bh = 0;
+        std::vector<uint8_t> brgba;
+        CHECK(!decode_image_rgba_wic(big_img, bw, bh, brgba, &err));
+    }
+
+    // Reject directory junction (reparse point) inside asset root
+    const fs::path ext_dir = fs::temp_directory_path() / "bsx_custom_ui_ext_target";
+    fs::remove_all(ext_dir, ec);
+    fs::create_directories(ext_dir, ec);
+    { std::ofstream ofs(ext_dir / "secret.png", std::ios::binary); ofs << "PNG"; }
+    const fs::path junc = temp_root / "linked";
+    const std::string mkcmd = "cmd /c mklink /J \"" + junc.string() + "\" \"" + ext_dir.string() + "\" >nul 2>&1";
+    if (std::system(mkcmd.c_str()) == 0) {
+        CHECK(is_reparse_point_path(junc));
+        CHECK(!resolve_confined_asset_path(root_u8, "linked/secret.png", AssetKind::Image, resolved, &err));
+        const std::string rmcmd = "cmd /c rmdir \"" + junc.string() + "\" >nul 2>&1";
+        (void)std::system(rmcmd.c_str());
+    }
+    fs::remove_all(ext_dir, ec);
 
     // Reject traversal, absolute, drive, UNC, and bad extensions
     CHECK(!resolve_confined_asset_path(root_u8, "../escape.png", AssetKind::Image, resolved, &err));
@@ -331,6 +469,37 @@ void test_path_confinement_and_wic_decode() {
     CHECK(rgba[0] == 255u && rgba[1] == 0u && rgba[2] == 0u && rgba[3] == 255u);
     // Top-right pixel (1,0) should be White
     CHECK(rgba[4] == 255u && rgba[5] == 255u && rgba[6] == 255u && rgba[7] == 255u);
+
+    // Magic-byte validation: BMP bytes disguised as .png, plus bad magic for .jpg/.bmp/.webp, must fail before WIC
+    {
+        const fs::path img_dir = temp_root / "images";
+        const fs::path fake_png = img_dir / "disguised.png";
+        fs::copy_file(bmp_path, fake_png, fs::copy_options::overwrite_existing, ec);
+        CHECK(!ec);
+        std::string merr;
+        uint32_t mw = 0, mh = 0;
+        std::vector<uint8_t> mrgba;
+        CHECK(!decode_image_rgba_wic(fake_png, mw, mh, mrgba, &merr));
+        CHECK(merr.find("header") != std::string::npos);
+
+        const fs::path bad_jpg = img_dir / "bad.jpg";
+        {
+            std::ofstream f(bad_jpg, std::ios::binary);
+            f << "GIF89a123456";
+        }
+        merr.clear();
+        CHECK(!decode_image_rgba_wic(bad_jpg, mw, mh, mrgba, &merr));
+        CHECK(merr.find("header") != std::string::npos);
+
+        const fs::path bad_webp = img_dir / "bad.webp";
+        {
+            std::ofstream f(bad_webp, std::ios::binary);
+            f << "RIFF1234WAVE";
+        }
+        merr.clear();
+        CHECK(!decode_image_rgba_wic(bad_webp, mw, mh, mrgba, &merr));
+        CHECK(merr.find("header") != std::string::npos);
+    }
 
     fs::remove_all(temp_root, ec);
     std::cout << "PASS path confinement and WIC image decoding\n";
@@ -611,6 +780,432 @@ void test_headless_imgui_render_all_widgets() {
     std::cout << "PASS headless ImGui render pass across all widget kinds (vtx=" << total_vtx << ", idx=" << total_idx << ")\n";
 }
 
+void test_scroll_and_sharp_radius_rendering() {
+    ImGuiContext* ctx = ImGui::CreateContext();
+    CHECK(ctx != nullptr);
+    ImGui::SetCurrentContext(ctx);
+    auto& io = ImGui::GetIO();
+    io.IniFilename = nullptr;
+    io.DisplaySize = ImVec2(1280.0f, 460.0f);
+    io.DeltaTime = 1.0f / 60.0f;
+    unsigned char* pixels = nullptr;
+    int tw = 0, th = 0;
+    io.Fonts->AddFontDefault();
+    io.Fonts->GetTexDataAsRGBA32(&pixels, &tw, &th);
+    CHECK(pixels != nullptr && tw > 0 && th > 0);
+    io.Fonts->SetTexID(static_cast<ImTextureID>(1));
+
+    CustomUiRenderEnv env{};
+    env.viewport_w = 1280.0f;
+    env.viewport_h = 460.0f;
+    env.ui_scale = 1.0f;
+    env.dt = 1.0f / 60.0f;
+    env.interactive_allowed = true;
+
+    // 1. Tall drawer (fixed h=280) and tall auto-height window must auto-scroll inside ##cui_scroll
+    // so bottom controls like 2D Focal Vector never clip; short auto-height window stays snug.
+    {
+        const char* scroll_json = R"JSON({
+            "schema": "bsx.ui/1",
+            "id": "scroll_doc",
+            "title": "Scroll Test",
+            "theme": {"preset": "crimson_dark", "radius": 2, "border_width": 1, "shadow_size": 0, "shadow_alpha": 0},
+            "state": {"t1": true, "t2": false, "s1": 0.5, "fx": 0.5, "fy": 0.5},
+            "surfaces": [
+                {
+                    "id": "tall_drawer",
+                    "kind": "drawer",
+                    "title": "Photo Drawer",
+                    "anchor": "top_left",
+                    "x": 16, "y": 16, "w": 340, "h": 280,
+                    "animation": {"enter": "none", "duration_ms": 0},
+                    "children": [
+                        {"id": "tg1", "kind": "toggle", "label": "Toggle 1", "bind": "t1"},
+                        {"id": "tg2", "kind": "toggle", "label": "Toggle 2", "bind": "t2"},
+                        {"id": "tg3", "kind": "toggle", "label": "Toggle 3", "bind": "t1"},
+                        {"id": "tg4", "kind": "toggle", "label": "Toggle 4", "bind": "t2"},
+                        {"id": "sl1", "kind": "slider", "label": "Exposure", "min": 0, "max": 2, "bind": "s1"},
+                        {"id": "sl2", "kind": "slider", "label": "Contrast", "min": 0, "max": 2, "bind": "s1"},
+                        {"id": "sl3", "kind": "slider", "label": "Aperture", "min": 0, "max": 2, "bind": "s1"},
+                        {"id": "sl4", "kind": "slider", "label": "Focal Length", "min": 0, "max": 2, "bind": "s1"},
+                        {"id": "xy_focal", "kind": "xy_pad", "label": "2D Focal Vector", "h": 160, "bind_x": "fx", "bind_y": "fy"}
+                    ]
+                },
+                {
+                    "id": "tall_auto_win",
+                    "kind": "window",
+                    "title": "Auto Tall Window",
+                    "anchor": "top_center",
+                    "y": 16, "w": 340,
+                    "animation": {"enter": "none", "duration_ms": 0},
+                    "children": [
+                        {"id": "at1", "kind": "toggle", "label": "Opt 1", "bind": "t1"},
+                        {"id": "at2", "kind": "toggle", "label": "Opt 2", "bind": "t2"},
+                        {"id": "as1", "kind": "slider", "label": "Slider A", "min": 0, "max": 1, "bind": "s1"},
+                        {"id": "as2", "kind": "slider", "label": "Slider B", "min": 0, "max": 1, "bind": "s1"},
+                        {"id": "as3", "kind": "slider", "label": "Slider C", "min": 0, "max": 1, "bind": "s1"},
+                        {"id": "as4", "kind": "slider", "label": "Slider D", "min": 0, "max": 1, "bind": "s1"},
+                        {"id": "as5", "kind": "slider", "label": "Slider E", "min": 0, "max": 1, "bind": "s1"},
+                        {"id": "axy", "kind": "xy_pad", "label": "2D Focal Vector", "h": 160, "bind_x": "fx", "bind_y": "fy"}
+                    ]
+                },
+                {
+                    "id": "short_auto_win",
+                    "kind": "window",
+                    "title": "Short Window",
+                    "anchor": "top_right",
+                    "x": -16, "y": 16, "w": 280,
+                    "animation": {"enter": "none", "duration_ms": 0},
+                    "children": [
+                        {"id": "sh1", "kind": "label", "text": "Compact line 1"},
+                        {"id": "sh2", "kind": "label", "text": "Compact line 2"}
+                    ]
+                }
+            ]
+        })JSON";
+
+        CustomUiStore store;
+        std::string err;
+        CHECK(store.mount_json("scroll_owner", "scroll_doc", scroll_json, "", nullptr, nullptr, &err));
+        CustomUiRenderer renderer;
+        for (int f = 0; f < 4; ++f) {
+            ImGui::NewFrame();
+            renderer.render(store, env);
+            ImGui::Render();
+            const ImDrawData* dd = ImGui::GetDrawData();
+            CHECK(dd != nullptr && dd->Valid);
+        }
+
+        auto find_scroll_child = [&](const char* surface_id) -> ImGuiWindow* {
+            const std::string needle = std::string(surface_id) + "/##cui_scroll";
+            for (ImGuiWindow* w : GImGui->Windows) {
+                if (w && w->Name && std::strstr(w->Name, needle.c_str()) != nullptr) {
+                    return w;
+                }
+            }
+            return nullptr;
+        };
+        ImGuiWindow* drawer_child = find_scroll_child("tall_drawer");
+        ImGuiWindow* auto_tall_child = find_scroll_child("tall_auto_win");
+        ImGuiWindow* short_child = find_scroll_child("short_auto_win");
+        if (drawer_child && auto_tall_child && short_child) {
+            std::cout << "  scroll_max: drawer=" << drawer_child->ScrollMax.y
+                      << " auto_tall=" << auto_tall_child->ScrollMax.y
+                      << " short=" << short_child->ScrollMax.y << "\n";
+        }
+        CHECK(drawer_child != nullptr && drawer_child->ScrollMax.y > 100.0f);
+        CHECK(auto_tall_child != nullptr && auto_tall_child->ScrollMax.y > 40.0f);
+        CHECK(short_child != nullptr && short_child->ScrollMax.y <= 1.0f);
+    }
+
+    // 2. Sharp theme.radius <= 4.0f renders crisp rectangular toggles/sliders/controls
+    // rather than forced round iOS pills and circular knobs.
+    {
+        auto measure_toggle_slider_vtx = [&](int radius) -> int {
+            const std::string json = std::string(R"JSON({
+                "schema": "bsx.ui/1",
+                "id": "rad_cmp",
+                "theme": {"radius": )JSON") + std::to_string(radius) + R"JSON(, "border_width": 1, "shadow_size": 0, "shadow_alpha": 0},
+                "state": {"on": true, "val": 0.5},
+                "surfaces": [{
+                    "id": "cmp_surf",
+                    "kind": "window",
+                    "title": "Cmp",
+                    "anchor": "top_left",
+                    "x": 20, "y": 20, "w": 300, "h": 180,
+                    "animation": {"enter": "none", "duration_ms": 0},
+                    "children": [
+                        {"id": "t", "kind": "toggle", "label": "Sharp Switch", "bind": "on"},
+                        {"id": "s", "kind": "slider", "label": "Sharp Slider", "min": 0, "max": 1, "bind": "val"}
+                    ]
+                }]
+            })JSON";
+            CustomUiStore st;
+            std::string err;
+            const std::string doc_id = "rad_cmp_" + std::to_string(radius);
+            CHECK(st.mount_json("rad_mod", doc_id.c_str(), json.c_str(), "", nullptr, nullptr, &err));
+            CustomUiRenderer rend;
+            int vtx = 0;
+            for (int f = 0; f < 3; ++f) {
+                ImGui::NewFrame();
+                rend.render(st, env);
+                ImGui::Render();
+                const ImDrawData* dd = ImGui::GetDrawData();
+                CHECK(dd != nullptr && dd->Valid);
+                vtx = dd->TotalVtxCount;
+            }
+            return vtx;
+        };
+
+        const int sharp0_vtx = measure_toggle_slider_vtx(0);
+        const int rounded12_vtx = measure_toggle_slider_vtx(12);
+        CHECK(sharp0_vtx > 0 && rounded12_vtx > 0);
+        CHECK(sharp0_vtx < rounded12_vtx);
+
+        // Full sharp CDAL Dark widget pass (radius: 2) renders cleanly
+        const char* sharp_suite_json = R"JSON({
+            "schema": "bsx.ui/1",
+            "id": "sharp_suite",
+            "theme": {
+                "bg": "#0D1015",
+                "surface": "#171B22",
+                "border": "#2A2F38",
+                "text": "#F1F2F4",
+                "text_muted": "#A0A7B2",
+                "accent": "#F04B60",
+                "accent_secondary": "#D7263D",
+                "radius": 2,
+                "border_width": 1,
+                "shadow_size": 0,
+                "shadow_alpha": 0
+            },
+            "state": {"on": true, "val": 0.65, "seg": "B", "dd": "Low", "col": "#F04B60FF", "txt": "Sharp", "hk": "F8", "px": 0.4, "py": 0.6, "hp": 0.5},
+            "surfaces": [{
+                "id": "sharp_drawer",
+                "kind": "drawer",
+                "title": "CDAL Sharp",
+                "anchor": "top_left",
+                "x": 20, "y": 20, "w": 360, "h": 400,
+                "animation": {"enter": "none", "duration_ms": 0},
+                "children": [
+                    {"id": "c1", "kind": "card", "title": "Controls", "children": [
+                        {"id": "tg", "kind": "toggle", "label": "Enable", "bind": "on"},
+                        {"id": "sl", "kind": "slider", "label": "Scale", "min": 0, "max": 1, "bind": "val"},
+                        {"id": "sg", "kind": "segmented", "label": "Mode", "options": ["A", "B", "C"], "bind": "seg"},
+                        {"id": "bp", "kind": "button", "label": "Apply", "variant": "primary"},
+                        {"id": "bs", "kind": "button", "label": "Reset", "variant": "secondary"},
+                        {"id": "bg", "kind": "badge", "text": "SHARP"},
+                        {"id": "dd", "kind": "dropdown", "label": "Quality", "options": ["Low", "High"], "bind": "dd"},
+                        {"id": "in", "kind": "input", "label": "Name", "bind": "txt"},
+                        {"id": "cl", "kind": "color", "label": "Tint", "bind": "col"},
+                        {"id": "hk", "kind": "hotkey", "label": "Bind", "bind": "hk"},
+                        {"id": "br", "kind": "bar", "label": "Meter", "bind": "hp"},
+                        {"id": "xy", "kind": "xy_pad", "label": "Focal", "h": 110, "bind_x": "px", "bind_y": "py"}
+                    ]}
+                ]
+            }]
+        })JSON";
+        CustomUiStore sstore;
+        std::string serr;
+        CHECK(sstore.mount_json("sharp_mod", "sharp_suite", sharp_suite_json, "", nullptr, nullptr, &serr));
+        CustomUiRenderer srend;
+        int svtx = 0;
+        for (int f = 0; f < 3; ++f) {
+            ImGui::NewFrame();
+            srend.render(sstore, env);
+            ImGui::Render();
+            const ImDrawData* dd = ImGui::GetDrawData();
+            CHECK(dd != nullptr && dd->Valid);
+            svtx = dd->TotalVtxCount;
+        }
+        CHECK(svtx > 200);
+    }
+
+    ImGui::DestroyContext(ctx);
+    std::cout << "PASS drawer/window auto-scroll and sharp theme.radius rendering\n";
+}
+
+void test_extended_widgets_live_binding_and_skin_draw() {
+    ImGuiContext* ctx = ImGui::CreateContext();
+    CHECK(ctx != nullptr);
+    ImGui::SetCurrentContext(ctx);
+    auto& io = ImGui::GetIO();
+    io.IniFilename = nullptr;
+    io.DisplaySize = ImVec2(1280.0f, 720.0f);
+    io.DeltaTime = 1.0f / 60.0f;
+    unsigned char* pixels = nullptr;
+    int tw = 0, th = 0;
+    io.Fonts->AddFontDefault();
+    io.Fonts->GetTexDataAsRGBA32(&pixels, &tw, &th);
+    CHECK(pixels != nullptr && tw > 0 && th > 0);
+    io.Fonts->SetTexID(static_cast<ImTextureID>(1));
+
+    // 1. Hydrate a live App with a mod panel containing checkbox, slider, button, listbox
+    const char* panels_json = R"JSON({
+        "ok": true,
+        "panels": [{
+            "panel_id": 42,
+            "owner": "live_mod",
+            "title": "Live Mod",
+            "widgets": [
+                {"widget_id": 1, "kind_name": "checkbox", "label": "God Mode", "bool_value": false},
+                {"widget_id": 2, "kind_name": "slider", "label": "Speed", "float_value": 2.0, "min_value": 1.0, "max_value": 5.0},
+                {"widget_id": 3, "kind_name": "button", "label": "Heal Now"},
+                {"widget_id": 4, "kind_name": "listbox", "label": "Gear", "bool_value": true, "int_value": 1, "items": ["Weapons|Sword", "Armor|Shield"]},
+                {"widget_id": 5, "kind_name": "slider", "label": "CamX", "float_value": 0.25, "min_value": 0.0, "max_value": 1.0},
+                {"widget_id": 6, "kind_name": "slider", "label": "CamY", "float_value": 0.75, "min_value": 0.0, "max_value": 1.0}
+            ]
+        }]
+    })JSON";
+    std::vector<bsx_lua_ui_panel_v6> panels;
+    std::map<uint64_t, std::map<uint64_t, std::vector<std::string>>> lists;
+    std::string err;
+    CHECK(parse_panels_dump_json(panels_json, panels, lists, err));
+    App app;
+    hydrate_app_panels_from_dump(app, panels, lists);
+
+    // 2. Mount CustomUI document exercising Checkbox, Listbox, Shape (crosshair/frame),
+    // vertical Slider, Stack pos_x/pos_y, style margin/gap/columns, image_fit, replace_default_ui,
+    // and live bind_widget / bind_widget_x / bind_widget_y / action_widget!
+    const char* ext_json = R"JSON({
+        "schema": "bsx.ui/1",
+        "id": "ext_live",
+        "title": "Extended Live UI",
+        "replace_default_ui": true,
+        "theme": {"preset": "cdal_dark"},
+        "surfaces": [{
+            "id": "main",
+            "kind": "window",
+            "title": "Live Controls",
+            "anchor": "top_left",
+            "x": 20, "y": 20, "w": 380, "h": 580,
+            "animation": {"enter": "none", "duration_ms": 0},
+            "children": [
+                {"id": "chk_god", "kind": "checkbox", "label": "God Mode", "bind_widget": "checkbox:God Mode"},
+                {"id": "btn_heal", "kind": "button", "label": "Heal Now", "variant": "primary", "action_widget": "live_mod::button:Heal Now"},
+                {"id": "vsld", "kind": "slider", "label": "Speed", "slider_vertical": true, "h": 110, "step": 0.25, "bind_widget": "slider:Speed"},
+                {"id": "lb_gear", "kind": "listbox", "label": "Gear", "h": 110, "show_search": true, "bind_widget": "listbox:Gear"},
+                {"id": "xy_cam", "kind": "xy_pad", "label": "Camera", "h": 80, "bind_widget_x": "slider:CamX", "bind_widget_y": "slider:CamY"},
+                {"id": "grid_s", "kind": "grid", "style": {"columns": 3, "gap": 6, "margin": 4}, "children": [
+                    {"id": "sh_xh", "kind": "shape", "shape": "crosshair", "w": 40, "h": 40, "radius": 14, "fill": "#00FFAA", "stroke": "#000000"},
+                    {"id": "sh_fr", "kind": "shape", "shape": "frame", "w": 60, "h": 40, "fill": "#171B22", "stroke": "#F04B60"},
+                    {"id": "img_t", "kind": "image", "image": "assets/tile.png", "image_fit": "tile", "w": 60, "h": 40}
+                ]},
+                {"id": "stk_free", "kind": "stack", "w": 240, "h": 60, "children": [
+                    {"id": "free_lbl", "kind": "label", "text": "Free Positioned", "style": {"pos_x": 32, "pos_y": 14}}
+                ]}
+            ]
+        }]
+    })JSON";
+    CHECK(app.custom_ui.mount_json("live_mod", "ext_live", ext_json, "", nullptr, nullptr, &err));
+    CHECK(app.custom_ui.owner_replaces_default_ui("live_mod"));
+    CHECK(app.is_default_ui_replaced("live_mod"));
+
+    // Verify parsed AST fields
+    {
+        CustomUiDoc parsed;
+        CHECK(parse_custom_ui_doc(ext_json, "live_mod", "ext_live", "", parsed, err));
+        CHECK(parsed.replace_default_ui);
+        const auto& ch = parsed.surfaces[0].children;
+        CHECK(ch[0].kind == UiNodeKind::Checkbox && ch[0].bind_widget == "checkbox:God Mode");
+        CHECK(ch[1].kind == UiNodeKind::Button && ch[1].action_widget == "live_mod::button:Heal Now");
+        CHECK(ch[2].kind == UiNodeKind::Slider && ch[2].slider_vertical && std::fabs(ch[2].step - 0.25f) < 0.001f);
+        CHECK(ch[3].kind == UiNodeKind::Listbox && ch[3].show_search && ch[3].bind_widget == "listbox:Gear");
+        CHECK(ch[4].kind == UiNodeKind::XyPad && ch[4].bind_widget_x == "slider:CamX" && ch[4].bind_widget_y == "slider:CamY");
+        CHECK(ch[5].style.columns && *ch[5].style.columns == 3);
+        CHECK(ch[5].style.gap && std::fabs(*ch[5].style.gap - 6.0f) < 0.01f);
+        CHECK(ch[5].style.margin && std::fabs(*ch[5].style.margin - 4.0f) < 0.01f);
+        CHECK(ch[5].children[0].shape_kind == "crosshair");
+        CHECK(ch[5].children[1].shape_kind == "frame");
+        CHECK(ch[5].children[2].image_fit == UiImageFit::Tile);
+        CHECK(ch[6].children[0].style.pos_x && std::fabs(*ch[6].children[0].style.pos_x - 32.0f) < 0.01f);
+        CHECK(ch[6].children[0].style.pos_y && std::fabs(*ch[6].children[0].style.pos_y - 14.0f) < 0.01f);
+    }
+
+    // 3. Render CustomUI with live bind_widget callbacks AND test clicking the bound Checkbox!
+    CustomUiRenderer renderer;
+    CustomUiRenderEnv env{};
+    env.viewport_w = 1280.0f;
+    env.viewport_h = 720.0f;
+    env.ui_scale = 1.0f;
+    env.dt = 1.0f / 60.0f;
+    env.interactive_allowed = true;
+    env.user = &app;
+    env.resolve_texture = [](void*, const char*) -> CustomUiTextureRef {
+        return {static_cast<ImTextureID>(1), 16.0f, 16.0f};
+    };
+    env.read_bound_widget = [](void* u, const char* def_owner, const char* spec, BoundWidgetSnapshot& out) -> bool {
+        return read_app_bound_widget(*static_cast<App*>(u), def_owner, spec, out);
+    };
+    env.write_bound_widget = [](void* u, const char* def_owner, const char* spec, const BoundWidgetWrite& wr) -> bool {
+        return write_app_bound_widget(*static_cast<App*>(u), def_owner, spec, wr);
+    };
+
+    // Frame 1: render to populate layout
+    ImGui::NewFrame();
+    renderer.draw_all(app.custom_ui, env);
+    ImGui::Render();
+    CHECK(ImGui::GetDrawData() != nullptr && ImGui::GetDrawData()->TotalVtxCount > 200);
+
+    // Click inside the bound Checkbox (window at (20,20), pad=14, titlebar=26+2+10=38 -> checkbox y ~ 20+14+38 = 72)
+    io.AddMousePosEvent(50.0f, 80.0f);
+    ImGui::NewFrame(); renderer.draw_all(app.custom_ui, env); ImGui::Render();
+    io.AddMouseButtonEvent(0, true);
+    ImGui::NewFrame(); renderer.draw_all(app.custom_ui, env); ImGui::Render();
+    io.AddMouseButtonEvent(0, false);
+    ImGui::NewFrame(); renderer.draw_all(app.custom_ui, env); ImGui::Render();
+    CHECK(!app.pending_ui.empty());
+    CHECK(app.pending_ui.front().panel_id == 42 && app.pending_ui.front().widget_id == 1);
+    CHECK(app.pending_ui.front().kind == BSX_LUA_UI_CHECKBOX && app.pending_ui.front().bool_value);
+
+    // 4. Test draw_skin_backdrop, draw_skin_header_image, draw_skin_decorations, and draw_all_skin_hud_decorations
+    {
+        namespace fs = std::filesystem;
+        const fs::path sdir = fs::temp_directory_path() / "bsx_skin_draw_headless_test";
+        std::error_code ec;
+        fs::remove_all(sdir, ec);
+        fs::create_directories(sdir / "assets" / "live_mod", ec);
+        app.ui_skins.set_skins_dir(sdir);
+        const char* skin_json = R"JSON({
+            "schema": "bsx.skin/1",
+            "owner": "live_mod",
+            "enabled": true,
+            "window": {
+                "bg_image": "bg.png",
+                "bg_fit": "cover",
+                "bg_opacity": 0.85,
+                "nine_slice": {"image": "frame.png", "l": 8, "t": 8, "r": 8, "b": 8},
+                "header_image": "hdr.png",
+                "header_height": 48, "show_hub_title": false, "show_brand": true, "wordmark": "Live",
+                "hub_title": "Tools", "show_banner": false
+            },
+            "decorations": [
+                {"id": "d_bg", "kind": "rect", "layer": "menu_bg", "anchor": "top_left", "x": 4, "y": 4, "w": 40, "h": 20, "color": "#223344"},
+                {"id": "d_fg", "kind": "arc", "layer": "menu_fg", "anchor": "bottom_right", "x": -8, "y": -8, "w": 32, "h": 32, "radius": 14, "color": "#F04B60"},
+                {"id": "d_hud", "kind": "crosshair", "layer": "hud", "anchor": "center", "x": 0, "y": 0, "w": 24, "h": 24, "radius": 10, "color": "#00FFAA", "visible_in_gameplay": true, "visible_in_menu": false}
+            ]
+        })JSON";
+        CHECK(app.ui_skins.set_skin_json("live_mod", skin_json, 0, false, &err));
+        const auto skin = app.ui_skins.find("live_mod");
+        CHECK(skin != nullptr);
+        UiSkin roundtrip;
+        CHECK(parse_ui_skin_json("live_mod", serialize_ui_skin_json(*skin), roundtrip, err));
+        CHECK(roundtrip.window.show_hub_title == false && roundtrip.window.show_brand == true);
+        CHECK(roundtrip.window.wordmark == "Live" && roundtrip.window.hub_title == "Tools");
+        CHECK(roundtrip.window.show_banner == false);
+
+        SkinRenderEnv senv{};
+        senv.skins_dir = sdir;
+        senv.ui_scale = 1.0f;
+        senv.menu_open = false;
+        senv.resolve_texture = [](void*, const char*) -> CustomUiTextureRef {
+            return {static_cast<ImTextureID>(1), 64.0f, 64.0f};
+        };
+
+        ImGui::NewFrame();
+        draw_all_skin_hud_decorations(ImGui::GetBackgroundDrawList(), app.ui_skins, senv, 1280.0f, 720.0f);
+        ImGui::SetNextWindowPos(ImVec2(40, 40));
+        ImGui::SetNextWindowSize(ImVec2(300, 220));
+        if (ImGui::Begin("##skin_draw_win")) {
+            const ImVec2 p0 = ImGui::GetWindowPos();
+            const ImVec2 wsz = ImGui::GetWindowSize();
+            const ImVec2 p1(p0.x + wsz.x, p0.y + wsz.y);
+            draw_skin_backdrop(ImGui::GetWindowDrawList(), *skin, senv, p0, p1, 4.0f);
+            draw_skin_decorations(ImGui::GetWindowDrawList(), *skin, UiSkinDecoLayer::MenuBg, senv, p0, p1);
+            CHECK(draw_skin_header_image(*skin, senv, 260.0f));
+            draw_skin_decorations(ImGui::GetWindowDrawList(), *skin, UiSkinDecoLayer::MenuFg, senv, p0, p1);
+        }
+        ImGui::End();
+        ImGui::Render();
+        const ImDrawData* dd = ImGui::GetDrawData();
+        CHECK(dd != nullptr && dd->Valid && dd->TotalVtxCount > 100);
+        fs::remove_all(sdir, ec);
+    }
+
+    ImGui::DestroyContext(ctx);
+    std::cout << "PASS extended CustomUI widgets, live bind_widget dispatch, and skin backdrop/header/decorations rendering\n";
+}
+
 } // namespace
 
 int main() {
@@ -622,6 +1217,8 @@ int main() {
         test_path_confinement_and_wic_decode();
         test_geometry_math();
         test_headless_imgui_render_all_widgets();
+        test_scroll_and_sharp_radius_rendering();
+        test_extended_widgets_live_binding_and_skin_draw();
         std::cout << "PASS bsx_overlay_custom_ui_tests\n";
         return 0;
     } catch (const std::exception& e) {

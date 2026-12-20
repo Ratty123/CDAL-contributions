@@ -1,21 +1,12 @@
-# Obsidian Gold Custom UI Showcase
+# CDAL Custom UI Showcase
 
-Safe-tier example demonstrating the BSX Custom UI Framework (`BSX.CustomUI/1`, schema `"bsx.ui/1"`).
+This optional example starts with all three surfaces hidden. It runs locally and makes no gameplay changes.
 
-## What this example shows
+1. With BSX Overlay enabled, press `Ctrl+Alt+U` to open the controls. Press the same shortcut again to hide them.
+2. Turn on **Show Telemetry Ring HUD** to display the sample charge indicator. Turn it off to hide it.
+3. Press `Ctrl+Alt+R` to open the quick actions wheel. Choose **Ring HUD** to toggle the indicator from the wheel.
+4. Choose **Reset Demo** to restore the initial values and hide the indicator. Reloading the example starts it hidden again.
 
-- **Obsidian Gold Atelier (`studio_drawer`)**: draggable, resizable floating drawer with pill toggles, segmented profile selector, gradient sliders, RGBA color picker, 2D XY focal pad, and action buttons.
-- **Charge Telemetry (`telemetry_ring_hud`)**: circular progress ring and tick bar anchored bottom-right, driven by live demo state (`visible_when: "state.hud_enabled"`).
-- **Quick Actions (`quick_wheel`)**: interactive 6-sector radial wheel centered on screen.
-- **Safe offline & in-game behavior**: uses only local demo state (`changes: false`, `needs_ids: []`). When BSX Overlay is disabled or running offline under `bsx-lua-run`, the script logs standby status and stays active without errors.
+Edit `ui.json` in UI Designer. Each surface sets `visible` to `false` so mounting it cannot flash a window before Lua runs. The shortcuts still work while the surfaces are hidden. The ring also checks `state.hud_enabled` and animates only while enabled.
 
-## Hotkeys
-
-- `Ctrl+Alt+U`: toggle the Obsidian Gold Atelier drawer.
-- `Ctrl+Alt+R`: toggle the Quick Actions radial wheel.
-
-## Files
-
-- `script.json`: safe-tier Lua API 4 manifest.
-- `ui.json`: declarative `"bsx.ui/1"` layout, Obsidian Gold theme tokens, and three surfaces (editable visually in CDAL Studio's UI Builder).
-- `main.lua`: mounts `ui.json` with `bsx.custom_ui.mount_file`, pushes reactive demo state, and dispatches UI events on the game `FRAME` thread.
+The Lua API 4 script uses `BSX.CustomUI/1`. If the service is unavailable, the script logs standby status.

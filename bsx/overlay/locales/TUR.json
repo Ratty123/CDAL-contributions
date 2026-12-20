@@ -11,7 +11,7 @@
     "nav.log": "21e49eb2",
     "nav.all": "a52ace42",
     "nav.all_view": "c901d974",
-    "top.playing_badge": "42f403ee",
+    "top.playing_badge": "b779592c",
     "top.play_btn": "50a3f8a8",
     "top.play_tip": "49e47178",
     "top.pinned": "f20c8794",
@@ -205,7 +205,13 @@
     "hotkeys.conflict_badge": "bf92555f",
     "hotkeys.conflict_tip": "75f2d5d6",
     "hotkeys.mod_invalid": "544ba5a8",
-    "hotkeys.none_match": "a8ec6cda"
+    "hotkeys.none_match": "a8ec6cda",
+    "nav.advanced": "9f088dbe",
+    "nav.player": "64aee8c6",
+    "mods.open_page": "ed077f3d",
+    "mods.hide_page": "ac20a57b",
+    "mods.options": "98c0ff8a",
+    "mods.bind_key": "ef3f5505"
   },
   "window.title": "CDAL / BSX",
   "banner.fg_warning": "Kare oluşturma açık: arayüz titreyebilir; arayüzü kullanmak için kapatın",
@@ -218,7 +224,7 @@
   "nav.log": "Günlük",
   "nav.all": "Tümü",
   "nav.all_view": "Tüm Görünüm",
-  "top.playing_badge": "[OYUNDA | {key}: Düzenle | Shift+{key}: Gizle]",
+  "top.playing_badge": "OYUNDA     {key}  Düzenle     Shift+{key}  Gizle",
   "top.play_btn": "Oyna ({key})",
   "top.play_tip": "Menüyü ekranda tutarak fare ve klavyeyi oyuna geri ver.",
   "top.pinned": "Sabitlendi",
@@ -412,5 +418,11 @@
   "hotkeys.conflict_badge": "[Çakışma]",
   "hotkeys.conflict_tip": "Paylaşılan: {others}",
   "hotkeys.mod_invalid": "Desteklenmeyen tuş. Klavye veya fare tuşuna basın (Backspace temizler).",
-  "hotkeys.none_match": "(eşleşen kısayol veya mod yok)"
+  "hotkeys.none_match": "(eşleşen kısayol veya mod yok)",
+  "nav.advanced": "Gelişmiş",
+  "nav.player": "Oyuncu",
+  "mods.open_page": "Aç",
+  "mods.hide_page": "Gizle",
+  "mods.options": "Mod ayarları",
+  "mods.bind_key": "Kısayol ata"
 }

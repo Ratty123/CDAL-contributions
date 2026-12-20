@@ -2319,7 +2319,7 @@ struct StagedDropScript {
     files: Vec<(PathBuf, Vec<u8>)>,
 }
 
-fn is_symlink_or_junction(path: &Path) -> bool {
+pub(crate) fn is_symlink_or_junction(path: &Path) -> bool {
     let Ok(meta) = fs::symlink_metadata(path) else {
         return false;
     };
@@ -3273,45 +3273,67 @@ pub fn deploy_preflight(source_dir: &Path, bin64: &Path) -> Result<PreflightRepo
     })
 }
 
-pub fn find_lua_runner(sdk: Option<&Path>) -> Option<PathBuf> {
+pub fn find_lua_runner_candidates(sdk: Option<&Path>) -> Vec<PathBuf> {
     let exe_name = if cfg!(windows) { "bsx-lua-run.exe" } else { "bsx-lua-run" };
-    let mut candidates: Vec<PathBuf> = Vec::new();
-    if let Some(s) = sdk {
-        candidates.push(s.join("bsx").join("bin").join(exe_name));
-        candidates.push(s.join("build").join("bsx").join("lua").join("Release").join(exe_name));
-        candidates.push(s.join("tools").join(exe_name));
-    }
+    let mut raw: Vec<PathBuf> = Vec::new();
+    // Prefer the runner bundled with or built alongside this CDAL Companion binary
+    // before an external SDK folder, which may point at an older release.
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
-            candidates.push(dir.join(exe_name));
-            candidates.push(dir.join("resources").join("bsx").join("bin").join(exe_name));
-            candidates.push(dir.join("bsx").join("bin").join(exe_name));
-            for anc in dir.ancestors().take(4) {
-                candidates.push(anc.join("build").join("bsx").join("lua").join("Release").join(exe_name));
-                candidates.push(anc.join("build").join("bsx").join("lua").join("Debug").join(exe_name));
-                candidates.push(anc.join("bsx").join("bin").join(exe_name));
+            raw.push(dir.join(exe_name));
+            raw.push(dir.join("resources").join("bsx").join("bin").join(exe_name));
+            raw.push(dir.join("bsx").join("bin").join(exe_name));
+            for anc in dir.ancestors().take(7) {
+                raw.push(anc.join("build").join("bsx").join("lua").join("Release").join(exe_name));
+                raw.push(anc.join("build").join("bsx").join("lua").join("Debug").join(exe_name));
+                raw.push(anc.join("bsx").join("bin").join(exe_name));
             }
-        }
-    }
-    if let Ok(cwd) = std::env::current_dir() {
-        for anc in cwd.ancestors().take(4) {
-            candidates.push(anc.join("build").join("bsx").join("lua").join("Release").join(exe_name));
-            candidates.push(anc.join("build").join("bsx").join("lua").join("Debug").join(exe_name));
-            candidates.push(anc.join("bsx").join("bin").join(exe_name));
         }
     }
     #[cfg(debug_assertions)]
     {
         let repo_root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-        candidates.push(repo_root.join("build").join("bsx").join("lua").join("Release").join(exe_name));
-        candidates.push(repo_root.join("build").join("bsx").join("lua").join("Debug").join(exe_name));
+        raw.push(repo_root.join("build").join("bsx").join("lua").join("Release").join(exe_name));
+        raw.push(repo_root.join("build").join("bsx").join("lua").join("Debug").join(exe_name));
+    }
+    if let Some(s) = sdk {
+        raw.push(s.join("bsx").join("bin").join(exe_name));
+        raw.push(s.join("build").join("bsx").join("lua").join("Release").join(exe_name));
+        raw.push(s.join("tools").join(exe_name));
+    }
+    if let Ok(cwd) = std::env::current_dir() {
+        for anc in cwd.ancestors().take(7) {
+            raw.push(anc.join("build").join("bsx").join("lua").join("Release").join(exe_name));
+            raw.push(anc.join("build").join("bsx").join("lua").join("Debug").join(exe_name));
+            raw.push(anc.join("bsx").join("bin").join(exe_name));
+        }
     }
     if let Ok(path_var) = std::env::var("PATH") {
         for dir in std::env::split_paths(&path_var) {
-            candidates.push(dir.join(exe_name));
+            raw.push(dir.join(exe_name));
         }
     }
-    candidates.into_iter().find(|p| p.is_file())
+    let mut seen: BTreeSet<String> = BTreeSet::new();
+    let mut out: Vec<PathBuf> = Vec::new();
+    for p in raw {
+        if !p.is_file() {
+            continue;
+        }
+        let canon = fs::canonicalize(&p).unwrap_or_else(|_| p.clone());
+        let key = if cfg!(windows) {
+            canon.to_string_lossy().to_ascii_lowercase()
+        } else {
+            canon.to_string_lossy().into_owned()
+        };
+        if seen.insert(key) {
+            out.push(p);
+        }
+    }
+    out
+}
+
+pub fn find_lua_runner(sdk: Option<&Path>) -> Option<PathBuf> {
+    find_lua_runner_candidates(sdk).into_iter().next()
 }
 
 fn parse_offline_output(stdout: &str, stderr: &str) -> (Vec<OfflineScriptSummary>, Vec<OfflinePanelSummary>, Vec<String>) {
@@ -3470,6 +3492,1492 @@ pub fn run_offline_test(source_dir: &Path, sdk: Option<&Path>) -> Result<Offline
         scripts,
         panels,
         lines,
+    })
+}
+
+pub const MAX_UI_SKIN_JSON_BYTES: usize = 64 * 1024;
+pub const UI_DUMP_JSON_PREFIX: &str = "BSX_UI_DUMP_JSON:";
+
+/// Strict single-segment owner validation for `BSX/ui_skins/<owner>.json`.
+/// Accepts 1..=63 ASCII characters `[A-Za-z0-9_.-]` with no `..`, no leading/trailing `.`,
+/// and no path separators or colons.
+pub fn valid_ui_skin_owner(owner: &str) -> bool {
+    !owner.is_empty()
+        && owner.len() <= 63
+        && !owner.starts_with('.')
+        && !owner.ends_with('.')
+        && !owner.contains("..")
+        && owner
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'))
+}
+
+/// Validates a `bsx.skin/1` JSON payload (non-empty, <= 64 KiB, valid JSON object).
+pub fn validate_ui_skin_json(json: &str) -> std::result::Result<Value, String> {
+    if json.len() > MAX_UI_SKIN_JSON_BYTES {
+        return Err(format!(
+            "skin JSON exceeds {} KiB limit ({} bytes)",
+            MAX_UI_SKIN_JSON_BYTES / 1024,
+            json.len()
+        ));
+    }
+    let text = json.strip_prefix('\u{feff}').unwrap_or(json).trim();
+    if text.is_empty() {
+        return Err("skin JSON is empty".to_string());
+    }
+    let val: Value = serde_json::from_str(text).map_err(|e| format!("invalid skin JSON: {e}"))?;
+    let Some(obj) = val.as_object() else {
+        return Err("skin JSON root must be an object".to_string());
+    };
+    if let Some(schema) = obj.get("schema") {
+        if schema.as_str() != Some("bsx.skin/1") {
+            return Err(format!(
+                "unsupported skin schema {schema} (expected \"bsx.skin/1\")"
+            ));
+        }
+    }
+    if let Some(width) = val.pointer("/window/section_min_width") {
+        if !width.as_f64().is_some_and(|n| (0.0..=4096.0).contains(&n)) {
+            return Err("window.section_min_width must be between 0 and 4096".into());
+        }
+    }
+    Ok(val)
+}
+
+fn ui_skins_dir(game_dir: &Path) -> std::result::Result<PathBuf, String> {
+    if game_dir.as_os_str().is_empty() {
+        return Err("game folder is required".to_string());
+    }
+    let bin64 = doctor::normalize_game_path(game_dir);
+    let bsx_dir = bin64.join("BSX");
+    if is_symlink_or_junction(&bsx_dir) {
+        return Err(format!("{} is a symlink or junction", bsx_dir.display()));
+    }
+    let dir = bsx_dir.join("ui_skins");
+    if is_symlink_or_junction(&dir) {
+        return Err(format!("{} is a symlink or junction", dir.display()));
+    }
+    Ok(dir)
+}
+
+fn ui_skin_file_path(game_dir: &Path, owner: &str) -> std::result::Result<PathBuf, String> {
+    if !valid_ui_skin_owner(owner) {
+        return Err(format!(
+            "invalid skin owner {owner:?}: must be 1..63 ASCII characters [A-Za-z0-9_.-] without '..' or path separators"
+        ));
+    }
+    let dir = ui_skins_dir(game_dir)?;
+    let path = dir.join(format!("{owner}.json"));
+    if is_symlink_or_junction(&path) {
+        return Err(format!("{} is a symlink or junction", path.display()));
+    }
+    Ok(path)
+}
+
+/// Loads `<game_bin64>/BSX/ui_skins/<owner>.json` if present (never touches script folders).
+pub fn load_ui_skin(game_dir: &Path, owner: &str) -> std::result::Result<Option<String>, String> {
+    let path = ui_skin_file_path(game_dir, owner)?;
+    if !path.exists() {
+        return Ok(None);
+    }
+    let meta = fs::metadata(&path).map_err(|e| format!("could not inspect {}: {e}", path.display()))?;
+    if !meta.is_file() {
+        return Err(format!("{} is not a regular file", path.display()));
+    }
+    if meta.len() > MAX_UI_SKIN_JSON_BYTES as u64 {
+        return Err(format!(
+            "{} exceeds {} KiB skin size limit",
+            path.display(),
+            MAX_UI_SKIN_JSON_BYTES / 1024
+        ));
+    }
+    let raw = fs::read_to_string(&path).map_err(|e| format!("could not read {}: {e}", path.display()))?;
+    let clean = raw.strip_prefix('\u{feff}').unwrap_or(&raw).to_string();
+    Ok(Some(clean))
+}
+
+/// Atomically saves validated skin JSON to `<game_bin64>/BSX/ui_skins/<owner>.json`
+/// without modifying any script folder files.
+pub fn save_ui_skin(game_dir: &Path, owner: &str, json: &str) -> std::result::Result<PathBuf, String> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static TMP_SEQ: AtomicU64 = AtomicU64::new(1);
+
+    let _ = validate_ui_skin_json(json)?;
+    let path = ui_skin_file_path(game_dir, owner)?;
+    let parent = path
+        .parent()
+        .ok_or_else(|| "invalid skin target directory".to_string())?;
+    fs::create_dir_all(parent).map_err(|e| format!("could not create {}: {e}", parent.display()))?;
+    if is_symlink_or_junction(parent) || is_symlink_or_junction(&path) {
+        return Err(format!("refusing to write through symlink or junction at {}", path.display()));
+    }
+
+    let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let tmp = parent.join(format!(".{owner}.{}.{seq}.tmp", std::process::id()));
+    fs::write(&tmp, json.as_bytes())
+        .map_err(|e| format!("could not write temporary skin file {}: {e}", tmp.display()))?;
+
+    let mut last_err = None;
+    for attempt in 0..4 {
+        match fs::rename(&tmp, &path) {
+            Ok(()) => return Ok(path),
+            Err(e) => {
+                if attempt < 3 && e.kind() == std::io::ErrorKind::PermissionDenied {
+                    std::thread::sleep(Duration::from_millis(15));
+                    last_err = Some(e);
+                    continue;
+                }
+                last_err = Some(e);
+                break;
+            }
+        }
+    }
+    let _ = fs::remove_file(&tmp);
+    Err(format!(
+        "could not save skin to {}: {}",
+        path.display(),
+        last_err
+            .map(|e| e.to_string())
+            .unwrap_or_else(|| "unknown error".to_string())
+    ))
+}
+
+/// Deletes `<game_bin64>/BSX/ui_skins/<owner>.json` if present, returning whether a file was removed.
+pub fn delete_ui_skin(game_dir: &Path, owner: &str) -> std::result::Result<bool, String> {
+    let path = ui_skin_file_path(game_dir, owner)?;
+    if !path.exists() {
+        return Ok(false);
+    }
+    fs::remove_file(&path).map_err(|e| format!("could not delete {}: {e}", path.display()))?;
+    Ok(true)
+}
+
+/// Lists valid skin owner names stored in `<game_bin64>/BSX/ui_skins/*.json`.
+pub fn list_ui_skins(game_dir: &Path) -> std::result::Result<Vec<String>, String> {
+    let dir = ui_skins_dir(game_dir)?;
+    if !dir.is_dir() {
+        return Ok(Vec::new());
+    }
+    let mut owners = Vec::new();
+    let entries = fs::read_dir(&dir).map_err(|e| format!("could not read {}: {e}", dir.display()))?;
+    for entry in entries.flatten() {
+        let p = entry.path();
+        if is_symlink_or_junction(&p) || !p.is_file() {
+            continue;
+        }
+        let Some(name) = entry.file_name().to_str().map(str::to_string) else {
+            continue;
+        };
+        let Some(stem) = name.strip_suffix(".json").or_else(|| name.strip_suffix(".JSON")) else {
+            continue;
+        };
+        if valid_ui_skin_owner(stem) {
+            owners.push(stem.to_string());
+        }
+    }
+    owners.sort();
+    owners.dedup();
+    Ok(owners)
+}
+
+/// Maps Studio locale codes (e.g. `"en"`, `"de"`, `"zh-CN"`) or canonical game codes
+/// (`"ENG"`, `"GER"`, `"ZHO-CN"`) to one of the 15 codes accepted by `bsx-lua-run --language`.
+pub fn map_language_for_lua_runner(raw: &str) -> Option<&'static str> {
+    let up: String = raw
+        .trim()
+        .chars()
+        .map(|c| if c == '_' { '-' } else { c.to_ascii_uppercase() })
+        .collect();
+    match up.as_str() {
+        "ENG" | "EN" | "EN-US" | "EN-GB" => Some("ENG"),
+        "GER" | "DE" | "DE-DE" => Some("GER"),
+        "FRE" | "FR" | "FR-FR" => Some("FRE"),
+        "SPA-ES" | "ES" | "ES-ES" => Some("SPA-ES"),
+        "SPA-MX" | "ES-MX" | "ES-419" => Some("SPA-MX"),
+        "ITA" | "IT" | "IT-IT" => Some("ITA"),
+        "POL" | "PL" | "PL-PL" => Some("POL"),
+        "POR-BR" | "PT" | "PT-BR" | "PT-PT" => Some("POR-BR"),
+        "RUS" | "RU" | "RU-RU" => Some("RUS"),
+        "TUR" | "TR" | "TR-TR" => Some("TUR"),
+        "JPN" | "JA" | "JA-JP" => Some("JPN"),
+        "KOR" | "KO" | "KO-KR" => Some("KOR"),
+        "ZHO-CN" | "ZH" | "ZH-CN" | "ZH-HANS" => Some("ZHO-CN"),
+        "ZHO-TW" | "ZH-TW" | "ZH-HANT" => Some("ZHO-TW"),
+        "ARA" | "AR" => Some("ARA"),
+        _ => None,
+    }
+}
+
+/// Parses the `BSX_UI_DUMP_JSON:<json>` line produced by `bsx-lua-run --dump-ui-json`.
+pub fn parse_ui_dump_stdout(stdout: &str) -> std::result::Result<Value, String> {
+    let raw_json = stdout
+        .lines()
+        .rev()
+        .find_map(|line| line.trim_start().strip_prefix(UI_DUMP_JSON_PREFIX))
+        .map(str::trim)
+        .ok_or_else(|| {
+            "bsx-lua-run did not emit a BSX_UI_DUMP_JSON line (ensure bsx-lua-run supports --dump-ui-json)".to_string()
+        })?;
+    if raw_json.is_empty() {
+        return Err("BSX_UI_DUMP_JSON payload is empty".to_string());
+    }
+    let val: Value =
+        serde_json::from_str(raw_json).map_err(|e| format!("invalid BSX_UI_DUMP_JSON payload: {e}"))?;
+    let Some(obj) = val.as_object() else {
+        return Err("BSX_UI_DUMP_JSON payload must be a JSON object".to_string());
+    };
+    if obj.get("ok").and_then(Value::as_bool) == Some(false) {
+        let msg = obj
+            .get("error")
+            .and_then(Value::as_str)
+            .unwrap_or("offline UI dump failed");
+        return Err(msg.to_string());
+    }
+    Ok(val)
+}
+
+fn run_ui_dump_with_runner(
+    runner: &Path,
+    mod_dir: &Path,
+    language: Option<&str>,
+) -> std::result::Result<Value, (bool, String)> {
+    let started = Instant::now();
+    let mut cmd = Command::new(runner);
+    cmd.arg(mod_dir)
+        .arg("--mock-world")
+        .arg("--fast")
+        .arg("--seconds")
+        .arg("0.2")
+        .arg("--dump-ui-json");
+    if let Some(code) = language.and_then(map_language_for_lua_runner) {
+        cmd.arg("--language").arg(code);
+    }
+    cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| (false, format!("failed to launch {}: {e}", runner.display())))?;
+    let out_pipe = child.stdout.take();
+    let err_pipe = child.stderr.take();
+    let out_reader = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        if let Some(mut p) = out_pipe {
+            let _ = p.read_to_end(&mut buf);
+        }
+        buf
+    });
+    let err_reader = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        if let Some(mut p) = err_pipe {
+            let _ = p.read_to_end(&mut buf);
+        }
+        buf
+    });
+    let deadline = Duration::from_secs(15);
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(s)) => break s,
+            Ok(None) => {
+                if started.elapsed() >= deadline {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err((false, "offline UI inspection timed out after 15 seconds".to_string()));
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            Err(e) => return Err((false, format!("error waiting for {}: {e}", runner.display()))),
+        }
+    };
+    let exit_code = status.code().unwrap_or(-1);
+    let stdout_raw = out_reader.join().unwrap_or_default();
+    let stderr_raw = err_reader.join().unwrap_or_default();
+    let stdout = String::from_utf8_lossy(&stdout_raw);
+    let stderr = String::from_utf8_lossy(&stderr_raw);
+
+    if exit_code == -1073741515 {
+        return Err((
+            false,
+            "bsx-lua-run.exe failed to start (0xC0000135: missing Visual C++ runtime DLL). Install Microsoft Visual C++ 2015-2022 x64 Redistributable.".to_string(),
+        ));
+    }
+    match parse_ui_dump_stdout(&stdout) {
+        Ok(val) => Ok(val),
+        Err(parse_err) => {
+            let detail = stderr.trim();
+            let unsupported_flag = exit_code == 2 || detail.contains("usage: bsx-lua-run");
+            let msg = if !detail.is_empty() {
+                format!("{parse_err} [{}] (exit {exit_code}): {detail}", runner.display())
+            } else if !status.success() {
+                format!("{parse_err} [{}] (exit {exit_code})", runner.display())
+            } else {
+                format!("{parse_err} [{}]", runner.display())
+            };
+            Err((unsupported_flag, msg))
+        }
+    }
+}
+
+/// Runs `bsx-lua-run.exe <mod_dir> --mock-world --fast --seconds 0.2 --dump-ui-json [--language <lang>]`
+/// with a 15-second timeout and returns the parsed `BSX_UI_DUMP_JSON:` snapshot.
+/// Automatically skips older `bsx-lua-run.exe` binaries that do not accept `--dump-ui-json`.
+pub fn inspect_mod_ui_offline(
+    mod_dir: &Path,
+    sdk_dir: Option<&Path>,
+    language: Option<&str>,
+) -> std::result::Result<Value, String> {
+    if !mod_dir.is_dir() {
+        return Err(format!("mod folder does not exist: {}", mod_dir.display()));
+    }
+    if !mod_dir.join("script.json").is_file() {
+        return Err(format!("mod folder has no script.json: {}", mod_dir.display()));
+    }
+    let runners = find_lua_runner_candidates(sdk_dir);
+    if runners.is_empty() {
+        return Err(
+            "bsx-lua-run.exe not found (set the CDAL SDK folder in Settings or build bsx_lua_run)".to_string(),
+        );
+    }
+    let mut last_err = String::new();
+    for runner in runners {
+        match run_ui_dump_with_runner(&runner, mod_dir, language) {
+            Ok(val) => return Ok(val),
+            Err((true, msg)) => {
+                last_err = msg;
+                continue;
+            }
+            Err((false, msg)) => return Err(msg),
+        }
+    }
+    Err(last_err)
+}
+
+pub const MAX_UI_ASSET_BYTES: usize = 8 * 1024 * 1024;
+pub const MAX_UI_ASSETS_LIST: usize = 64;
+pub const OVERLAY_SNAP_JSON_PREFIX: &str = "BSX_OVERLAY_SNAP_JSON:";
+
+const BASE64_TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+/// Standard RFC 4648 base64 encoder with `=` padding and no line breaks.
+pub fn encode_base64(input: &[u8]) -> String {
+    if input.is_empty() {
+        return String::new();
+    }
+    let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
+    for chunk in input.chunks(3) {
+        let b0 = chunk[0] as u32;
+        let b1 = chunk.get(1).copied().unwrap_or(0) as u32;
+        let b2 = chunk.get(2).copied().unwrap_or(0) as u32;
+        let n = (b0 << 16) | (b1 << 8) | b2;
+        out.push(BASE64_TABLE[((n >> 18) & 0x3F) as usize] as char);
+        out.push(BASE64_TABLE[((n >> 12) & 0x3F) as usize] as char);
+        out.push(if chunk.len() > 1 {
+            BASE64_TABLE[((n >> 6) & 0x3F) as usize] as char
+        } else {
+            '='
+        });
+        out.push(if chunk.len() > 2 {
+            BASE64_TABLE[(n & 0x3F) as usize] as char
+        } else {
+            '='
+        });
+    }
+    out
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct UiAssetEntry {
+    pub rel_path: String,
+    pub name: String,
+    pub size_bytes: u64,
+    pub mime: String,
+    pub data_url: String,
+}
+
+#[derive(Debug, Clone)]
+enum UiAssetScopeKind {
+    Skin { owner: String },
+    Mod,
+}
+
+fn image_mime_for_ext(ext_lower: &str) -> Option<&'static str> {
+    match ext_lower {
+        "png" => Some("image/png"),
+        "jpg" | "jpeg" => Some("image/jpeg"),
+        "bmp" => Some("image/bmp"),
+        "webp" => Some("image/webp"),
+        _ => None,
+    }
+}
+
+fn detect_image_magic(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.len() >= 8 && bytes[..8] == [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A] {
+        return Some("image/png");
+    }
+    if bytes.len() >= 3 && bytes[..3] == [0xFF, 0xD8, 0xFF] {
+        return Some("image/jpeg");
+    }
+    if bytes.len() >= 14 && &bytes[..2] == b"BM" {
+        return Some("image/bmp");
+    }
+    if bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        return Some("image/webp");
+    }
+    None
+}
+
+fn validate_image_bytes_for_ext(ext_lower: &str, bytes: &[u8]) -> std::result::Result<&'static str, String> {
+    let expected_mime = image_mime_for_ext(ext_lower).ok_or_else(|| {
+        format!(
+            "unsupported image extension '.{ext_lower}' (allowed: .png, .jpg, .jpeg, .bmp, .webp)"
+        )
+    })?;
+    if bytes.is_empty() {
+        return Err("image file is empty".to_string());
+    }
+    if bytes.len() > MAX_UI_ASSET_BYTES {
+        return Err(format!(
+            "image exceeds {} MiB limit ({} bytes)",
+            MAX_UI_ASSET_BYTES / (1024 * 1024),
+            bytes.len()
+        ));
+    }
+    let detected = detect_image_magic(bytes).ok_or_else(|| {
+        format!("file header bytes are not a valid PNG, JPEG, BMP, or WebP image for '.{ext_lower}'")
+    })?;
+    if detected != expected_mime {
+        return Err(format!(
+            "image extension '.{ext_lower}' ({expected_mime}) does not match file header bytes ({detected})"
+        ));
+    }
+    Ok(expected_mime)
+}
+
+fn is_windows_reserved_name(stem: &str) -> bool {
+    let base = stem.split('.').next().unwrap_or(stem);
+    matches!(
+        base.to_ascii_uppercase().as_str(),
+        "CON"
+            | "PRN"
+            | "AUX"
+            | "NUL"
+            | "COM1"
+            | "COM2"
+            | "COM3"
+            | "COM4"
+            | "COM5"
+            | "COM6"
+            | "COM7"
+            | "COM8"
+            | "COM9"
+            | "LPT1"
+            | "LPT2"
+            | "LPT3"
+            | "LPT4"
+            | "LPT5"
+            | "LPT6"
+            | "LPT7"
+            | "LPT8"
+            | "LPT9"
+    )
+}
+
+pub fn valid_ui_asset_filename(name: &str) -> bool {
+    if name.is_empty() || name.len() > 128 {
+        return false;
+    }
+    if name.starts_with('.') || name.ends_with('.') || name.contains("..") {
+        return false;
+    }
+    if !name
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'))
+    {
+        return false;
+    }
+    let Some((stem, ext)) = name.rsplit_once('.') else {
+        return false;
+    };
+    if stem.is_empty() || is_windows_reserved_name(stem) {
+        return false;
+    }
+    image_mime_for_ext(&ext.to_ascii_lowercase()).is_some()
+}
+
+fn sanitize_asset_stem(raw_stem: &str) -> String {
+    let mut out = String::with_capacity(raw_stem.len().min(80));
+    let mut prev_dot = false;
+    for ch in raw_stem.chars() {
+        let mapped = if ch.is_ascii_alphanumeric() || matches!(ch, '_' | '-') {
+            prev_dot = false;
+            ch
+        } else if ch == '.' {
+            if prev_dot {
+                '_'
+            } else {
+                prev_dot = true;
+                '.'
+            }
+        } else {
+            prev_dot = false;
+            '_'
+        };
+        out.push(mapped);
+        if out.len() >= 80 {
+            break;
+        }
+    }
+    let trimmed = out.trim_matches(|c| c == '.' || c == '_');
+    let mut clean = if trimmed.is_empty() {
+        "asset".to_string()
+    } else {
+        trimmed.to_string()
+    };
+    while clean.contains("..") {
+        clean = clean.replace("..", "_");
+    }
+    let clean = clean.trim_matches(|c| c == '.' || c == '_').to_string();
+    if clean.is_empty() {
+        "asset".to_string()
+    } else if is_windows_reserved_name(&clean) {
+        format!("img_{clean}")
+    } else {
+        clean
+    }
+}
+
+fn resolve_ui_asset_dir(
+    scope: &str,
+    game_dir: Option<&Path>,
+    owner: Option<&str>,
+    mod_dir: Option<&Path>,
+    require_mod_root_exists: bool,
+) -> std::result::Result<(UiAssetScopeKind, PathBuf), String> {
+    match scope.trim().to_ascii_lowercase().as_str() {
+        "skin" => {
+            let game = game_dir
+                .filter(|p| !p.as_os_str().is_empty())
+                .ok_or_else(|| "game folder is required for 'skin' asset scope".to_string())?;
+            let owner = owner
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .ok_or_else(|| "skin owner is required for 'skin' asset scope".to_string())?;
+            if !valid_ui_skin_owner(owner) {
+                return Err(format!(
+                    "invalid skin owner {owner:?}: must be 1..63 ASCII characters [A-Za-z0-9_.-] without '..' or path separators"
+                ));
+            }
+            let skins_dir = ui_skins_dir(game)?;
+            let assets_root = skins_dir.join("assets");
+            if is_symlink_or_junction(&assets_root) {
+                return Err(format!("{} is a symlink or junction", assets_root.display()));
+            }
+            let owner_dir = assets_root.join(owner);
+            if is_symlink_or_junction(&owner_dir) {
+                return Err(format!("{} is a symlink or junction", owner_dir.display()));
+            }
+            Ok((
+                UiAssetScopeKind::Skin {
+                    owner: owner.to_string(),
+                },
+                owner_dir,
+            ))
+        }
+        "mod" => {
+            let mod_root = mod_dir
+                .filter(|p| !p.as_os_str().is_empty())
+                .ok_or_else(|| "mod folder is required for 'mod' asset scope".to_string())?;
+            if is_symlink_or_junction(mod_root) {
+                return Err(format!("{} is a symlink or junction", mod_root.display()));
+            }
+            if require_mod_root_exists && !mod_root.is_dir() {
+                return Err(format!("mod folder does not exist: {}", mod_root.display()));
+            }
+            let assets_dir = mod_root.join("assets");
+            if is_symlink_or_junction(&assets_dir) {
+                return Err(format!("{} is a symlink or junction", assets_dir.display()));
+            }
+            Ok((UiAssetScopeKind::Mod, assets_dir))
+        }
+        other => Err(format!(
+            "invalid asset scope {other:?}: expected \"skin\" or \"mod\""
+        )),
+    }
+}
+
+fn format_ui_asset_rel_path(kind: &UiAssetScopeKind, file_name: &str) -> String {
+    match kind {
+        UiAssetScopeKind::Skin { .. } => file_name.to_string(),
+        UiAssetScopeKind::Mod => format!("assets/{file_name}"),
+    }
+}
+
+fn parse_ui_asset_rel_path(kind: &UiAssetScopeKind, rel_path: &str) -> std::result::Result<String, String> {
+    let trimmed = rel_path.trim();
+    if trimmed.is_empty() {
+        return Err("asset path must not be empty".to_string());
+    }
+    if trimmed.starts_with('/')
+        || trimmed.starts_with('\\')
+        || trimmed.contains('\\')
+        || trimmed.contains(':')
+        || trimmed.contains("..")
+        || trimmed.bytes().any(|b| b < 0x20 || b == 0x7F)
+    {
+        return Err(format!("unsafe asset path {rel_path:?}"));
+    }
+    let file_name = match kind {
+        UiAssetScopeKind::Mod => trimmed.strip_prefix("assets/").unwrap_or(trimmed),
+        UiAssetScopeKind::Skin { owner } => {
+            let prefix = format!("assets/{owner}/");
+            trimmed.strip_prefix(&prefix).unwrap_or(trimmed)
+        }
+    };
+    if file_name.contains('/') || !valid_ui_asset_filename(file_name) {
+        return Err(format!(
+            "invalid asset filename {rel_path:?}: must be a safe image filename [A-Za-z0-9_.-] with .png/.jpg/.jpeg/.bmp/.webp extension"
+        ));
+    }
+    Ok(file_name.to_string())
+}
+
+fn make_image_data_url(mime: &str, bytes: &[u8]) -> String {
+    format!("data:{mime};base64,{}", encode_base64(bytes))
+}
+
+/// Imports an image file (`.png`, `.jpg`, `.jpeg`, `.bmp`, `.webp`, <= 8 MiB, verified magic bytes)
+/// into either `<game_bin64>/BSX/ui_skins/assets/<owner>/` (`"skin"` scope) or
+/// `<mod_folder>/assets/` (`"mod"` scope) with sanitized filename and deduplication.
+pub fn import_ui_asset(
+    scope: &str,
+    game_dir: Option<&Path>,
+    owner: Option<&str>,
+    mod_dir: Option<&Path>,
+    source_file: &Path,
+) -> std::result::Result<UiAssetEntry, String> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static ASSET_TMP_SEQ: AtomicU64 = AtomicU64::new(1);
+
+    if source_file.as_os_str().is_empty() {
+        return Err("source image file path is required".to_string());
+    }
+    if is_symlink_or_junction(source_file) {
+        return Err(format!(
+            "refusing to import symlink or junction {}",
+            source_file.display()
+        ));
+    }
+    let meta = fs::symlink_metadata(source_file)
+        .map_err(|e| format!("could not inspect {}: {e}", source_file.display()))?;
+    if !meta.is_file() {
+        return Err(format!("{} is not a regular file", source_file.display()));
+    }
+    if meta.len() == 0 {
+        return Err(format!("{} is empty", source_file.display()));
+    }
+    if meta.len() > MAX_UI_ASSET_BYTES as u64 {
+        return Err(format!(
+            "{} exceeds {} MiB limit ({} bytes)",
+            source_file.display(),
+            MAX_UI_ASSET_BYTES / (1024 * 1024),
+            meta.len()
+        ));
+    }
+
+    let raw_ext = source_file
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|s| s.to_ascii_lowercase())
+        .unwrap_or_default();
+    if image_mime_for_ext(&raw_ext).is_none() {
+        return Err(format!(
+            "unsupported image extension '.{raw_ext}' (allowed: .png, .jpg, .jpeg, .bmp, .webp)"
+        ));
+    }
+
+    let bytes = fs::read(source_file)
+        .map_err(|e| format!("could not read {}: {e}", source_file.display()))?;
+    let mime = validate_image_bytes_for_ext(&raw_ext, &bytes)?;
+
+    let (kind, assets_dir) = resolve_ui_asset_dir(scope, game_dir, owner, mod_dir, true)?;
+    fs::create_dir_all(&assets_dir)
+        .map_err(|e| format!("could not create {}: {e}", assets_dir.display()))?;
+    if is_symlink_or_junction(&assets_dir) {
+        return Err(format!(
+            "refusing to write through symlink or junction at {}",
+            assets_dir.display()
+        ));
+    }
+
+    let raw_stem = source_file
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("asset");
+    let stem = sanitize_asset_stem(raw_stem);
+    let mut file_name = format!("{stem}.{raw_ext}");
+    if assets_dir.join(&file_name).exists() || is_symlink_or_junction(&assets_dir.join(&file_name)) {
+        let mut chosen = None;
+        for idx in 2..=9999u32 {
+            let cand = format!("{stem}_{idx}.{raw_ext}");
+            let p = assets_dir.join(&cand);
+            if !p.exists() && !is_symlink_or_junction(&p) {
+                chosen = Some(cand);
+                break;
+            }
+        }
+        file_name = chosen.ok_or_else(|| "could not choose unique asset filename".to_string())?;
+    }
+    if !valid_ui_asset_filename(&file_name) {
+        return Err(format!("sanitized asset filename {file_name:?} is invalid"));
+    }
+
+    let dst = assets_dir.join(&file_name);
+    if is_symlink_or_junction(&dst) {
+        return Err(format!(
+            "refusing to overwrite symlink or junction at {}",
+            dst.display()
+        ));
+    }
+    let seq = ASSET_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let tmp = assets_dir.join(format!(".asset.{}.{seq}.tmp", std::process::id()));
+    fs::write(&tmp, &bytes)
+        .map_err(|e| format!("could not write temporary asset {}: {e}", tmp.display()))?;
+    if let Err(e) = fs::rename(&tmp, &dst) {
+        let _ = fs::remove_file(&tmp);
+        return Err(format!("could not save asset to {}: {e}", dst.display()));
+    }
+
+    Ok(UiAssetEntry {
+        rel_path: format_ui_asset_rel_path(&kind, &file_name),
+        name: file_name,
+        size_bytes: bytes.len() as u64,
+        mime: mime.to_string(),
+        data_url: make_image_data_url(mime, &bytes),
+    })
+}
+
+/// Lists up to 64 valid image assets in the confined `"skin"` or `"mod"` asset directory,
+/// returning metadata and base64 `data_url` payloads for thumbnail/canvas rendering.
+pub fn list_ui_assets(
+    scope: &str,
+    game_dir: Option<&Path>,
+    owner: Option<&str>,
+    mod_dir: Option<&Path>,
+) -> std::result::Result<Vec<UiAssetEntry>, String> {
+    let (kind, assets_dir) = resolve_ui_asset_dir(scope, game_dir, owner, mod_dir, false)?;
+    if !assets_dir.is_dir() {
+        return Ok(Vec::new());
+    }
+    let mut names: Vec<String> = Vec::new();
+    let rd = fs::read_dir(&assets_dir)
+        .map_err(|e| format!("could not read {}: {e}", assets_dir.display()))?;
+    for entry in rd.flatten() {
+        let p = entry.path();
+        if is_symlink_or_junction(&p) {
+            continue;
+        }
+        let Ok(meta) = fs::symlink_metadata(&p) else {
+            continue;
+        };
+        if !meta.is_file() || meta.len() == 0 || meta.len() > MAX_UI_ASSET_BYTES as u64 {
+            continue;
+        }
+        let Some(name) = entry.file_name().to_str().map(str::to_string) else {
+            continue;
+        };
+        if valid_ui_asset_filename(&name) {
+            names.push(name);
+        }
+    }
+    names.sort_by(|a, b| {
+        a.to_ascii_lowercase()
+            .cmp(&b.to_ascii_lowercase())
+            .then_with(|| a.cmp(b))
+    });
+
+    let mut out = Vec::new();
+    for name in names {
+        if out.len() >= MAX_UI_ASSETS_LIST {
+            break;
+        }
+        let p = assets_dir.join(&name);
+        if is_symlink_or_junction(&p) {
+            continue;
+        }
+        let Ok(bytes) = fs::read(&p) else {
+            continue;
+        };
+        let ext = name
+            .rsplit_once('.')
+            .map(|(_, e)| e.to_ascii_lowercase())
+            .unwrap_or_default();
+        let Ok(mime) = validate_image_bytes_for_ext(&ext, &bytes) else {
+            continue;
+        };
+        out.push(UiAssetEntry {
+            rel_path: format_ui_asset_rel_path(&kind, &name),
+            name,
+            size_bytes: bytes.len() as u64,
+            mime: mime.to_string(),
+            data_url: make_image_data_url(mime, &bytes),
+        });
+    }
+    Ok(out)
+}
+
+/// Reads a single confined UI asset and returns its `data:<mime>;base64,...` data URL.
+pub fn read_ui_asset_data_url(
+    scope: &str,
+    game_dir: Option<&Path>,
+    owner: Option<&str>,
+    mod_dir: Option<&Path>,
+    rel_path: &str,
+) -> std::result::Result<String, String> {
+    let (kind, assets_dir) = resolve_ui_asset_dir(scope, game_dir, owner, mod_dir, false)?;
+    let file_name = parse_ui_asset_rel_path(&kind, rel_path)?;
+    let path = assets_dir.join(&file_name);
+    if is_symlink_or_junction(&path) {
+        return Err(format!("{} is a symlink or junction", path.display()));
+    }
+    let meta = fs::symlink_metadata(&path)
+        .map_err(|_| format!("asset not found: {rel_path}"))?;
+    if !meta.is_file() {
+        return Err(format!("{} is not a regular file", path.display()));
+    }
+    if meta.len() == 0 || meta.len() > MAX_UI_ASSET_BYTES as u64 {
+        return Err(format!(
+            "{} size {} is out of bounds (1..={} bytes)",
+            path.display(),
+            meta.len(),
+            MAX_UI_ASSET_BYTES
+        ));
+    }
+    let bytes = fs::read(&path).map_err(|e| format!("could not read {}: {e}", path.display()))?;
+    let ext = file_name
+        .rsplit_once('.')
+        .map(|(_, e)| e.to_ascii_lowercase())
+        .unwrap_or_default();
+    let mime = validate_image_bytes_for_ext(&ext, &bytes)?;
+    Ok(make_image_data_url(mime, &bytes))
+}
+
+/// Deletes a single confined UI asset file, returning `true` if a file was removed.
+pub fn delete_ui_asset(
+    scope: &str,
+    game_dir: Option<&Path>,
+    owner: Option<&str>,
+    mod_dir: Option<&Path>,
+    rel_path: &str,
+) -> std::result::Result<bool, String> {
+    let (kind, assets_dir) = resolve_ui_asset_dir(scope, game_dir, owner, mod_dir, false)?;
+    let file_name = parse_ui_asset_rel_path(&kind, rel_path)?;
+    let path = assets_dir.join(&file_name);
+    if is_symlink_or_junction(&path) {
+        return Err(format!("refusing to delete symlink or junction {}", path.display()));
+    }
+    if !path.exists() {
+        return Ok(false);
+    }
+    let meta = fs::symlink_metadata(&path)
+        .map_err(|e| format!("could not inspect {}: {e}", path.display()))?;
+    if !meta.is_file() {
+        return Err(format!("{} is not a regular file", path.display()));
+    }
+    fs::remove_file(&path).map_err(|e| format!("could not delete {}: {e}", path.display()))?;
+    Ok(true)
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OverlaySnapshotRequest {
+    pub owner: String,
+    pub mode: String,
+    pub panels_json: String,
+    #[serde(default)]
+    pub skin_json: Option<String>,
+    #[serde(default)]
+    pub custom_ui_json: Option<String>,
+    #[serde(default)]
+    pub active_panel_id: Option<u64>,
+    #[serde(default)]
+    pub game_dir: Option<String>,
+    #[serde(default)]
+    pub mod_dir: Option<String>,
+    #[serde(default)]
+    pub sdk_dir: Option<String>,
+    #[serde(default)]
+    pub theme: Option<String>,
+    #[serde(default)]
+    pub ui_scale: Option<u32>,
+    #[serde(default)]
+    pub design: Option<Value>,
+    pub width: u32,
+    pub height: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OverlaySnapshotResult {
+    pub ok: bool,
+    pub width: u32,
+    pub height: u32,
+    pub window_rect: [f32; 4],
+    pub png_data_url: String,
+    pub layout: Value,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+/// Locates `bsx-overlay-snap.exe` candidates in Companion-first priority order.
+pub fn find_overlay_snap_candidates(sdk: Option<&Path>) -> Vec<PathBuf> {
+    let exe_name = if cfg!(windows) {
+        "bsx-overlay-snap.exe"
+    } else {
+        "bsx-overlay-snap"
+    };
+    let mut raw: Vec<PathBuf> = Vec::new();
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            raw.push(dir.join(exe_name));
+            raw.push(dir.join("resources").join("bsx").join("bin").join(exe_name));
+            raw.push(dir.join("bsx").join("bin").join(exe_name));
+            for anc in dir.ancestors().take(7) {
+                raw.push(
+                    anc.join("build")
+                        .join("bsx")
+                        .join("overlay")
+                        .join("Release")
+                        .join(exe_name),
+                );
+                raw.push(
+                    anc.join("build")
+                        .join("bsx")
+                        .join("overlay")
+                        .join("Debug")
+                        .join(exe_name),
+                );
+                raw.push(anc.join("bsx").join("bin").join(exe_name));
+            }
+        }
+    }
+    #[cfg(debug_assertions)]
+    {
+        let repo_root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        raw.push(
+            repo_root
+                .join("build")
+                .join("bsx")
+                .join("overlay")
+                .join("Release")
+                .join(exe_name),
+        );
+        raw.push(
+            repo_root
+                .join("build")
+                .join("bsx")
+                .join("overlay")
+                .join("Debug")
+                .join(exe_name),
+        );
+    }
+    if let Some(s) = sdk {
+        raw.push(s.join("bsx").join("bin").join(exe_name));
+        raw.push(
+            s.join("build")
+                .join("bsx")
+                .join("overlay")
+                .join("Release")
+                .join(exe_name),
+        );
+        raw.push(
+            s.join("build")
+                .join("bsx")
+                .join("overlay")
+                .join("Debug")
+                .join(exe_name),
+        );
+        raw.push(s.join("tools").join(exe_name));
+    }
+    if let Ok(cwd) = std::env::current_dir() {
+        for anc in cwd.ancestors().take(7) {
+            raw.push(
+                anc.join("build")
+                    .join("bsx")
+                    .join("overlay")
+                    .join("Release")
+                    .join(exe_name),
+            );
+            raw.push(
+                anc.join("build")
+                    .join("bsx")
+                    .join("overlay")
+                    .join("Debug")
+                    .join(exe_name),
+            );
+            raw.push(anc.join("bsx").join("bin").join(exe_name));
+        }
+    }
+    if let Ok(path_var) = std::env::var("PATH") {
+        for dir in std::env::split_paths(&path_var) {
+            raw.push(dir.join(exe_name));
+        }
+    }
+    let mut seen: BTreeSet<String> = BTreeSet::new();
+    let mut out: Vec<PathBuf> = Vec::new();
+    for p in raw {
+        if !p.is_file() {
+            continue;
+        }
+        let canon = fs::canonicalize(&p).unwrap_or_else(|_| p.clone());
+        let key = if cfg!(windows) {
+            canon.to_string_lossy().to_ascii_lowercase()
+        } else {
+            canon.to_string_lossy().into_owned()
+        };
+        if seen.insert(key) {
+            out.push(p);
+        }
+    }
+    out
+}
+
+pub fn find_overlay_snap(sdk: Option<&Path>) -> Option<PathBuf> {
+    find_overlay_snap_candidates(sdk).into_iter().next()
+}
+
+struct TempDirGuard(PathBuf);
+
+impl Drop for TempDirGuard {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn normalize_overlay_snap_theme(raw: &str) -> Option<&'static str> {
+    let low = raw.trim().to_ascii_lowercase().replace('-', "_");
+    match low.as_str() {
+        "crimson_dark" | "cdal_dark" | "dark" | "crimson" => Some("crimson_dark"),
+        "obsidian_gold" | "obsidian" | "gold" | "gilded" => Some("obsidian_gold"),
+        "slate_neutral" | "slate" | "slate_flat" | "neutral" => Some("slate_neutral"),
+        "high_contrast" | "contrast" | "highcontrast" => Some("high_contrast"),
+        _ => None,
+    }
+}
+
+/// Physical pixels and BSX preferences for every native Designer canvas.
+/// The draggable hub's [Window] dimensions are never a display resolution.
+#[derive(Debug, Serialize)]
+pub struct DesignerDisplay {
+    pub width: u32,
+    pub height: u32,
+    pub dpi: u32,
+    pub scale: u32,
+    pub theme: &'static str,
+    pub alpha: u32,
+    pub source: &'static str,
+}
+
+fn display_file(path: &Path, limit: u64) -> String {
+    let mut bytes = Vec::new();
+    if let Ok(file) = fs::File::open(path) {
+        if file.take(limit).read_to_end(&mut bytes).is_ok() {
+            return String::from_utf8_lossy(&bytes).into_owned();
+        }
+    }
+    String::new()
+}
+
+fn preview_size((w, h, dpi): &(u32, u32, u32)) -> bool {
+    (320..=7680).contains(w) && (240..=4320).contains(h) && (48..=480).contains(dpi)
+}
+
+// Older Detached builds already recorded their first successful presentation.
+// Only accept that specific record, never an arbitrary size from the log.
+fn logged_viewport(log: &str) -> Option<(u32, u32, u32)> {
+    log.lines().rev().find_map(|line| {
+        let (_, fields) = line.split_once("[BSX.Overlay] Overlay detached first present: ")?;
+        let value = |key| fields.split_ascii_whitespace().find_map(|v| v.strip_prefix(key));
+        if value("hr=")? != "0x00000000" { return None; }
+        let (w, h) = value("swap=")?.split_once('x')?;
+        Some((w.parse().ok()?, h.parse().ok()?, value("dpi=")?.parse().ok()?)).filter(preview_size)
+    })
+}
+
+fn overlay_theme(ini: &str) -> Option<&'static str> {
+    read_ini_value(ini, "Overlay", "Theme").as_deref().and_then(normalize_overlay_snap_theme)
+}
+
+/// Refresh only the overlay preference. Do not rescan the log or query the
+/// desktop on a timer. An absent/partial INI is not a request to reset the UI.
+pub fn designer_theme(game: &Path) -> Option<&'static str> {
+    let path = doctor::normalize_game_path(game).join("BSX/plugins/BSX.Overlay.dll.ini");
+    overlay_theme(&display_file(&path, 256 * 1024))
+}
+
+pub fn designer_display(game: Option<&Path>, monitor: Option<(u32, u32, u32)>) -> DesignerDisplay {
+    let bsx = game.map(doctor::normalize_game_path).map(|p| p.join("BSX"));
+    let read = |file: &str, max| bsx.as_ref().map(|root| display_file(&root.join(file), max)).unwrap_or_default();
+    let ini = read("plugins/BSX.Overlay.dll.ini", 256 * 1024);
+    let setting = |key| read_ini_value(&ini, "Overlay", key);
+    let hud = read("plugins/BSX.Overlay.hud.ini", 1024 * 1024);
+    let pixel = |key| read_ini_value(&hud, "Viewport", key)?.parse::<u32>().ok();
+    let viewport = pixel("Width").zip(pixel("Height")).zip(pixel("Dpi"))
+        .map(|((w, h), dpi)| (w, h, dpi)).filter(preview_size)
+        .or_else(|| logged_viewport(&read("bsx.log", 2 * 1024 * 1024)));
+    let ((width, height, dpi), source) = if let Some(size) = viewport {
+        (size, "game")
+    } else if let Some(size) = monitor.filter(preview_size) {
+        (size, "monitor")
+    } else {
+        ((1920, 1080, 96), "default")
+    };
+    // Match BSX parse_ui_scale. Missing defaults to 100. Auto (including
+    // invalid or out-of-range values) is resolved by the renderer using DPI.
+    let scale = setting("UiScale").map_or(100, |text| {
+        text.parse().ok().filter(|n| (85..=175).contains(n)).unwrap_or(0)
+    });
+    let theme = overlay_theme(&ini).unwrap_or("crimson_dark");
+    let alpha = setting("OverlayAlpha").and_then(|v| v.parse().ok()).filter(|n| (50..=100).contains(n)).unwrap_or(96);
+    DesignerDisplay { width, height, dpi, scale, theme, alpha, source }
+}
+
+/// Parses the `BSX_OVERLAY_SNAP_JSON:<json>` stdout line emitted by `bsx-overlay-snap`.
+struct SnapMetadata {
+    ok: bool,
+    width: u32,
+    height: u32,
+    rect: [f32; 4],
+    error: Option<String>,
+    layout: Value,
+}
+
+fn parse_overlay_snap_stdout(stdout: &str) -> std::result::Result<SnapMetadata, String> {
+    let raw_json = stdout
+        .lines()
+        .rev()
+        .find_map(|line| line.trim_start().strip_prefix(OVERLAY_SNAP_JSON_PREFIX))
+        .map(str::trim)
+        .ok_or_else(|| {
+            "bsx-overlay-snap did not emit a BSX_OVERLAY_SNAP_JSON line".to_string()
+        })?;
+    if raw_json.is_empty() {
+        return Err("BSX_OVERLAY_SNAP_JSON payload is empty".to_string());
+    }
+    let val: Value = serde_json::from_str(raw_json)
+        .map_err(|e| format!("invalid BSX_OVERLAY_SNAP_JSON payload: {e}"))?;
+    let Some(obj) = val.as_object() else {
+        return Err("BSX_OVERLAY_SNAP_JSON payload must be a JSON object".to_string());
+    };
+    let ok = obj.get("ok").and_then(Value::as_bool).unwrap_or(false);
+    let width = obj.get("width").and_then(Value::as_u64).unwrap_or(0) as u32;
+    let height = obj.get("height").and_then(Value::as_u64).unwrap_or(0) as u32;
+    let mut rect = [0.0f32; 4];
+    if let Some(arr) = obj.get("window_rect").and_then(Value::as_array) {
+        for (i, slot) in rect.iter_mut().enumerate() {
+            if let Some(n) = arr.get(i).and_then(Value::as_f64) {
+                if n.is_finite() {
+                    *slot = n as f32;
+                }
+            }
+        }
+    }
+    let error = obj
+        .get("error")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string);
+    let layout = val.get("layout").cloned().unwrap_or(Value::Null);
+    Ok(SnapMetadata { ok, width, height, rect, error, layout })
+}
+
+/// Renders a 100% native BSX.Overlay snapshot via `bsx-overlay-snap.exe` in a temporary directory
+/// (cleaned up automatically via RAII drop guard) with `CREATE_NO_WINDOW` and a 10s timeout.
+pub fn render_overlay_snapshot(
+    req: &OverlaySnapshotRequest,
+) -> std::result::Result<OverlaySnapshotResult, String> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static SNAP_SEQ: AtomicU64 = AtomicU64::new(1);
+
+    const MAX_PANELS_JSON_BYTES: usize = 2 * 1024 * 1024;
+    const MAX_CUSTOM_UI_JSON_BYTES: usize = 512 * 1024;
+    const MAX_SNAPSHOT_PNG_BYTES: usize = 16 * 1024 * 1024;
+
+    let mode = match req.mode.trim().to_ascii_lowercase().as_str() {
+        "" | "hub" => "hub",
+        "solo" => "solo",
+        "custom" => "custom",
+        other => {
+            return Err(format!(
+                "invalid snapshot mode {other:?}: expected \"hub\", \"solo\", or \"custom\""
+            ));
+        }
+    };
+    let owner = req.owner.trim();
+    if !owner.is_empty() && !valid_ui_skin_owner(owner) {
+        return Err(format!(
+            "invalid owner {owner:?}: must be 1..63 ASCII characters [A-Za-z0-9_.-] without '..' or path separators"
+        ));
+    }
+    if req.panels_json.len() > MAX_PANELS_JSON_BYTES {
+        return Err("panels_json exceeds 2 MiB limit".to_string());
+    }
+    if let Some(ref skin) = req.skin_json {
+        if skin.len() > MAX_UI_SKIN_JSON_BYTES {
+            return Err("skin_json exceeds 64 KiB limit".to_string());
+        }
+    }
+    if let Some(ref cui) = req.custom_ui_json {
+        if cui.len() > MAX_CUSTOM_UI_JSON_BYTES {
+            return Err("custom_ui_json exceeds 512 KiB limit".to_string());
+        }
+    }
+
+    let sdk_path = req
+        .sdk_dir
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from);
+    let snap_bin = find_overlay_snap(sdk_path.as_deref()).ok_or_else(|| {
+        "bsx-overlay-snap.exe not found (reinstall CDAL Companion, choose the CDAL SDK folder in Settings, or build bsx_overlay_snap)".to_string()
+    })?;
+
+    let width = req.width.clamp(320, 7680);
+    let height = req.height.clamp(240, 4320);
+
+    let work_dir = loop {
+        let seq = SNAP_SEQ.fetch_add(1, Ordering::Relaxed);
+        let path = std::env::temp_dir().join(format!("cdal-overlay-snap-{}-{seq}", std::process::id()));
+        match fs::create_dir(&path) {
+            Ok(()) => break path,
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(format!("could not create snapshot folder {}: {e}", path.display())),
+        }
+    };
+    let _guard = TempDirGuard(work_dir.clone());
+
+    let panels_path = work_dir.join("panels.json");
+    let panels_payload = if req.panels_json.trim().is_empty() {
+        r#"{"ok":true,"source":"offline","panels":[]}"#
+    } else {
+        req.panels_json.as_str()
+    };
+    fs::write(&panels_path, panels_payload.as_bytes())
+        .map_err(|e| format!("could not write temp panels.json: {e}"))?;
+
+    let skin_path = match req.skin_json.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        Some(skin_text) => {
+            let p = work_dir.join("skin.json");
+            fs::write(&p, skin_text.as_bytes())
+                .map_err(|e| format!("could not write temp skin.json: {e}"))?;
+            Some(p)
+        }
+        None => None,
+    };
+
+    let custom_ui_path = match req
+        .custom_ui_json
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        Some(ui_text) => {
+            let p = work_dir.join("custom_ui.json");
+            fs::write(&p, ui_text.as_bytes())
+                .map_err(|e| format!("could not write temp custom_ui.json: {e}"))?;
+            Some(p)
+        }
+        None => None,
+    };
+
+    let out_png = work_dir.join("out.png");
+
+    let mut cmd = Command::new(&snap_bin);
+    cmd.arg("--panels")
+        .arg(&panels_path)
+        .arg("--mode")
+        .arg(mode)
+        .arg("--width")
+        .arg(width.to_string())
+        .arg("--height")
+        .arg(height.to_string())
+        .arg("--out")
+        .arg(&out_png);
+
+    if !owner.is_empty() {
+        cmd.arg("--owner").arg(owner);
+    }
+    if let Some(ref sp) = skin_path {
+        cmd.arg("--skin").arg(sp);
+    }
+    if let Some(ref cp) = custom_ui_path {
+        cmd.arg("--custom-ui").arg(cp);
+    }
+    if let Some(pid) = req.active_panel_id {
+        cmd.arg("--active-panel").arg(pid.to_string());
+    }
+    if let Some(mod_dir) = req.mod_dir.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        let p = Path::new(mod_dir);
+        if p.is_dir() && !is_symlink_or_junction(p) {
+            cmd.arg("--asset-root").arg(p);
+        }
+    }
+    if let Some(game_dir) = req.game_dir.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        if let Ok(skins_dir) = ui_skins_dir(Path::new(game_dir)) {
+            // The renderer also resolves BSX/fonts relative to the skin directory.
+            cmd.arg("--skins-dir").arg(&skins_dir);
+        }
+    }
+    if let Some(theme) = req
+        .theme
+        .as_deref()
+        .and_then(normalize_overlay_snap_theme)
+    {
+        cmd.arg("--theme").arg(theme);
+    }
+    if let Some(scale) = req.ui_scale {
+        let clamped = if scale == 0 { 0 } else { scale.clamp(85, 175) };
+        cmd.arg("--ui-scale").arg(clamped.to_string());
+    }
+    if let Some(design) = &req.design {
+        let bytes = serde_json::to_vec(design).map_err(|e| e.to_string())?;
+        if !design.is_object() || bytes.len() > 256 * 1024 {
+            return Err("Invalid preview inputs or over 256 KiB".into());
+        }
+        let path = work_dir.join("design.json");
+        fs::write(&path, bytes).map_err(|e| e.to_string())?;
+        cmd.arg("--design").arg(path);
+        if let Some(code) = design.get("language").and_then(Value::as_str) {
+            cmd.arg("--language").arg(code);
+        }
+    }
+
+    cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+
+    let started = Instant::now();
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| format!("failed to launch {}: {e}", snap_bin.display()))?;
+    let out_pipe = child.stdout.take();
+    let err_pipe = child.stderr.take();
+    let out_reader = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        if let Some(mut p) = out_pipe {
+            let _ = p.read_to_end(&mut buf);
+        }
+        buf
+    });
+    let err_reader = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        if let Some(mut p) = err_pipe {
+            let _ = p.read_to_end(&mut buf);
+        }
+        buf
+    });
+
+    let deadline = Duration::from_secs(10);
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(s)) => break s,
+            Ok(None) => {
+                if started.elapsed() >= deadline {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err("bsx-overlay-snap timed out after 10 seconds".to_string());
+                }
+                std::thread::sleep(Duration::from_millis(15));
+            }
+            Err(e) => return Err(format!("error waiting for {}: {e}", snap_bin.display())),
+        }
+    };
+    let exit_code = status.code().unwrap_or(-1);
+    let stdout_raw = out_reader.join().unwrap_or_default();
+    let stderr_raw = err_reader.join().unwrap_or_default();
+    let stdout = String::from_utf8_lossy(&stdout_raw);
+    let stderr = String::from_utf8_lossy(&stderr_raw);
+
+    if exit_code == -1073741515 {
+        return Err(
+            "bsx-overlay-snap.exe failed to start (0xC0000135: missing Visual C++ runtime DLL). Install Microsoft Visual C++ 2015-2022 x64 Redistributable.".to_string(),
+        );
+    }
+
+    let SnapMetadata {
+        ok, width: out_w, height: out_h, rect: window_rect, error: err_opt, layout
+    } = match parse_overlay_snap_stdout(&stdout) {
+        Ok(parsed) => parsed,
+        Err(parse_err) => {
+            let detail = stderr.trim();
+            if !detail.is_empty() {
+                return Err(format!(
+                    "{parse_err} [{}] (exit {exit_code}): {detail}",
+                    snap_bin.display()
+                ));
+            }
+            return Err(format!(
+                "{parse_err} [{}] (exit {exit_code})",
+                snap_bin.display()
+            ));
+        }
+    };
+
+    if !ok || !status.success() {
+        let detail = err_opt.or_else(|| {
+            let s = stderr.trim();
+            (!s.is_empty()).then(|| s.to_string())
+        });
+        return Ok(OverlaySnapshotResult {
+            ok: false,
+            width: out_w,
+            height: out_h,
+            window_rect,
+            png_data_url: String::new(),
+            layout: Value::Null,
+            error: Some(detail.unwrap_or_else(|| {
+                format!("bsx-overlay-snap failed with exit code {exit_code}")
+            })),
+        });
+    }
+
+    let png_meta = fs::symlink_metadata(&out_png)
+        .map_err(|e| format!("bsx-overlay-snap did not produce PNG output: {e}"))?;
+    if !png_meta.is_file() || png_meta.len() == 0 || png_meta.len() > MAX_SNAPSHOT_PNG_BYTES as u64 {
+        return Err(format!(
+            "bsx-overlay-snap PNG output size {} is invalid",
+            png_meta.len()
+        ));
+    }
+    let png_bytes = fs::read(&out_png)
+        .map_err(|e| format!("could not read bsx-overlay-snap PNG output: {e}"))?;
+    if detect_image_magic(&png_bytes) != Some("image/png") {
+        return Err("bsx-overlay-snap output file is not a valid PNG".to_string());
+    }
+
+    if out_w != width || out_h != height || png_bytes.len() < 24
+        || png_bytes[16..20] != width.to_be_bytes() || png_bytes[20..24] != height.to_be_bytes()
+    {
+        return Err("Renderer returned a different resolution. Update the preview renderer.".into());
+    }
+    if req.design.is_some() && layout["version"].as_u64() != Some(1) {
+        return Err("The preview renderer is outdated. Install the matching Companion build.".into());
+    }
+    Ok(OverlaySnapshotResult {
+        layout,
+        ok: true,
+        width: if out_w > 0 { out_w } else { width },
+        height: if out_h > 0 { out_h } else { height },
+        window_rect,
+        png_data_url: make_image_data_url("image/png", &png_bytes),
+        error: None,
     })
 }
 
@@ -4074,5 +5582,440 @@ Mock-world run only: simulated snapshot/server state. Verify in game too.\n";
         assert!(!ini_after.contains("mod_alpha="));
 
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn ui_skin_disk_load_save_delete_list_and_traversal_rejection() {
+        // Strict owner validation
+        assert!(valid_ui_skin_owner("crimson_frame"));
+        assert!(valid_ui_skin_owner("my-mod.v2"));
+        assert!(valid_ui_skin_owner("__studio_preview__"));
+        assert!(valid_ui_skin_owner("a"));
+        assert!(valid_ui_skin_owner(&"a".repeat(63)));
+        assert!(!valid_ui_skin_owner(""));
+        assert!(!valid_ui_skin_owner(&"a".repeat(64)));
+        assert!(!valid_ui_skin_owner("."));
+        assert!(!valid_ui_skin_owner(".."));
+        assert!(!valid_ui_skin_owner("a..b"));
+        assert!(!valid_ui_skin_owner(".hidden"));
+        assert!(!valid_ui_skin_owner("trailing."));
+        assert!(!valid_ui_skin_owner("../escape"));
+        assert!(!valid_ui_skin_owner("sub/mod"));
+        assert!(!valid_ui_skin_owner("sub\\mod"));
+        assert!(!valid_ui_skin_owner("C:mod"));
+        assert!(!valid_ui_skin_owner("bad space"));
+
+        let root = temp_dir("ui-skins");
+        let bin64 = root.join("bin64");
+        fs::create_dir_all(bin64.join("BSX/scripts/crimson_frame")).unwrap();
+        fs::write(bin64.join("CrimsonDesert.exe"), b"").unwrap();
+        fs::write(bin64.join("BSX/scripts/crimson_frame/main.lua"), b"-- untouched\n").unwrap();
+        fs::write(
+            bin64.join("BSX/scripts/crimson_frame/script.json"),
+            br#"{"name":"Crimson Frame","version":"1.0"}"#,
+        )
+        .unwrap();
+
+        // Empty list and missing skin initially (works via game root OR bin64)
+        assert!(list_ui_skins(&root).unwrap().is_empty());
+        assert_eq!(load_ui_skin(&root, "crimson_frame").unwrap(), None);
+        assert!(!delete_ui_skin(&root, "crimson_frame").unwrap());
+
+        // Traversal and bad JSON/size rejections
+        assert!(save_ui_skin(&bin64, "../evil", r#"{"schema":"bsx.skin/1"}"#).is_err());
+        assert!(save_ui_skin(&bin64, "a/b", r#"{"schema":"bsx.skin/1"}"#).is_err());
+        assert!(load_ui_skin(&bin64, "..\\evil").is_err());
+        assert!(delete_ui_skin(&bin64, "C:evil").is_err());
+        assert!(save_ui_skin(&bin64, "crimson_frame", "not-json").is_err());
+        assert!(save_ui_skin(&bin64, "crimson_frame", "[]").is_err());
+        assert!(save_ui_skin(&bin64, "crimson_frame", r#"{"schema":"wrong/9"}"#).is_err());
+        let oversized = format!(r#"{{"schema":"bsx.skin/1","pad":"{}"}}"#, "x".repeat(MAX_UI_SKIN_JSON_BYTES));
+        assert!(save_ui_skin(&bin64, "crimson_frame", &oversized).is_err());
+
+        // Save, load, overwrite, list, and delete strictly in bin64/BSX/ui_skins/<owner>.json
+        let skin_v1 = r#"{"schema":"bsx.skin/1","owner":"crimson_frame","enabled":true,"style":{"radius":2}}"#;
+        let saved = save_ui_skin(&root, "crimson_frame", skin_v1).unwrap();
+        assert_eq!(saved, bin64.join("BSX").join("ui_skins").join("crimson_frame.json"));
+        assert_eq!(load_ui_skin(&bin64, "crimson_frame").unwrap().as_deref(), Some(skin_v1));
+
+        let skin_v2 = r#"{"schema":"bsx.skin/1","owner":"crimson_frame","enabled":true,"style":{"radius":3}}"#;
+        save_ui_skin(&bin64, "crimson_frame", skin_v2).unwrap();
+        assert_eq!(load_ui_skin(&root, "crimson_frame").unwrap().as_deref(), Some(skin_v2));
+
+        save_ui_skin(&bin64, "arc_beacon", r#"{"schema":"bsx.skin/1","owner":"arc_beacon","enabled":true}"#).unwrap();
+        // Stray non-owner or non-json files in ui_skins are ignored by list_ui_skins
+        fs::write(bin64.join("BSX/ui_skins/readme.txt"), b"ignore").unwrap();
+        assert_eq!(
+            list_ui_skins(&root).unwrap(),
+            vec!["arc_beacon".to_string(), "crimson_frame".to_string()]
+        );
+
+        // Script folder files were never modified
+        assert_eq!(
+            fs::read_to_string(bin64.join("BSX/scripts/crimson_frame/main.lua")).unwrap(),
+            "-- untouched\n"
+        );
+        assert_eq!(
+            fs::read_to_string(bin64.join("BSX/scripts/crimson_frame/script.json")).unwrap(),
+            r#"{"name":"Crimson Frame","version":"1.0"}"#
+        );
+
+        assert!(delete_ui_skin(&bin64, "crimson_frame").unwrap());
+        assert!(!delete_ui_skin(&bin64, "crimson_frame").unwrap());
+        assert_eq!(load_ui_skin(&bin64, "crimson_frame").unwrap(), None);
+        assert_eq!(list_ui_skins(&bin64).unwrap(), vec!["arc_beacon".to_string()]);
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn parses_ui_dump_json_stdout_and_maps_languages() {
+        let stdout = "\
+mock-world run of crimson_frame, 0 s [fast]\n\
+info  [BSX.Lua] [crimson_frame] ready\n\
+BSX_UI_DUMP_JSON:{\"ok\":true,\"source\":\"offline\",\"panels\":[{\"panel_id\":1,\"owner\":\"crimson_frame\",\"title\":\"Crimson Frame\",\"widgets\":[{\"widget_id\":1,\"kind\":2,\"kind_name\":\"button\",\"key\":\"button:Reset All\",\"label\":\"Reset All\"}]}]}\n\
+Mock-world run only: simulated snapshot/server state.\n";
+        let parsed = parse_ui_dump_stdout(stdout).unwrap();
+        assert_eq!(parsed["ok"], true);
+        assert_eq!(parsed["source"], "offline");
+        assert_eq!(parsed["panels"][0]["owner"], "crimson_frame");
+        assert_eq!(parsed["panels"][0]["widgets"][0]["key"], "button:Reset All");
+
+        let err_stdout = "BSX_UI_DUMP_JSON:{\"ok\":false,\"error\":\"no ui service\"}\n";
+        assert!(parse_ui_dump_stdout(err_stdout).unwrap_err().contains("no ui service"));
+        assert!(parse_ui_dump_stdout("no dump line here\n").is_err());
+        assert!(parse_ui_dump_stdout("BSX_UI_DUMP_JSON:{broken\n").is_err());
+
+        assert_eq!(map_language_for_lua_runner("en"), Some("ENG"));
+        assert_eq!(map_language_for_lua_runner("de"), Some("GER"));
+        assert_eq!(map_language_for_lua_runner("es"), Some("SPA-ES"));
+        assert_eq!(map_language_for_lua_runner("fr"), Some("FRE"));
+        assert_eq!(map_language_for_lua_runner("ja"), Some("JPN"));
+        assert_eq!(map_language_for_lua_runner("ko"), Some("KOR"));
+        assert_eq!(map_language_for_lua_runner("zh-CN"), Some("ZHO-CN"));
+        assert_eq!(map_language_for_lua_runner("zh_TW"), Some("ZHO-TW"));
+        assert_eq!(map_language_for_lua_runner("KOR"), Some("KOR"));
+        assert_eq!(map_language_for_lua_runner("pseudo"), None);
+    }
+
+    #[test]
+    fn encodes_base64_rfc4648_vectors() {
+        assert_eq!(encode_base64(b""), "");
+        assert_eq!(encode_base64(b"f"), "Zg==");
+        assert_eq!(encode_base64(b"fo"), "Zm8=");
+        assert_eq!(encode_base64(b"foo"), "Zm9v");
+        assert_eq!(encode_base64(b"foob"), "Zm9vYg==");
+        assert_eq!(encode_base64(b"fooba"), "Zm9vYmE=");
+        assert_eq!(encode_base64(b"foobar"), "Zm9vYmFy");
+        assert_eq!(
+            encode_base64(&[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]),
+            "iVBORw0KGgo="
+        );
+    }
+
+    #[test]
+    fn ui_assets_skin_and_mod_scopes_security_dedup_and_magic_validation() {
+        let root = temp_dir("ui-assets");
+        let bin64 = root.join("game").join("bin64");
+        let mod_dir = root.join("my_mod");
+        let src_dir = root.join("imports");
+        fs::create_dir_all(bin64.join("BSX/scripts/crimson_frame")).unwrap();
+        fs::write(bin64.join("CrimsonDesert.exe"), b"").unwrap();
+        fs::write(bin64.join("BSX/scripts/crimson_frame/main.lua"), b"-- untouched\n").unwrap();
+        fs::create_dir_all(&mod_dir).unwrap();
+        fs::create_dir_all(&src_dir).unwrap();
+
+        let png_bytes: Vec<u8> = vec![0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0];
+        let jpg_bytes: Vec<u8> = vec![0xFF, 0xD8, 0xFF, 0xE0, 0, 16, b'J', b'F', b'I', b'F'];
+        let mut bmp_bytes: Vec<u8> = vec![0u8; 18];
+        bmp_bytes[0] = b'B';
+        bmp_bytes[1] = b'M';
+        let webp_bytes: Vec<u8> = b"RIFF\x24\x00\x00\x00WEBPVP8 ".to_vec();
+
+        let src_png = src_dir.join("My Hero (Banner)!.PNG");
+        let src_jpg = src_dir.join("card.jpg");
+        let src_jpeg = src_dir.join("portrait.jpeg");
+        let src_bmp = src_dir.join("frame.bmp");
+        let src_webp = src_dir.join("CON.webp");
+        let src_fake_png = src_dir.join("fake.png");
+        let src_mismatch = src_dir.join("wrong.png");
+        let src_exe = src_dir.join("evil.exe");
+        let src_empty = src_dir.join("empty.png");
+
+        fs::write(&src_png, &png_bytes).unwrap();
+        fs::write(&src_jpg, &jpg_bytes).unwrap();
+        fs::write(&src_jpeg, &jpg_bytes).unwrap();
+        fs::write(&src_bmp, &bmp_bytes).unwrap();
+        fs::write(&src_webp, &webp_bytes).unwrap();
+        fs::write(&src_fake_png, b"not actually a png image").unwrap();
+        fs::write(&src_mismatch, &jpg_bytes).unwrap();
+        fs::write(&src_exe, b"MZ\x90\x00\x03\x00\x00\x00").unwrap();
+        fs::write(&src_empty, b"").unwrap();
+
+        // Reject invalid magic, mismatched magic/ext, blocked ext, empty, bad scope/owner
+        assert!(import_ui_asset("skin", Some(&bin64), Some("crimson_frame"), None, &src_fake_png).is_err());
+        assert!(import_ui_asset("skin", Some(&bin64), Some("crimson_frame"), None, &src_mismatch).is_err());
+        assert!(import_ui_asset("skin", Some(&bin64), Some("crimson_frame"), None, &src_exe).is_err());
+        assert!(import_ui_asset("skin", Some(&bin64), Some("crimson_frame"), None, &src_empty).is_err());
+        assert!(import_ui_asset("skin", Some(&bin64), Some("../evil"), None, &src_png).is_err());
+        assert!(import_ui_asset("skin", Some(&bin64), Some("a/b"), None, &src_png).is_err());
+        assert!(import_ui_asset("invalid", Some(&bin64), Some("crimson_frame"), None, &src_png).is_err());
+
+        // Reject > 8 MiB file without copying
+        let oversized = src_dir.join("huge.png");
+        let mut big = Vec::with_capacity(MAX_UI_ASSET_BYTES + 16);
+        big.extend_from_slice(&png_bytes);
+        big.resize(MAX_UI_ASSET_BYTES + 1, 0u8);
+        fs::write(&oversized, &big).unwrap();
+        assert!(import_ui_asset("skin", Some(&bin64), Some("crimson_frame"), None, &oversized).is_err());
+        let _ = fs::remove_file(&oversized);
+
+        // Skin scope: sanitize filename, deduplicate, support all 5 formats, never touch BSX/scripts
+        let game_root = root.join("game");
+        assert!(list_ui_assets("skin", Some(&game_root), Some("crimson_frame"), None).unwrap().is_empty());
+
+        let e1 = import_ui_asset("skin", Some(&game_root), Some("crimson_frame"), None, &src_png).unwrap();
+        assert_eq!(e1.name, "My_Hero__Banner.png");
+        assert_eq!(e1.rel_path, "My_Hero__Banner.png");
+        assert_eq!(e1.mime, "image/png");
+        assert_eq!(e1.size_bytes, png_bytes.len() as u64);
+        assert!(e1.data_url.starts_with("data:image/png;base64,iVBORw0KGgo"));
+        assert!(bin64.join("BSX/ui_skins/assets/crimson_frame/My_Hero__Banner.png").is_file());
+
+        let e2 = import_ui_asset("skin", Some(&bin64), Some("crimson_frame"), None, &src_png).unwrap();
+        assert_eq!(e2.name, "My_Hero__Banner_2.png");
+
+        let e_jpg = import_ui_asset("skin", Some(&bin64), Some("crimson_frame"), None, &src_jpg).unwrap();
+        assert_eq!(e_jpg.mime, "image/jpeg");
+        let e_jpeg = import_ui_asset("skin", Some(&bin64), Some("crimson_frame"), None, &src_jpeg).unwrap();
+        assert_eq!(e_jpeg.mime, "image/jpeg");
+        let e_bmp = import_ui_asset("skin", Some(&bin64), Some("crimson_frame"), None, &src_bmp).unwrap();
+        assert_eq!(e_bmp.mime, "image/bmp");
+        let e_webp = import_ui_asset("skin", Some(&bin64), Some("crimson_frame"), None, &src_webp).unwrap();
+        assert_eq!(e_webp.name, "img_CON.webp");
+        assert_eq!(e_webp.mime, "image/webp");
+
+        // Stray bogus file in assets dir is skipped by list_ui_assets
+        fs::write(bin64.join("BSX/ui_skins/assets/crimson_frame/corrupt.png"), b"junk").unwrap();
+        fs::write(bin64.join("BSX/ui_skins/assets/crimson_frame/notes.txt"), b"ignore").unwrap();
+
+        let listed = list_ui_assets("skin", Some(&game_root), Some("crimson_frame"), None).unwrap();
+        assert_eq!(listed.len(), 6);
+
+        // Read data URL via short name or prefixed skin asset path; reject traversal
+        let d_short = read_ui_asset_data_url("skin", Some(&bin64), Some("crimson_frame"), None, &e1.rel_path).unwrap();
+        assert_eq!(d_short, e1.data_url);
+        let d_pref = read_ui_asset_data_url(
+            "skin",
+            Some(&bin64),
+            Some("crimson_frame"),
+            None,
+            &format!("assets/crimson_frame/{}", e1.name),
+        )
+        .unwrap();
+        assert_eq!(d_pref, e1.data_url);
+        assert!(read_ui_asset_data_url("skin", Some(&bin64), Some("crimson_frame"), None, "../evil.png").is_err());
+        assert!(read_ui_asset_data_url("skin", Some(&bin64), Some("crimson_frame"), None, "C:\\x.png").is_err());
+        assert!(read_ui_asset_data_url("skin", Some(&bin64), Some("crimson_frame"), None, "sub/a.png").is_err());
+        assert!(read_ui_asset_data_url("skin", Some(&bin64), Some("crimson_frame"), None, "corrupt.png").is_err());
+
+        // Delete works and rejects traversal
+        assert!(delete_ui_asset("skin", Some(&bin64), Some("crimson_frame"), None, &e2.rel_path).unwrap());
+        assert!(!delete_ui_asset("skin", Some(&bin64), Some("crimson_frame"), None, &e2.rel_path).unwrap());
+        assert!(delete_ui_asset("skin", Some(&bin64), Some("crimson_frame"), None, "..\\other.png").is_err());
+
+        // Script folder untouched
+        assert_eq!(
+            fs::read_to_string(bin64.join("BSX/scripts/crimson_frame/main.lua")).unwrap(),
+            "-- untouched\n"
+        );
+
+        // Mod scope: writes to <mod_dir>/assets/ and returns assets/<name>
+        let m1 = import_ui_asset("mod", None, None, Some(&mod_dir), &src_bmp).unwrap();
+        assert_eq!(m1.name, "frame.bmp");
+        assert_eq!(m1.rel_path, "assets/frame.bmp");
+        assert!(mod_dir.join("assets/frame.bmp").is_file());
+        assert_eq!(
+            read_ui_asset_data_url("mod", None, None, Some(&mod_dir), "assets/frame.bmp").unwrap(),
+            m1.data_url
+        );
+        assert_eq!(
+            read_ui_asset_data_url("mod", None, None, Some(&mod_dir), "frame.bmp").unwrap(),
+            m1.data_url
+        );
+        assert!(delete_ui_asset("mod", None, None, Some(&mod_dir), "assets/frame.bmp").unwrap());
+        assert!(!delete_ui_asset("mod", None, None, Some(&mod_dir), "assets/frame.bmp").unwrap());
+
+        // Verify <= 64 listing cap
+        let cap_mod = root.join("cap_mod");
+        fs::create_dir_all(cap_mod.join("assets")).unwrap();
+        for i in 0..68u32 {
+            fs::write(cap_mod.join("assets").join(format!("tex_{i:02}.png")), &png_bytes).unwrap();
+        }
+        let capped = list_ui_assets("mod", None, None, Some(&cap_mod)).unwrap();
+        assert_eq!(capped.len(), MAX_UI_ASSETS_LIST);
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "requires a matching bsx_overlay_snap build and D3D11"]
+    fn native_designer_round_trip() {
+        let request = OverlaySnapshotRequest {
+            owner: "camera_studio".into(),
+            mode: "custom".into(),
+            panels_json: String::new(),
+            skin_json: None,
+            custom_ui_json: Some(r#"{"schema":"bsx.ui/1","id":"preview",
+                "surfaces":[{"id":"main","kind":"window","w":360,"h":300,"children":[
+                    {"id":"fov","kind":"ring","bind":"lens","dial":true,"min":0,"max":100,
+                     "start_angle":135,"end_angle":405,"step":1}]}]}"#.into()),
+            active_panel_id: None,
+            game_dir: None,
+            mod_dir: None,
+            sdk_dir: None,
+            theme: Some("crimson_dark".into()),
+            ui_scale: Some(0),
+            design: Some(serde_json::json!({"dpi": 96, "language": "ENG"})),
+            width: 7680,
+            height: 4320,
+        };
+        let first = render_overlay_snapshot(&request).unwrap();
+        assert!(first.ok, "{:?}", first.error);
+        assert!(first.png_data_url.starts_with("data:image/png;base64,"));
+        assert_eq!((first.width, first.height), (7680, 4320));
+        let item = first.layout["items"].as_array().unwrap().iter().find(|i| i["id"] == "fov").unwrap();
+        let r = |i: usize| item["rect"][i].as_f64().unwrap();
+        let (x, y) = (r(0) + r(2) * 0.5, r(1) + r(3) * 0.1);
+        let result = render_overlay_snapshot(&OverlaySnapshotRequest {
+            design: Some(serde_json::json!({"dpi": 96, "gestures": [{"x":x,"y":y,"x2":x,"y2":y}]})),
+            ..request
+        }).unwrap();
+        assert!(result.ok, "{:?}", result.error);
+        assert_eq!(result.layout["state"]["lens"].as_f64(), Some(50.0));
+        assert_eq!(result.layout["events"][0]["kind"], "change");
+    }
+
+    #[test]
+    fn designer_tracks_in_game_theme_edits_without_resetting_on_incomplete_writes() {
+        let dir = temp_dir("designer-theme");
+        let plugins = dir.join("BSX/plugins");
+        fs::create_dir_all(&plugins).unwrap();
+        let ini = plugins.join("BSX.Overlay.dll.ini");
+        assert_eq!(designer_theme(&dir), None);
+        for (saved, expected) in [
+            ("crimson", Some("crimson_dark")),
+            ("obsidian_gold", Some("obsidian_gold")),
+            ("high_contrast", Some("high_contrast")),
+            ("slate", Some("slate_neutral")),
+            ("obsid", None),
+            ("", None),
+        ] {
+            fs::write(&ini, format!("[Other]\nTheme=gold\n[Overlay]\nTheme={saved}\n")).unwrap();
+            assert_eq!(designer_theme(&dir), expected);
+        }
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn designer_reads_viewport_separately_from_window_and_tracks_scale() {
+        let dir = temp_dir("designer-display");
+        let primary = Some((2560, 1440, 120));
+        let load = || designer_display(Some(&dir), primary);
+        let plugins = dir.join("BSX/plugins");
+        fs::create_dir_all(&plugins).unwrap();
+        let hud = plugins.join("BSX.Overlay.hud.ini");
+        let ini = plugins.join("BSX.Overlay.dll.ini");
+        fs::write(&hud, "[Window]\nW=935.0\nH=1402.0\n").unwrap();
+        let d = load();
+        assert_eq!((d.width, d.height, d.dpi, d.scale, d.source), (2560, 1440, 120, 100, "monitor"));
+        fs::write(&ini, "\u{feff}[overlay]\nUiScale=117\nTheme=obsidian_gold\nOverlayAlpha=88\n").unwrap();
+        fs::write(dir.join("BSX/bsx.log"), "info  [BSX.Overlay] Overlay detached first present: dpi=144 swap=3440x1440 hr=0x00000000\nswap=1280x720").unwrap();
+        let d = load();
+        assert_eq!((d.width, d.height, d.dpi, d.scale, d.source), (3440, 1440, 144, 117, "game"));
+        assert_eq!((d.theme, d.alpha), ("obsidian_gold", 88));
+        fs::write(&hud, "[Viewport]\nWidth=3840\nHeight=2160\nDpi=192\n[Window]\nW=810\nH=640").unwrap();
+        fs::write(&ini, "[Overlay]\nUiScale=auto\nTheme=highcontrast\n").unwrap();
+        let d = load();
+        assert_eq!((d.width, d.height, d.dpi, d.scale, d.theme), (3840, 2160, 192, 0, "high_contrast"));
+        fs::write(&hud, "[Viewport]\nWidth=0\nHeight=1440\nDpi=144").unwrap();
+        fs::write(dir.join("BSX/bsx.log"), "swap=5000x2000 dpi=144").unwrap();
+        assert_eq!(load().source, "monitor");
+        assert_eq!(designer_display(None, None).source, "default");
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn parses_overlay_snap_stdout_and_cleans_up_temp_dir() {
+        let ok_stdout = "\
+init d3d11 warp\n\
+BSX_OVERLAY_SNAP_JSON:{\"ok\":true,\"width\":1280,\"height\":720,\"out\":\"C:/tmp/out.png\",\"mode\":\"hub\",\"window_rect\":[12.5,24.0,920.0,620.0]}\n";
+        let SnapMetadata { ok, width: w, height: h, rect, error: err, .. } = parse_overlay_snap_stdout(ok_stdout).unwrap();
+        assert!(ok);
+        assert_eq!((w, h), (1280, 720));
+        assert_eq!(rect, [12.5, 24.0, 920.0, 620.0]);
+        assert!(err.is_none());
+
+        let fail_stdout = "BSX_OVERLAY_SNAP_JSON:{\"ok\":false,\"width\":0,\"height\":0,\"window_rect\":[0,0,0,0],\"error\":\"d3d11 init failed\"}\n";
+        let SnapMetadata { ok: ok2, error: err2, .. } = parse_overlay_snap_stdout(fail_stdout).unwrap();
+        assert!(!ok2);
+        assert_eq!(err2.as_deref(), Some("d3d11 init failed"));
+
+        assert!(parse_overlay_snap_stdout("no json marker\n").is_err());
+        assert!(parse_overlay_snap_stdout("BSX_OVERLAY_SNAP_JSON:{bad\n").is_err());
+        assert!(parse_overlay_snap_stdout("BSX_OVERLAY_SNAP_JSON:[]\n").is_err());
+
+        assert_eq!(normalize_overlay_snap_theme("cdal_dark"), Some("crimson_dark"));
+        assert_eq!(normalize_overlay_snap_theme("obsidian_gold"), Some("obsidian_gold"));
+        assert_eq!(normalize_overlay_snap_theme("slate-flat"), Some("slate_neutral"));
+        assert_eq!(normalize_overlay_snap_theme("high-contrast"), Some("high_contrast"));
+        assert_eq!(normalize_overlay_snap_theme("unknown"), None);
+
+        // RAII TempDirGuard cleans up directory on drop
+        let guard_dir = temp_dir("snap-guard");
+        fs::write(guard_dir.join("panels.json"), b"{}").unwrap();
+        assert!(guard_dir.is_dir());
+        {
+            let _g = TempDirGuard(guard_dir.clone());
+            assert!(guard_dir.join("panels.json").is_file());
+        }
+        assert!(!guard_dir.exists());
+
+        // Candidate discovery finds fake binary in SDK folder
+        let fake_sdk = temp_dir("snap-sdk");
+        let exe_name = if cfg!(windows) { "bsx-overlay-snap.exe" } else { "bsx-overlay-snap" };
+        let fake_bin = fake_sdk.join("bsx").join("bin").join(exe_name);
+        fs::create_dir_all(fake_bin.parent().unwrap()).unwrap();
+        fs::write(&fake_bin, b"stub").unwrap();
+        let cands = find_overlay_snap_candidates(Some(&fake_sdk));
+        assert!(cands.iter().any(|p| p == &fake_bin));
+        let _ = fs::remove_dir_all(&fake_sdk);
+
+        // Request validation rejects bad mode and traversal owner
+        let bad_mode_req = OverlaySnapshotRequest {
+            owner: "crimson_frame".into(),
+            mode: "bogus".into(),
+            panels_json: "{}".into(),
+            skin_json: None,
+            custom_ui_json: None,
+            active_panel_id: None,
+            game_dir: None,
+            mod_dir: None,
+            sdk_dir: None,
+            theme: None,
+            ui_scale: None,
+            design: None,
+            width: 1280,
+            height: 720,
+        };
+        assert!(render_overlay_snapshot(&bad_mode_req).is_err());
+
+        let bad_owner_req = OverlaySnapshotRequest {
+            owner: "../escape".into(),
+            mode: "hub".into(),
+            ..bad_mode_req
+        };
+        assert!(render_overlay_snapshot(&bad_owner_req).is_err());
     }
 }

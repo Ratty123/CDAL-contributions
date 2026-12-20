@@ -25,6 +25,7 @@
     {
       "id": "studio_drawer",
       "kind": "drawer",
+      "visible": false,
       "title": "CDAL Custom UI Controls",
       "anchor": "center_left",
       "x": 28,
@@ -88,7 +89,7 @@
                   "kind": "toggle",
                   "label": "Show Telemetry Ring HUD",
                   "bind": "hud_enabled",
-                  "default_value": true
+                  "default_value": false
                 },
                 {
                   "id": "toggle_pulse",
@@ -198,6 +199,7 @@
     {
       "id": "telemetry_ring_hud",
       "kind": "hud",
+      "visible": false,
       "title": "Charge Telemetry",
       "anchor": "bottom_right",
       "x": -28,
@@ -251,6 +253,7 @@
     {
       "id": "quick_wheel",
       "kind": "radial",
+      "visible": false,
       "title": "Quick Actions",
       "anchor": "center",
       "x": 0,

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-CDAL-BSX-Source-Available-1.0
 #include "detached_renderer.hpp"
 #include "custom_ui_renderer.hpp"
+#include "player_page.hpp"
+#include "hub_chrome.hpp"
 #include "overlay.hpp"
 #include "bidi_arabic.hpp"
 #include "font_atlas.hpp"
@@ -209,6 +211,7 @@ constexpr uint64_t kMaxDeviceRecoveries = 5u;
 
 struct DetachedRenderer;
 thread_local DetachedRenderer* tls_detached_renderer = nullptr;
+thread_local SkinRenderEnv tls_skin_env{};
 
 LRESULT CALLBACK host_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
 void CALLBACK win_event_proc(HWINEVENTHOOK, DWORD event, HWND hwnd, LONG id_object, LONG id_child, DWORD, DWORD);
@@ -281,6 +284,7 @@ struct DetachedRenderer {
     };
     std::vector<CustomUiTexture> custom_ui_textures;
     CustomUiRenderer custom_ui_renderer;
+    PlayerPageHost page_host;
 
     InputQueue input_events;
     std::chrono::steady_clock::time_point ui_time{};
@@ -1030,7 +1034,9 @@ struct DetachedRenderer {
             a.sync_surface_flags();
         }
         HWND target = target_hwnd.load(std::memory_order_relaxed);
-        const float ui_scale = resolve_ui_scale(a.config.ui_scale_pct, get_window_dpi_safe(target), vh > 0.0f ? vh : 1080.0f);
+        const auto viewport_dpi = get_window_dpi_safe(target);
+        a.observe_viewport(width, height, viewport_dpi);
+        const float ui_scale = resolve_ui_scale(a.config.ui_scale_pct, viewport_dpi, vh > 0.0f ? vh : 1080.0f);
         a.current_ui_scale = ui_scale;
         const int wanted_alpha = std::clamp(a.config.overlay_alpha, 50, 100);
         if (a.style_dirty.exchange(false, std::memory_order_acq_rel) ||
@@ -1064,6 +1070,7 @@ struct DetachedRenderer {
         const bool want_toasts = a.has_toasts.load(std::memory_order_relaxed);
         const bool want_draws = a.has_draws.load(std::memory_order_relaxed);
         const bool want_custom = a.custom_ui.has_visible_surface();
+        const bool want_skin_hud = a.has_skin_hud.load(std::memory_order_relaxed);
 
         if (a.clear_input.exchange(false, std::memory_order_acq_rel)) {
             input_events.reset();
@@ -1082,6 +1089,7 @@ struct DetachedRenderer {
                            static_cast<float>(pt.x), static_cast<float>(pt.y));
 
         ImGui::NewFrame();
+        forward_nested_wheel();
 
         // Snapshot modal/input state BEFORE contents() runs so pressing Esc to
         // cancel hotkey capture, close a popup, or cancel text editing does not
@@ -1091,8 +1099,22 @@ struct DetachedRenderer {
         const bool had_text_input = io_pre.WantTextInput;
         const bool had_popup = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId);
 
-        if (menu_open || want_hud || want_toasts || want_draws || want_custom) {
-            const WidgetsV1 ui{
+        if (menu_open || want_hud || want_toasts || want_draws || want_custom || want_skin_hud) {
+            tls_skin_env.skins_dir = a.ui_skins.skins_dir();
+            tls_skin_env.ui_scale = ui_scale;
+            tls_skin_env.menu_open = menu_open;
+            tls_skin_env.user = this;
+            tls_skin_env.resolve_font = [](void* u, const char* key) {
+                return static_cast<DetachedRenderer*>(u)->resolve_custom_font(key);
+            };
+            tls_skin_env.resolve_texture = [](void* u, const char* path) -> CustomUiTextureRef {
+                return static_cast<DetachedRenderer*>(u)->ensure_custom_texture(path);
+            };
+            if (want_skin_hud) {
+                draw_all_skin_hud_decorations(ImGui::GetBackgroundDrawList(), a.ui_skins, tls_skin_env,
+                                              vw > 0.0f ? vw : 1920.0f, vh > 0.0f ? vh : 1080.0f);
+            }
+            WidgetsV1 ui{
                 [](const char* text) { ImGui::TextUnformatted(shape_imgui_text(text).c_str()); },
                 [] { ImGui::Separator(); },
                 [](const char* label) { return ImGui::CollapsingHeader(shape_imgui_label(label).c_str(), ImGuiTreeNodeFlags_DefaultOpen); },
@@ -1220,8 +1242,58 @@ struct DetachedRenderer {
                         }
                     }
                     return ok;
-                }
+                },
+                [](int idx, float val) { ImGui::PushStyleVar(map_overlay_style_var(idx), val); },
+                [](int idx, float x, float y) { ImGui::PushStyleVar(map_overlay_style_var(idx), ImVec2(x, y)); },
+                [](int count) { if (count > 0) ImGui::PopStyleVar(count); },
+                [](float scale) { ImGui::SetWindowFontScale(scale > 0.0f ? scale : 1.0f); },
+                [](const char* label, float w, float h) { return ImGui::Button(shape_imgui_label(label).c_str(), ImVec2(w, h)); },
+                [](float frac, float w, float h, const char* ov) {
+                    const auto s = shape_imgui_text(ov);
+                    ImGui::ProgressBar(frac, ImVec2(w, h), (ov && ov[0]) ? s.c_str() : nullptr);
+                },
+                [](float h) {
+                    const float font_h = ImGui::GetFontSize();
+                    const float pad_y = (std::max)(2.0f, (h - font_h) * 0.5f);
+                    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(ImGui::GetStyle().FramePadding.x, pad_y));
+                },
+                [] { ImGui::PopStyleVar(1); },
+                [](const UiSkin* skin) {
+                    if (!skin) return;
+                    ImDrawList* dl = ImGui::GetWindowDrawList();
+                    if (!dl) return;
+                    ImVec2 p0 = dl->GetClipRectMin();
+                    ImVec2 p1 = dl->GetClipRectMax();
+                    if (p1.x <= p0.x + 1.0f || p1.y <= p0.y + 1.0f) {
+                        p0 = ImGui::GetWindowPos();
+                        const ImVec2 wsz = ImGui::GetWindowSize();
+                        p1 = ImVec2(p0.x + wsz.x, p0.y + wsz.y);
+                    }
+                    const float rad = skin->style.radius.value_or(0.0f) * tls_skin_env.ui_scale;
+                    draw_skin_backdrop(dl, *skin, tls_skin_env, p0, p1, rad);
+                },
+                [](const UiSkin* skin) -> bool {
+                    if (!skin) return false;
+                    return draw_skin_header_image(*skin, tls_skin_env, ImGui::GetContentRegionAvail().x);
+                },
+                [](const UiSkin* skin, UiSkinDecoLayer layer) {
+                    if (!skin) return;
+                    ImDrawList* dl = ImGui::GetWindowDrawList();
+                    if (!dl) return;
+                    ImVec2 p0 = dl->GetClipRectMin();
+                    ImVec2 p1 = dl->GetClipRectMax();
+                    if (p1.x <= p0.x + 1.0f || p1.y <= p0.y + 1.0f) {
+                        p0 = ImGui::GetWindowPos();
+                        const ImVec2 wsz = ImGui::GetWindowSize();
+                        p1 = ImVec2(p0.x + wsz.x, p0.y + wsz.y);
+                    }
+                    draw_skin_decorations(dl, *skin, layer, tls_skin_env, p0, p1);
+                },
+                draw_player_header
             };
+            install_player_controls(ui);
+            ui.title_font = draw_fonts[BSX_LUA_FONT_CLEAN];
+            page_host.attach(ui, tls_skin_env);
 
             const bool reset_now = a.reset_layout_requested;
             if (reset_now) a.reset_layout_requested = false;
@@ -1236,16 +1308,10 @@ struct DetachedRenderer {
                 const ImGuiWindowFlags win_flags = menu_play
                     ? (ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoFocusOnAppearing)
                     : 0;
-                const WindowGeometry geom = reset_now
-                    ? default_window_geometry(vw, vh, ui_scale)
-                    : clamp_window_geometry(a.window_geometry, vw, vh, ui_scale);
-                const ImGuiCond geom_cond = reset_now ? ImGuiCond_Always : ImGuiCond_FirstUseEver;
-                ImGui::SetNextWindowPos(ImVec2(geom.x, geom.y), geom_cond);
-                ImGui::SetNextWindowSize(ImVec2(geom.w, geom.h), geom_cond);
                 ImGui::SetNextWindowBgAlpha(bg_alpha);
-                const std::string raw_title = std::string(tr(a.locale.display_index, StrId::WindowTitle)) + "###BSX status";
-                const auto win_title = shape_imgui_label(raw_title.c_str());
-                const bool begun = ImGui::Begin(win_title.c_str(), menu_play ? nullptr : &open_flag, win_flags);
+                const HubChrome chrome(a);
+                const bool placed = chrome.position(a, vw, vh, ui_scale, reset_now);
+                const bool begun = chrome.begin(a, menu_play ? nullptr : &open_flag, win_flags);
                 {
                     const ImVec2 wpos = ImGui::GetWindowPos();
                     const ImVec2 wsz = ImGui::GetWindowSize();
@@ -1257,7 +1323,7 @@ struct DetachedRenderer {
                     last_main_win_collapsed = ImGui::IsWindowCollapsed();
                 }
                 if (begun) {
-                    if (menu_interactive) {
+                    if (menu_interactive && !placed) {
                         const ImVec2 pos = ImGui::GetWindowPos();
                         const ImVec2 sz = ImGui::GetWindowSize();
                         if (std::isfinite(pos.x) && std::isfinite(pos.y) && std::isfinite(sz.x) && std::isfinite(sz.y) &&
@@ -1273,7 +1339,7 @@ struct DetachedRenderer {
                             }
                         }
                     }
-                    draw_cdal_brand_header(ui_scale, a.model.versions.c_str());
+                    chrome.header(a, ui_scale);
                     ScopedItemWidthClamp clamp(true);
                     contents(a, ui);
                 }
@@ -1316,7 +1382,8 @@ struct DetachedRenderer {
                 auto begin_hud_v2 = [](const HudWindowSpec& spec, float* out_x, float* out_y,
                                        float* out_w, float* out_h) -> bool {
                     ImGui::SetNextWindowBgAlpha(spec.alpha);
-                    const ImGuiCond pcond = g_reset_hud_pos ? ImGuiCond_Always : ImGuiCond_FirstUseEver;
+                    const ImGuiCond pcond = (g_reset_hud_pos || spec.force_pos) ? ImGuiCond_Always : ImGuiCond_FirstUseEver;
+                    const ImGuiCond scond = (g_reset_hud_pos || spec.force_size) ? ImGuiCond_Always : ImGuiCond_FirstUseEver;
                     const float safe_x = spec.x >= 0.0f ? (std::min)(spec.x, (std::max)(0.0f, g_hud_vw - 80.0f)) : 24.0f;
                     const float safe_y = spec.y >= 0.0f ? (std::min)(spec.y, (std::max)(0.0f, g_hud_vh - 48.0f)) : 24.0f;
                     ImGui::SetNextWindowPos(ImVec2(safe_x, safe_y), pcond);
@@ -1326,14 +1393,16 @@ struct DetachedRenderer {
                         const float req_h = spec.h > 0.0f ? spec.h : 320.0f;
                         const float cw = (std::min)(req_w, g_hud_vw > 0.0f ? g_hud_vw : req_w);
                         const float ch = (std::min)(req_h, g_hud_vh > 0.0f ? g_hud_vh : req_h);
-                        ImGui::SetNextWindowSize(ImVec2(cw, ch), pcond);
+                        ImGui::SetNextWindowSize(ImVec2(cw, ch), scond);
                     }
                     ImGuiWindowFlags flags = ImGuiWindowFlags_NoFocusOnAppearing;
                     if (spec.no_title_bar) flags |= ImGuiWindowFlags_NoTitleBar;
+                    if (spec.mod_window) flags |= ImGuiWindowFlags_NoCollapse;
                     if (!spec.interactive) {
-                        flags |= ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
+                        if (!spec.mod_window) flags |= ImGuiWindowFlags_NoTitleBar;
+                        flags |= ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
                                  ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoNav;
-                    } else if (!spec.resizable && !explicit_size) {
+                    } else if (!spec.resizable) {
                         flags |= ImGuiWindowFlags_NoResize;
                     }
                     if (!spec.resizable && !explicit_size) {
@@ -1509,6 +1578,14 @@ struct DetachedRenderer {
                 env.resolve_texture = [](void* u, const char* path) -> CustomUiTextureRef {
                     return static_cast<DetachedRenderer*>(u)->ensure_custom_texture(path);
                 };
+                env.read_bound_widget = [](void* u, const char* def_owner, const char* spec,
+                                           BoundWidgetSnapshot& out) -> bool {
+                    return read_app_bound_widget(static_cast<DetachedRenderer*>(u)->a, def_owner, spec, out);
+                };
+                env.write_bound_widget = [](void* u, const char* def_owner, const char* spec,
+                                            const BoundWidgetWrite& wr) -> bool {
+                    return write_app_bound_widget(static_cast<DetachedRenderer*>(u)->a, def_owner, spec, wr);
+                };
                 custom_ui_renderer.render(a.custom_ui, env);
             }
         }
@@ -1538,7 +1615,8 @@ struct DetachedRenderer {
         const bool open_now = a.open.load(std::memory_order_relaxed);
         const bool hud_vis = open_now ? a.has_hud.load(std::memory_order_relaxed)
                                       : a.has_pinned_hud.load(std::memory_order_relaxed);
-        return open_now || hud_vis || want_toasts || want_draws || a.custom_ui.has_visible_surface();
+        return open_now || hud_vis || want_toasts || want_draws || a.custom_ui.has_visible_surface() ||
+               a.has_skin_hud.load(std::memory_order_relaxed);
     }
 
     void render_frame(const TargetGeometry& g, HWND target_win, bool newly_shown, int quns) {
@@ -1811,6 +1889,7 @@ struct DetachedRenderer {
             const bool custom_inter_now = a.custom_ui.has_interactive_surface();
             const bool want_surface =
                 menu_open_now || solo_open_now || custom_vis_now ||
+                a.has_skin_hud.load(std::memory_order_relaxed) ||
                 (menu_open_now ? a.has_hud.load(std::memory_order_relaxed)
                                : a.has_pinned_hud.load(std::memory_order_relaxed)) ||
                 a.has_toasts.load(std::memory_order_relaxed) ||

@@ -1,55 +1,20 @@
-// Clean code generator for CDAL Studio's Visual UI Builder ("bsx.ui/1"):
-// - Formatted ui.json
-// - Companion BSX Lua starter script wired to bsx.custom_ui.mount_file("ui.json")
-// - Companion C++ BSX plugin binding snippet wired to BSX.CustomUI/1
+// Keep the generated adapters small. The native document owns its initial
+// state, widget bindings, hotkeys and visibility, including chart arrays.
+import {collectActionNames, collectBoundWidgetRefs, serializeUiDocument, type UiDocument} from "./ui_schema";
 
-import {
-  collectActionNames,
-  extractBindDefaults,
-  serializeUiDocument,
-  type UiDocument,
-  type UiNode,
-} from "./ui_schema";
-
-function luaQuote(s: string): string {
-  return JSON.stringify(s);
+function quote(s: string): string {
+  // Decimal byte escapes are understood by Lua 5.1. JSON's \u escapes aren't.
+  return '"' + s.replace(/["\\\x00-\x1f\x7f]/g,c => c === '"' || c === "\\"
+    ? "\\" + c : "\\" + String(c.charCodeAt(0)).padStart(3,"0")) + '"';
 }
 
-function luaKey(k: string): string {
-  return /^[a-zA-Z_][a-zA-Z0-9_]*$/.test(k) ? k : `[${luaQuote(k)}]`;
-}
-
-function luaLiteral(v: unknown): string {
-  if (typeof v === "boolean") return v ? "true" : "false";
-  if (typeof v === "number") return Number.isFinite(v) ? String(v) : "0";
-  if (typeof v === "string") return luaQuote(v);
-  if (v === null || v === undefined) return "nil";
-  return luaQuote(String(v));
+function comment(s:string):string {
+  return s.replace(/[\r\n\u2028\u2029]/g, " ").trim();
 }
 
 function cppQuote(s: string): string {
-  return JSON.stringify(s);
-}
-
-function collectNodeBindMaps(doc: UiDocument): {
-  scalarBinds: Record<string, string>;
-  xyBinds: Record<string, { x?: string; y?: string }>;
-} {
-  const scalarBinds: Record<string, string> = {};
-  const xyBinds: Record<string, { x?: string; y?: string }> = {};
-  function walk(nodes: UiNode[] | undefined) {
-    if (!nodes) return;
-    for (const n of nodes) {
-      if (n.kind === "xy_pad" && (n.bind_x || n.bind_y)) {
-        xyBinds[n.id] = { x: n.bind_x, y: n.bind_y };
-      } else if (n.bind) {
-        scalarBinds[n.id] = n.bind;
-      }
-      if (n.children) walk(n.children);
-    }
-  }
-  for (const s of doc.surfaces) walk(s.children);
-  return { scalarBinds, xyBinds };
+  return '"' + s.replace(/["\\\x00-\x1f\x7f]/g,c => c === '"' || c === "\\"
+    ? "\\" + c : "\\" + c.charCodeAt(0).toString(8).padStart(3,"0")) + '"';
 }
 
 export function generateUiJson(doc: UiDocument): string {
@@ -57,207 +22,126 @@ export function generateUiJson(doc: UiDocument): string {
 }
 
 export function generateLuaGlue(doc: UiDocument, relPath = "ui.json"): string {
-  const stateDefaults = extractBindDefaults(doc);
-  const stateKeys = Object.keys(stateDefaults);
   const actions = collectActionNames(doc);
-  const { scalarBinds, xyBinds } = collectNodeBindMaps(doc);
-  const scalarEntries = Object.entries(scalarBinds);
-  const xyEntries = Object.entries(xyBinds);
-  const hotkeys = doc.surfaces
-    .filter((s) => s.hotkey && s.hotkey.trim())
-    .map((s) => ({ surfaceId: s.id, title: s.title, hotkey: s.hotkey!.trim() }));
-
-  const lines: string[] = [];
-  lines.push(`-- Auto-generated BSX Custom UI binding for "${doc.title}" (${doc.schema})`);
-  lines.push("-- Requires BSX.Overlay with BSX.CustomUI/1 enabled.");
-  lines.push("");
-  lines.push(`local DOC_ID = ${luaQuote(doc.id)}`);
-  lines.push(`local UI_FILE = ${luaQuote(relPath)}`);
-  lines.push("");
-  lines.push("local state = {");
-  if (stateKeys.length === 0) {
-    lines.push("  -- Add bound control keys here");
-  } else {
-    for (const k of stateKeys) {
-      lines.push(`  ${luaKey(k)} = ${luaLiteral(stateDefaults[k])},`);
+  const links = collectBoundWidgetRefs(doc);
+  const lines = [
+    `-- ${comment(doc.title)} · BSX.CustomUI/1 · Lua API 4+`,
+    "-- Keep this script beside ui.json. Surface hotkeys and widget bindings are automatic.",
+    ...links.slice(0,12).map(ref => `--   ${comment(ref)}`),
+    `local DOC_ID = ${quote(doc.id)}`,
+    `local UI_FILE = ${quote(relPath)}`,
+    "local mounted = false",
+    "",
+    "-- The overlay already applied each change. Keep the latest value by path",
+    "-- for your handlers. Send only intentional updates with bsx.custom_ui.set_state.",
+    "local changed = {}",
+    "local function on_change(path, value, ev)",
+    "  if path and value ~= nil then changed[path] = value end",
+    "end",
+    "",
+    "local function on_action(action, ev)",
+  ];
+  if (actions.length) {
+    for (const [i,action] of actions.entries()) {
+      lines.push(`  ${i ? "elseif" : "if"} action == ${quote(action)} then`);
+      lines.push(`    bsx.log(${quote(`[${doc.id}] ${action}`)})`);
     }
-  }
-  lines.push("}");
-  lines.push("");
-  lines.push("local NODE_BINDS = {");
-  for (const [nid, bindKey] of scalarEntries) {
-    lines.push(`  ${luaKey(nid)} = ${luaQuote(bindKey)},`);
-  }
-  lines.push("}");
-  lines.push("");
-  if (xyEntries.length > 0) {
-    lines.push("local XY_BINDS = {");
-    for (const [nid, pair] of xyEntries) {
-      const xPart = pair.x ? `x = ${luaQuote(pair.x)}` : "";
-      const yPart = pair.y ? `y = ${luaQuote(pair.y)}` : "";
-      const inner = [xPart, yPart].filter(Boolean).join(", ");
-      lines.push(`  ${luaKey(nid)} = { ${inner} },`);
-    }
-    lines.push("}");
-    lines.push("");
-  }
-  lines.push("local function push_state()");
-  lines.push("  if bsx.custom_ui and bsx.custom_ui.available() then");
-  lines.push("    bsx.custom_ui.set_state(DOC_ID, state)");
-  lines.push("  end");
-  lines.push("end");
-  lines.push("");
-  lines.push("local function handle_action(action, ev)");
-  if (actions.length === 0) {
-    lines.push('  bsx.log("Custom UI action: " .. tostring(action))');
-  } else {
-    actions.forEach((act, idx) => {
-      const kw = idx === 0 ? "if" : "elseif";
-      lines.push(`  ${kw} action == ${luaQuote(act)} then`);
-      lines.push(`    bsx.log(${luaQuote(`[${doc.id}] action: ${act}`)})`);
-      lines.push(`    -- TODO: implement ${act}`);
-    });
-    lines.push("  else");
-    lines.push('    bsx.log("Unhandled custom UI action: " .. tostring(action))');
     lines.push("  end");
-  }
-  lines.push("end");
-  lines.push("");
-  lines.push("local function mount_ui()");
-  lines.push("  if not (bsx.custom_ui and bsx.custom_ui.available()) then");
-  lines.push('    bsx.log("BSX.CustomUI/1 is unavailable (enable BSX Overlay to display custom UI).")');
-  lines.push("    return");
-  lines.push("  end");
-  lines.push("");
-  lines.push("  local ok, err = bsx.custom_ui.mount_file(DOC_ID, UI_FILE)");
-  lines.push("  if not ok then");
-  lines.push('    bsx.log("Failed to mount " .. UI_FILE .. ": " .. tostring(err))');
-  lines.push("    return");
-  lines.push("  end");
-  lines.push("");
-  lines.push("  push_state()");
-  lines.push("");
-  lines.push("  bsx.custom_ui.on_event(DOC_ID, function(ev)");
-  lines.push("    if not ev then return end");
-  if (xyEntries.length > 0) {
-    lines.push('    if (ev.kind == "xy" or ev.kind == "change") and ev.node_id and XY_BINDS[ev.node_id] then');
-    lines.push("      local pair = XY_BINDS[ev.node_id]");
-    lines.push("      if pair.x and ev.x ~= nil then state[pair.x] = ev.x end");
-    lines.push("      if pair.y and ev.y ~= nil then state[pair.y] = ev.y end");
-    lines.push("      push_state()");
-    lines.push('    elseif ev.kind == "change" and ev.node_id then');
   } else {
-    lines.push('    if ev.kind == "change" and ev.node_id then');
+    lines.push('  bsx.log("Custom UI action " .. tostring(action))');
   }
-  lines.push("      local key = NODE_BINDS[ev.node_id] or ev.node_id");
-  lines.push("      state[key] = ev.value");
-  lines.push("      push_state()");
-  lines.push('    elseif ev.action and ev.action ~= "" then');
-  lines.push("      handle_action(ev.action, ev)");
-  lines.push("    end");
-  lines.push("  end)");
-  lines.push("end");
-  lines.push("");
-
-  if (hotkeys.length > 0) {
-    lines.push("-- Surface hotkeys declared in ui.json are auto-bound by BSX.Overlay via BSX.Hotkeys/1.");
-    lines.push("-- Do not re-register the same chords with bsx.hotkey(...) or they will double-toggle.");
-    for (const hk of hotkeys) {
-      lines.push(`--   ${hk.surfaceId} (${hk.title}): "${hk.hotkey.toLowerCase()}" (manual toggle: bsx.custom_ui.toggle(DOC_ID, ${luaQuote(hk.surfaceId)}))`);
-    }
-    lines.push("");
-  }
-
-  lines.push('bsx.on("world_ready", function()');
-  lines.push("  mount_ui()");
-  lines.push("end)");
-  lines.push("");
-  lines.push("function on_unload()");
-  lines.push("  if bsx.custom_ui and bsx.custom_ui.available() then");
-  lines.push("    bsx.custom_ui.unmount(DOC_ID)");
-  lines.push("  end");
-  lines.push("end");
-  lines.push("");
+  lines.push(
+    "end",
+    "",
+    "local function on_event(ev)",
+    "  if not ev then return end",
+    '  if ev.kind == "change" or ev.kind == "xy" then',
+    '    local raw = type(ev.raw) == "table" and ev.raw or {}',
+    "    if ev.x ~= nil then on_change(raw.bind_x, ev.x, ev) end",
+    "    if ev.y ~= nil then on_change(raw.bind_y, ev.y, ev) end",
+    "    if ev.value ~= nil then on_change(raw.bind or ev.node_id, ev.value, ev) end",
+    "  end",
+    '  if ev.action and ev.action ~= "" then on_action(ev.action, ev) end',
+    "end",
+    "",
+    "local function mount_ui()",
+    "  if mounted then return end",
+    "  if not (bsx.custom_ui and bsx.custom_ui.available()) then",
+    '    bsx.log("Enable BSX Overlay to display " .. UI_FILE)',
+    "    return",
+    "  end",
+    "  local ok, err = bsx.custom_ui.mount_file(DOC_ID, UI_FILE)",
+    '  if not ok then bsx.log("Could not mount " .. UI_FILE .. " (" .. tostring(err) .. ")") return end',
+    "  mounted = true",
+    "  bsx.custom_ui.on_event(DOC_ID, on_event)",
+    "end",
+    "",
+    "-- Works on reload as well as startup, even without the optional world_ready event.",
+    "if bsx.custom_ui and bsx.custom_ui.available() then",
+    "  mount_ui()",
+    "else",
+    '  bsx.on("plugins_loaded", mount_ui)',
+    "end",
+    "",
+    "-- BSX Lua removes this owner's UI on unload. Keep the parent script's callbacks.",
+    "return true",
+    "",
+  );
   return lines.join("\n");
 }
 
 export function generateCppGlue(doc: UiDocument, relPath = "ui.json"): string {
-  const stateDefaults = extractBindDefaults(doc);
   const actions = collectActionNames(doc);
-  const initialStateJson = JSON.stringify(stateDefaults);
-  const firstSurface = doc.surfaces[0]?.id ?? "main_drawer";
+  return `// ${comment(doc.title)} · BSX.CustomUI/1
+// Call mount_custom_ui after the service is available. Unmount before unload.
+#include <bsx/bsx.h>
+#include <bsx/custom_ui.h>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+#include <string>
 
-  const lines: string[] = [];
-  lines.push(`// C++ BSX Plugin binding snippet for "${doc.title}" (${doc.schema})`);
-  lines.push('#include <bsx/bsx.h>');
-  lines.push('#include <bsx/custom_ui.h>');
-  lines.push("#include <cstdio>");
-  lines.push("#include <cstring>");
-  lines.push("#include <fstream>");
-  lines.push("#include <sstream>");
-  lines.push("#include <string>");
-  lines.push("");
-  lines.push("namespace {");
-  lines.push(`constexpr const char* kOwner = ${cppQuote(doc.id)};`);
-  lines.push(`constexpr const char* kDocId = ${cppQuote(doc.id)};`);
-  lines.push("const bsx_custom_ui_service_v1* g_custom_ui = nullptr;");
-  lines.push("");
-  lines.push("void on_custom_ui_event(");
-  lines.push("    void* /*user*/,");
-  lines.push("    const char* /*doc_id*/,");
-  lines.push("    const char* surface_id,");
-  lines.push("    const char* node_id,");
-  lines.push("    const char* event_kind,");
-  lines.push("    const char* payload_json) {");
-  lines.push("  if (!event_kind || !payload_json) return;");
-  if (actions.length > 0) {
-    lines.push('  if (std::strcmp(event_kind, "action") == 0 ||');
-    lines.push('      std::strcmp(event_kind, "click") == 0 ||');
-    lines.push('      std::strcmp(event_kind, "select") == 0) {');
-    actions.forEach((act, idx) => {
-      const kw = idx === 0 ? "if" : "else if";
-      lines.push(`    ${kw} (std::strstr(payload_json, ${cppQuote(act)}) != nullptr) {`);
-      lines.push(`      // TODO: handle ${act} from surface_id / node_id`);
-      lines.push("    }");
-    });
-    lines.push("  }");
-  }
-  lines.push("  (void)surface_id;");
-  lines.push("  (void)node_id;");
-  lines.push("}");
-  lines.push("");
-  lines.push("bool mount_custom_ui(const bsx_interface* api, const std::string& asset_root) {");
-  lines.push("  g_custom_ui = static_cast<const bsx_custom_ui_service_v1*>(");
-  lines.push("      api->get_service(BSX_CUSTOM_UI_SERVICE_V1));");
-  lines.push("  if (!g_custom_ui || g_custom_ui->api_version < BSX_CUSTOM_UI_API_VERSION || !g_custom_ui->mount_json) {");
-  lines.push("    return false;");
-  lines.push("  }");
-  lines.push("");
-  lines.push(`  std::ifstream in(asset_root + "/${relPath}", std::ios::binary);`);
-  lines.push("  if (!in) return false;");
-  lines.push("  std::ostringstream ss;");
-  lines.push("  ss << in.rdbuf();");
-  lines.push("  const std::string ui_json = ss.str();");
-  lines.push("");
-  lines.push("  char err[256] = {};");
-  lines.push("  const int ok = g_custom_ui->mount_json(");
-  lines.push("      g_custom_ui->context, kOwner, kDocId,");
-  lines.push("      ui_json.c_str(), asset_root.c_str(),");
-  lines.push("      &on_custom_ui_event, nullptr, err, sizeof(err));");
-  lines.push("  if (ok == 0) return false;");
-  lines.push("");
-  lines.push(`  const char* initial_state = ${cppQuote(initialStateJson)};`);
-  lines.push("  g_custom_ui->set_state_json(g_custom_ui->context, kOwner, kDocId, initial_state);");
-  lines.push(`  g_custom_ui->set_surface_visible(g_custom_ui->context, kOwner, kDocId, ${cppQuote(firstSurface)}, 1);`);
-  lines.push("  return true;");
-  lines.push("}");
-  lines.push("");
-  lines.push("void unmount_custom_ui() {");
-  lines.push("  if (g_custom_ui && g_custom_ui->unmount_owner) {");
-  lines.push("    g_custom_ui->unmount_owner(g_custom_ui->context, kOwner);");
-  lines.push("  }");
-  lines.push("}");
-  lines.push("}  // namespace");
-  lines.push("");
-  return lines.join("\n");
+namespace {
+constexpr const char* kOwner = ${cppQuote(doc.id)};
+constexpr const char* kDocId = ${cppQuote(doc.id)};
+const bsx_custom_ui_service_v1* g_custom_ui = nullptr;
+
+void on_custom_ui_event(void*, const char*, const char* surface_id,
+                        const char* node_id, const char* event_kind,
+                        const char* payload_json) {
+    // Listen on FRAME. Decode payload_json with your plugin's JSON reader.
+    // A change has bind and value, or bind_x, bind_y, x and y.
+${actions.map(action => `    // Action ${cppQuote(action)}\n`).join("")}    (void)surface_id;
+    (void)node_id;
+    (void)event_kind;
+    (void)payload_json;
+}
+
+bool mount_custom_ui(const bsx_interface* api, const std::string& asset_root) {
+    if (!api || api->api_version < 2 || !api->get_service) return false;
+    const auto* ui = static_cast<const bsx_custom_ui_service_v1*>(
+        api->get_service(BSX_CUSTOM_UI_SERVICE_V1));
+    if (!ui || ui->struct_size < sizeof(*ui) || ui->api_version < BSX_CUSTOM_UI_API_VERSION ||
+        !ui->mount_json || !ui->unmount) return false;
+
+    std::ifstream in(std::filesystem::u8path(asset_root) / std::filesystem::u8path(${cppQuote(relPath)}),
+                     std::ios::binary);
+    if (!in) return false;
+    std::ostringstream data;
+    data << in.rdbuf();
+    char err[256] = {};
+    if (!ui->mount_json(ui->context, kOwner, kDocId, data.str().c_str(), asset_root.c_str(),
+                        &on_custom_ui_event, nullptr, err, sizeof(err))) return false;
+    g_custom_ui = ui;
+    return true;
+}
+
+void unmount_custom_ui() {
+    if (g_custom_ui) {
+        g_custom_ui->unmount(g_custom_ui->context, kOwner, kDocId);
+        g_custom_ui = nullptr;
+    }
+}
+} // namespace
+`;
 }

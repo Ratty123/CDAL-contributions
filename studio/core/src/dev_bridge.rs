@@ -1344,6 +1344,134 @@ pub fn custom_ui_status() -> DevBridgeCustomUiStatusOutcome {
     }
 }
 
+pub fn build_ui_panels_request(owner: Option<&str>) -> std::result::Result<serde_json::Value, String> {
+    let mut obj = serde_json::Map::new();
+    obj.insert("op".into(), serde_json::json!("ui_panels"));
+    if let Some(clean) = owner.map(str::trim).filter(|s| !s.is_empty()) {
+        if !crate::scripter::valid_ui_skin_owner(clean) {
+            return Err(format!(
+                "invalid owner {clean:?}: must be 1..63 ASCII characters [A-Za-z0-9_.-] without '..' or path separators"
+            ));
+        }
+        obj.insert("owner".into(), serde_json::json!(clean));
+    }
+    Ok(serde_json::Value::Object(obj))
+}
+
+pub fn build_ui_skin_push_request(
+    owner: &str,
+    skin_json: &str,
+    persist: bool,
+) -> std::result::Result<serde_json::Value, String> {
+    let clean_owner = owner.trim();
+    if !crate::scripter::valid_ui_skin_owner(clean_owner) {
+        return Err(format!(
+            "invalid skin owner {clean_owner:?}: must be 1..63 ASCII characters [A-Za-z0-9_.-] without '..' or path separators"
+        ));
+    }
+    let _ = crate::scripter::validate_ui_skin_json(skin_json)?;
+    Ok(serde_json::json!({
+        "op": "ui_skin_push",
+        "owner": clean_owner,
+        "json": skin_json,
+        "persist": persist,
+    }))
+}
+
+pub fn build_ui_skin_get_request(owner: &str) -> std::result::Result<serde_json::Value, String> {
+    let clean_owner = owner.trim();
+    if !crate::scripter::valid_ui_skin_owner(clean_owner) {
+        return Err(format!(
+            "invalid skin owner {clean_owner:?}: must be 1..63 ASCII characters [A-Za-z0-9_.-] without '..' or path separators"
+        ));
+    }
+    Ok(serde_json::json!({
+        "op": "ui_skin_get",
+        "owner": clean_owner,
+    }))
+}
+
+pub fn build_ui_skin_clear_request(
+    owner: &str,
+    delete_file: bool,
+) -> std::result::Result<serde_json::Value, String> {
+    let clean_owner = owner.trim();
+    if !crate::scripter::valid_ui_skin_owner(clean_owner) {
+        return Err(format!(
+            "invalid skin owner {clean_owner:?}: must be 1..63 ASCII characters [A-Za-z0-9_.-] without '..' or path separators"
+        ));
+    }
+    Ok(serde_json::json!({
+        "op": "ui_skin_clear",
+        "owner": clean_owner,
+        "delete_file": delete_file,
+    }))
+}
+
+pub fn build_ui_skin_list_request() -> serde_json::Value {
+    serde_json::json!({ "op": "ui_skin_list" })
+}
+
+pub fn parse_ui_bridge_reply(line: &str) -> std::result::Result<serde_json::Value, String> {
+    let val: serde_json::Value =
+        serde_json::from_str(line.trim()).map_err(|e| format!("invalid bridge response: {e}"))?;
+    let Some(obj) = val.as_object() else {
+        return Err("invalid bridge response: expected JSON object".to_string());
+    };
+    if obj.get("ok").and_then(serde_json::Value::as_bool) == Some(false) {
+        let msg = obj
+            .get("error")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("bridge request failed");
+        return Err(msg.to_string());
+    }
+    Ok(val)
+}
+
+pub fn ui_panels(owner: Option<&str>) -> std::result::Result<serde_json::Value, String> {
+    let payload = build_ui_panels_request(owner)?;
+    match roundtrip_pipe(PIPE_PATH, &payload.to_string()) {
+        PipeCall::Reply(line) => parse_ui_bridge_reply(&line),
+        PipeCall::Offline(reason) => Err(reason),
+    }
+}
+
+pub fn ui_skin_push(
+    owner: &str,
+    skin_json: &str,
+    persist: bool,
+) -> std::result::Result<serde_json::Value, String> {
+    let payload = build_ui_skin_push_request(owner, skin_json, persist)?;
+    match roundtrip_pipe(PIPE_PATH, &payload.to_string()) {
+        PipeCall::Reply(line) => parse_ui_bridge_reply(&line),
+        PipeCall::Offline(reason) => Err(reason),
+    }
+}
+
+pub fn ui_skin_get(owner: &str) -> std::result::Result<serde_json::Value, String> {
+    let payload = build_ui_skin_get_request(owner)?;
+    match roundtrip_pipe(PIPE_PATH, &payload.to_string()) {
+        PipeCall::Reply(line) => parse_ui_bridge_reply(&line),
+        PipeCall::Offline(reason) => Err(reason),
+    }
+}
+
+pub fn ui_skin_clear(owner: &str, delete_file: bool) -> std::result::Result<serde_json::Value, String> {
+    let payload = build_ui_skin_clear_request(owner, delete_file)?;
+    match roundtrip_pipe(PIPE_PATH, &payload.to_string()) {
+        PipeCall::Reply(line) => parse_ui_bridge_reply(&line),
+        PipeCall::Offline(reason) => Err(reason),
+    }
+}
+
+pub fn ui_skin_list() -> std::result::Result<serde_json::Value, String> {
+    let payload = build_ui_skin_list_request();
+    match roundtrip_pipe(PIPE_PATH, &payload.to_string()) {
+        PipeCall::Reply(line) => parse_ui_bridge_reply(&line),
+        PipeCall::Offline(reason) => Err(reason),
+    }
+}
+
 /// Parses CDAL/hooks.log to detect `.asi` hook chains with multiple owners,
 /// foreign patches, or refused hooks so Studio can show `.asi` interop hints.
 pub fn asi_hook_overlaps(bin64: &std::path::Path) -> AsiHookOverlapsReport {
@@ -1583,5 +1711,59 @@ mod tests {
 
         let bad_json = parse_custom_ui_status_line("not-json");
         assert!(!bad_json.connected && !bad_json.ok && bad_json.error.is_some());
+    }
+
+    #[test]
+    fn serializes_and_parses_ui_panels_and_ui_skin_bridge_commands() {
+        let all_panels = build_ui_panels_request(None).unwrap();
+        assert_eq!(all_panels["op"], "ui_panels");
+        assert!(all_panels.get("owner").is_none());
+
+        let one_panel = build_ui_panels_request(Some("crimson_frame")).unwrap();
+        assert_eq!(one_panel["op"], "ui_panels");
+        assert_eq!(one_panel["owner"], "crimson_frame");
+        assert!(build_ui_panels_request(Some("../escape")).is_err());
+
+        let skin_json = r#"{"schema":"bsx.skin/1","owner":"crimson_frame","enabled":true,"style":{"radius":2}}"#;
+        let push_req = build_ui_skin_push_request("crimson_frame", skin_json, true).unwrap();
+        assert_eq!(push_req["op"], "ui_skin_push");
+        assert_eq!(push_req["owner"], "crimson_frame");
+        assert_eq!(push_req["json"], skin_json);
+        assert_eq!(push_req["persist"], true);
+        assert!(build_ui_skin_push_request("../bad", skin_json, true).is_err());
+        assert!(build_ui_skin_push_request("crimson_frame", "not-json", true).is_err());
+
+        let get_req = build_ui_skin_get_request("crimson_frame").unwrap();
+        assert_eq!(get_req["op"], "ui_skin_get");
+        assert_eq!(get_req["owner"], "crimson_frame");
+        assert!(build_ui_skin_get_request("a/b").is_err());
+
+        let clear_req = build_ui_skin_clear_request("crimson_frame", false).unwrap();
+        assert_eq!(clear_req["op"], "ui_skin_clear");
+        assert_eq!(clear_req["owner"], "crimson_frame");
+        assert_eq!(clear_req["delete_file"], false);
+        assert!(build_ui_skin_clear_request("", true).is_err());
+
+        let list_req = build_ui_skin_list_request();
+        assert_eq!(list_req["op"], "ui_skin_list");
+
+        let panels_ok = parse_ui_bridge_reply(
+            r#"{"ok":true,"source":"live","panels":[{"panel_id":1,"owner":"crimson_frame","title":"Crimson Frame","widgets":[]}]}"#,
+        )
+        .unwrap();
+        assert_eq!(panels_ok["source"], "live");
+        assert_eq!(panels_ok["panels"][0]["owner"], "crimson_frame");
+
+        let skin_ok = parse_ui_bridge_reply(r#"{"ok":true,"owner":"crimson_frame","persisted":true}"#).unwrap();
+        assert_eq!(skin_ok["ok"], true);
+        assert_eq!(skin_ok["persisted"], true);
+
+        let err_reply = parse_ui_bridge_reply(
+            r#"{"ok":false,"error":"BSX.UiSkin/1 unavailable (enable BSX.Overlay)"}"#,
+        )
+        .unwrap_err();
+        assert!(err_reply.contains("BSX.UiSkin/1 unavailable"));
+        assert!(parse_ui_bridge_reply("not-json").is_err());
+        assert!(parse_ui_bridge_reply("[]").is_err());
     }
 }

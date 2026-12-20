@@ -1,0 +1,331 @@
+{
+  "schema": "bsx.ui/1",
+  "id": "crimson_frame",
+  "title": "Camera Studio",
+  "theme": {
+    "preset": "cdal_dark",
+    "bg": "#111215FF",
+    "surface": "#1B1D22FF",
+    "accent": "#FF5B72FF",
+    "accent_secondary": "#FF5B72FF",
+    "text": "#F6F7F9FF",
+    "text_muted": "#ADB2BDFF",
+    "border": "#30333BFF",
+    "border_width": 1,
+    "radius": 17,
+    "shadow_alpha": 0,
+    "shadow_size": 0,
+    "padding": 18,
+    "spacing": 12,
+    "font": "",
+    "font_size": 14
+  },
+  "fonts": [],
+  "surfaces": [
+    {
+      "id": "camera",
+      "kind": "window",
+      "title": "Camera Studio",
+      "anchor": "center",
+      "x": 0,
+      "y": 0,
+      "w": 700,
+      "h": 284,
+      "interactive": true,
+      "draggable": true,
+      "resizable": true,
+      "visible": true,
+      "show_title_bar": false,
+      "closable": false,
+      "animation": {
+        "enter": "none",
+        "duration_ms": 0
+      },
+      "children": [
+        {
+          "id": "quick",
+          "kind": "card",
+          "layer_name": "Camera mode",
+          "style": {
+            "bg": "$surface",
+            "border": "$border",
+            "border_width": 1,
+            "edge": "round",
+            "radius": 15,
+            "padding": 13,
+            "spacing": 14,
+            "shadow_alpha": 0,
+            "shadow_size": 0
+          },
+          "children": [
+            {
+              "kind": "row",
+              "id": "modes",
+              "children": [
+                {
+                  "kind": "toggle",
+                  "id": "free_cam",
+                  "bind": "free_cam",
+                  "label": "Free camera",
+                  "default_value": false,
+                  "bind_widget": "crimson_frame::checkbox:Free Cam",
+                  "h": 26,
+                  "style": {
+                    "radius": 14,
+                    "surface": "$track",
+                    "accent": "$accent",
+                    "accent_secondary": "$accent_secondary",
+                    "font_size": 17
+                  },
+                  "switch_w": 39,
+                  "switch_h": 22,
+                  "switch_style": "pill"
+                },
+                {
+                  "kind": "toggle",
+                  "id": "freeze",
+                  "bind": "freeze",
+                  "label": "Freeze world",
+                  "default_value": false,
+                  "bind_widget": "crimson_frame::checkbox:Freeze World (0x)",
+                  "h": 26,
+                  "style": {
+                    "radius": 14,
+                    "surface": "$track",
+                    "accent": "$accent",
+                    "accent_secondary": "$accent_secondary",
+                    "font_size": 17
+                  },
+                  "switch_w": 39,
+                  "switch_h": 22,
+                  "switch_style": "pill"
+                }
+              ],
+              "style": {
+                "gap": 38
+              },
+              "min_column_width": 164
+            }
+          ]
+        },
+        {
+          "kind": "grid",
+          "id": "camera_columns",
+          "layer_name": "Camera and speed",
+          "columns": 2,
+          "min_column_width": 238,
+          "style": {
+            "gap": 12
+          },
+          "children": [
+            {
+              "id": "optics",
+              "kind": "card",
+              "layer_name": "Field of view and roll",
+              "style": {
+                "bg": "$surface",
+                "border": "$border",
+                "border_width": 1,
+                "edge": "round",
+                "radius": 15,
+                "padding": 14,
+                "spacing": 12,
+                "shadow_alpha": 0,
+                "shadow_size": 0
+              },
+              "children": [
+                {
+                  "kind": "slider",
+                  "id": "fov",
+                  "label": "Field of view",
+                  "bind": "fov",
+                  "min": 30,
+                  "max": 140,
+                  "step": 1,
+                  "default_value": 65,
+                  "fill_color": "$accent",
+                  "fill_gradient_end": "$accent_secondary",
+                  "track_color": "$track",
+                  "show_value": true,
+                  "format": "%.0f°",
+                  "bind_widget": "crimson_frame::slider:FOV (deg)",
+                  "thumb": "round",
+                  "thumb_size": 14,
+                  "track_size": 5,
+                  "style": {
+                    "border_width": 0,
+                    "radius": 6,
+                    "font_size": 17,
+                    "text_muted": "$text_muted"
+                  },
+                  "h": 44,
+                  "thumb_color": "#FFFFFFFF"
+                },
+                {
+                  "kind": "slider",
+                  "id": "roll",
+                  "label": "Roll",
+                  "bind": "roll",
+                  "min": -180,
+                  "max": 180,
+                  "step": 1,
+                  "default_value": 0,
+                  "fill_color": "$accent",
+                  "fill_gradient_end": "$accent_secondary",
+                  "track_color": "$track",
+                  "show_value": true,
+                  "format": "%.0f°",
+                  "bind_widget": "crimson_frame::slider:Roll (deg)",
+                  "thumb": "round",
+                  "thumb_size": 14,
+                  "track_size": 5,
+                  "style": {
+                    "border_width": 0,
+                    "radius": 6,
+                    "font_size": 17,
+                    "text_muted": "$text_muted"
+                  },
+                  "track_style": "bipolar",
+                  "h": 44,
+                  "thumb_color": "#FFFFFFFF"
+                }
+              ]
+            },
+            {
+              "id": "clock",
+              "kind": "card",
+              "layer_name": "Movement and world speed",
+              "style": {
+                "bg": "$surface",
+                "border": "$border",
+                "border_width": 1,
+                "edge": "round",
+                "radius": 15,
+                "padding": 14,
+                "spacing": 12,
+                "shadow_alpha": 0,
+                "shadow_size": 0
+              },
+              "children": [
+                {
+                  "kind": "slider",
+                  "id": "speed",
+                  "label": "Move speed",
+                  "bind": "speed",
+                  "min": 1,
+                  "max": 200,
+                  "step": 1,
+                  "default_value": 20,
+                  "fill_color": "$accent",
+                  "fill_gradient_end": "$accent_secondary",
+                  "track_color": "$track",
+                  "show_value": true,
+                  "format": "%.0f",
+                  "bind_widget": "crimson_frame::slider:Cam Speed",
+                  "thumb": "round",
+                  "thumb_size": 14,
+                  "track_size": 5,
+                  "style": {
+                    "border_width": 0,
+                    "radius": 6,
+                    "font_size": 17,
+                    "text_muted": "$text_muted"
+                  },
+                  "track_style": "solid",
+                  "h": 44,
+                  "thumb_color": "#FFFFFFFF"
+                },
+                {
+                  "kind": "slider",
+                  "id": "time",
+                  "label": "World speed",
+                  "bind": "time",
+                  "min": 0,
+                  "max": 3,
+                  "step": 0.05,
+                  "default_value": 1,
+                  "thumb": "round",
+                  "track_size": 5,
+                  "ticks": 0,
+                  "fill_color": "$accent",
+                  "fill_gradient_end": "$accent_secondary",
+                  "format": "%.2fx",
+                  "show_value": true,
+                  "bind_widget": "crimson_frame::slider:World Speed",
+                  "thumb_size": 14,
+                  "track_style": "solid",
+                  "segments": 0,
+                  "segment_gap": 2,
+                  "track_color": "$track",
+                  "style": {
+                    "border_width": 0,
+                    "radius": 5,
+                    "font_size": 17,
+                    "text_muted": "$text_muted"
+                  },
+                  "h": 44,
+                  "thumb_color": "#FFFFFFFF"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "row",
+          "id": "actions",
+          "children": [
+            {
+              "kind": "button",
+              "id": "reset",
+              "label": "Reset view",
+              "action": "reset_view",
+              "variant": "secondary",
+              "action_widget": "crimson_frame::button:Reset View",
+              "h": 40,
+              "style": {
+                "edge": "round",
+                "radius": 11,
+                "bg": "$control",
+                "color": "$text",
+                "border_width": 0,
+                "hover_bg": "$hover",
+                "pressed_bg": "$pressed",
+                "font_size": 17
+              },
+              "icon": "reset",
+              "icon_size": 17
+            },
+            {
+              "kind": "button",
+              "id": "return",
+              "label": "Reset everything",
+              "action": "return_to_game",
+              "variant": "secondary",
+              "action_widget": "crimson_frame::button:Reset Everything & Return to Gameplay",
+              "h": 40,
+              "style": {
+                "edge": "round",
+                "radius": 11,
+                "bg": "$control",
+                "color": "$text",
+                "border_width": 0,
+                "hover_bg": "$hover",
+                "pressed_bg": "$pressed",
+                "font_size": 17
+              },
+              "icon": "reset",
+              "icon_size": 17
+            }
+          ],
+          "style": {
+            "gap": 12
+          },
+          "min_column_width": 184
+        }
+      ],
+      "style": {
+        "top_rule": false
+      }
+    }
+  ]
+}

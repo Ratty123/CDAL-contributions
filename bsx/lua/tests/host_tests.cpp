@@ -1,4 +1,5 @@
 #include "host_internal.hpp"
+#include "ui_dump.hpp"
 #include "focus_view.hpp"
 #include "adapter_decode.hpp"
 #include "action_reader.hpp"
@@ -8,6 +9,7 @@
 #include "server_commands.hpp"
 #include "clock_rate.hpp"
 #include <bsx/locale.h>
+#include <bsx/ui_skin.h>
 #include <windows.h>
 #include <winioctl.h>
 #include <algorithm>

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-CDAL-BSX-Source-Available-1.0
 #include "dev_bridge.hpp"
 #include "host_internal.hpp"
+#include "ui_dump.hpp"
+#include <bsx/ui_skin.h>
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -60,6 +62,30 @@ std::string json_escape(std::string_view s) {
 
 std::string error_json(std::string_view msg) {
     return "{\"ok\":false,\"error\":\"" + json_escape(msg) + "\"}";
+}
+
+bool valid_ui_skin_owner(std::string_view owner) noexcept {
+    if (owner.empty() || owner.size() > BSX_UI_SKIN_MAX_OWNER_LEN) return false;
+    if (owner == "." || owner == ".." || owner.find("..") != std::string_view::npos) return false;
+    for (unsigned char c : owner) {
+        const bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                        (c >= '0' && c <= '9') || c == '_' || c == '-' || c == '.';
+        if (!ok) return false;
+    }
+    return true;
+}
+
+const bsx_ui_skin_service_v1* query_ui_skin_service(Runtime& r) noexcept {
+    if (r.api.api_version < 2 || !r.api.get_service) return nullptr;
+    const auto* svc = static_cast<const bsx_ui_skin_service_v1*>(
+        r.api.get_service(BSX_UI_SKIN_SERVICE_NAME));
+    if (!svc || svc->struct_size < sizeof(bsx_ui_skin_service_v1) ||
+        svc->api_version < BSX_UI_SKIN_V1_VERSION ||
+        !svc->set_skin_json || !svc->clear_skin ||
+        !svc->get_skin_json || !svc->list_skins_json) {
+        return nullptr;
+    }
+    return svc;
 }
 
 std::string current_build_name() {
@@ -205,6 +231,7 @@ struct BridgeRequest {
     std::string owner;
     std::string doc_id;
     std::string ui_json;
+    std::string skin_json;
     std::string state_json;
     std::string show_surface;
     uint64_t since_seq = 0;
@@ -215,6 +242,8 @@ struct BridgeRequest {
     bool muted = false;
     bool has_muted = false;
     bool clear = false;
+    bool persist = true;
+    bool delete_file = true;
     uint32_t caps_mask = 0;
 };
 
@@ -296,7 +325,7 @@ bool parse_request(std::string_view line, BridgeRequest& out, std::string& err) 
         skip_ws(line, i);
         if (key == "op" || key == "cmd" || key == "folder" || key == "code" || key == "query" ||
             key == "table" || key == "filter" || key == "channel" || key == "script_id" ||
-            key == "tweaks_json" || key == "json" || key == "owner" || key == "doc_id" ||
+            key == "tweaks_json" || key == "owner" || key == "doc_id" ||
             key == "show_surface") {
             std::string val;
             if (i < line.size() && line[i] == 'n' && line.compare(i, 4, "null") == 0) {
@@ -319,6 +348,27 @@ bool parse_request(std::string_view line, BridgeRequest& out, std::string& err) 
             else if (key == "doc_id") out.doc_id = std::move(val);
             else if (key == "show_surface") out.show_surface = std::move(val);
             else out.tweaks_json = std::move(val);
+        } else if (key == "skin_json" || key == "json") {
+            std::string& dst = (key == "skin_json") ? out.skin_json : out.tweaks_json;
+            if (i < line.size() && line[i] == 'n' && line.compare(i, 4, "null") == 0) {
+                i += 4;
+                dst.clear();
+            } else if (i < line.size() && line[i] == '"') {
+                if (!parse_json_string(line, i, dst)) {
+                    err = "expected string or object value for " + key;
+                    return false;
+                }
+            } else if (i < line.size() && line[i] == '{') {
+                const std::size_t obj_start = i;
+                if (!skip_json_value(line, i)) {
+                    err = "invalid " + key + " object";
+                    return false;
+                }
+                dst = std::string(line.substr(obj_start, i - obj_start));
+            } else {
+                err = "expected string or object value for " + key;
+                return false;
+            }
         } else if (key == "ui_json") {
             if (i < line.size() && line[i] == 'n' && line.compare(i, 4, "null") == 0) {
                 i += 4;
@@ -366,16 +416,24 @@ bool parse_request(std::string_view line, BridgeRequest& out, std::string& err) 
                 return false;
             }
             out.tweaks_json = std::string(line.substr(obj_start, i - obj_start));
-        } else if (key == "has_priority" || key == "has_muted" || key == "muted" || key == "clear") {
-            bool b = false;
-            if (!parse_json_bool(line, i, b)) {
-                err = "expected boolean value for " + key;
-                return false;
+        } else if (key == "has_priority" || key == "has_muted" || key == "muted" || key == "clear" ||
+                   key == "persist" || key == "delete_file") {
+            if ((key == "persist" || key == "delete_file") &&
+                i < line.size() && line[i] == 'n' && line.compare(i, 4, "null") == 0) {
+                i += 4;
+            } else {
+                bool b = false;
+                if (!parse_json_bool(line, i, b)) {
+                    err = "expected boolean value for " + key;
+                    return false;
+                }
+                if (key == "has_priority") out.has_priority = b;
+                else if (key == "has_muted") out.has_muted = b;
+                else if (key == "muted") out.muted = b;
+                else if (key == "clear") out.clear = b;
+                else if (key == "persist") out.persist = b;
+                else out.delete_file = b;
             }
-            if (key == "has_priority") out.has_priority = b;
-            else if (key == "has_muted") out.has_muted = b;
-            else if (key == "muted") out.muted = b;
-            else out.clear = b;
         } else if (key == "limit" || key == "cursor" || key == "priority" || key == "caps_mask" || key == "since_seq") {
             if (i < line.size() && line[i] == 'n' && line.compare(i, 4, "null") == 0) {
                 i += 4;
@@ -606,7 +664,9 @@ private:
             req.op != "inspect" && req.op != "item_search" && req.op != "table_search" &&
             req.op != "event_spy" && req.op != "tweaks_preview" && req.op != "tweaks_revert" &&
             req.op != "hooks_override" && req.op != "approve_script" &&
-            req.op != "custom_ui_push" && req.op != "custom_ui_state" && req.op != "custom_ui_status") {
+            req.op != "custom_ui_push" && req.op != "custom_ui_state" && req.op != "custom_ui_status" &&
+            req.op != "ui_panels" && req.op != "ui_skin_push" && req.op != "ui_skin_get" &&
+            req.op != "ui_skin_clear" && req.op != "ui_skin_list") {
             return error_json("unknown op: " + req.op);
         }
         if (req.op == "eval") {
@@ -1220,6 +1280,116 @@ private:
             }
             return "{\"ok\":true,\"owner\":\"" + json_escape(owner) +
                    "\",\"doc_id\":\"" + json_escape(req.doc_id) + "\"}";
+        }
+        if (req.op == "ui_panels") {
+            return ui_dump_panels_json(&rt.ui_v6_api, req.owner, "live");
+        }
+        if (req.op == "ui_skin_push") {
+            const auto* svc = query_ui_skin_service(rt);
+            if (!svc) {
+                return error_json("BSX.UiSkin/1 unavailable (enable BSX.Overlay)");
+            }
+            if (!valid_ui_skin_owner(req.owner)) {
+                return error_json("invalid or missing owner");
+            }
+            const std::string& payload = !req.skin_json.empty() ? req.skin_json : req.tweaks_json;
+            if (payload.empty() || payload.size() > BSX_UI_SKIN_MAX_JSON_BYTES ||
+                payload.find('\0') != std::string::npos) {
+                return error_json("skin_json must be 1..65536 non-null bytes");
+            }
+            char err_buf[256]{};
+            const int rc = svc->set_skin_json(
+                svc->context, req.owner.c_str(),
+                payload.data(), payload.size(),
+                req.persist ? 1 : 0, err_buf, sizeof err_buf);
+            if (rc == 0) {
+                return error_json(err_buf[0] ? std::string_view(err_buf) : std::string_view("set_skin_json failed"));
+            }
+            return "{\"ok\":true,\"owner\":\"" + json_escape(req.owner) +
+                   "\",\"persisted\":" + (req.persist ? "true" : "false") + "}";
+        }
+        if (req.op == "ui_skin_get") {
+            const auto* svc = query_ui_skin_service(rt);
+            if (!svc) {
+                return error_json("BSX.UiSkin/1 unavailable (enable BSX.Overlay)");
+            }
+            if (!valid_ui_skin_owner(req.owner)) {
+                return error_json("invalid or missing owner");
+            }
+            size_t len = 0;
+            if (svc->get_skin_json(svc->context, req.owner.c_str(), nullptr, 0, &len) == 0) {
+                return "{\"ok\":true,\"owner\":\"" + json_escape(req.owner) + "\",\"found\":false,\"skin\":null}";
+            }
+            if (len == 0 || len > BSX_UI_SKIN_MAX_JSON_BYTES) {
+                return error_json("skin json size out of range");
+            }
+            std::string buf(len + 1u, '\0');
+            size_t out_len = 0;
+            int rc = svc->get_skin_json(svc->context, req.owner.c_str(), buf.data(), buf.size(), &out_len);
+            if (rc == 0 && out_len > 0 && out_len <= BSX_UI_SKIN_MAX_JSON_BYTES && out_len + 1u > buf.size()) {
+                buf.assign(out_len + 1u, '\0');
+                rc = svc->get_skin_json(svc->context, req.owner.c_str(), buf.data(), buf.size(), &out_len);
+            }
+            if (rc == 0) {
+                return "{\"ok\":true,\"owner\":\"" + json_escape(req.owner) + "\",\"found\":false,\"skin\":null}";
+            }
+            buf.resize(std::strlen(buf.c_str()));
+            std::size_t trim = 0;
+            skip_ws(buf, trim);
+            if (trim >= buf.size() || buf[trim] != '{') {
+                return error_json("invalid skin json returned by BSX.UiSkin/1");
+            }
+            return "{\"ok\":true,\"owner\":\"" + json_escape(req.owner) +
+                   "\",\"found\":true,\"skin\":" + buf + "}";
+        }
+        if (req.op == "ui_skin_clear") {
+            const auto* svc = query_ui_skin_service(rt);
+            if (!svc) {
+                return error_json("BSX.UiSkin/1 unavailable (enable BSX.Overlay)");
+            }
+            if (!valid_ui_skin_owner(req.owner)) {
+                return error_json("invalid or missing owner");
+            }
+            const int rc = svc->clear_skin(svc->context, req.owner.c_str(), req.delete_file ? 1 : 0);
+            if (rc == 0) {
+                return error_json("clear_skin failed");
+            }
+            return "{\"ok\":true,\"owner\":\"" + json_escape(req.owner) +
+                   "\",\"deleted\":" + (req.delete_file ? "true" : "false") + "}";
+        }
+        if (req.op == "ui_skin_list") {
+            const auto* svc = query_ui_skin_service(rt);
+            if (!svc) {
+                return error_json("BSX.UiSkin/1 unavailable (enable BSX.Overlay)");
+            }
+            constexpr std::size_t kMaxListBytes = 256u * 1024u;
+            size_t len = 0;
+            if (svc->list_skins_json(svc->context, nullptr, 0, &len) == 0) {
+                return error_json("list_skins_json failed");
+            }
+            if (len > kMaxListBytes) {
+                return error_json("skin list exceeds size limit");
+            }
+            std::string skins_json = "[]";
+            if (len > 0) {
+                std::string buf(len + 1u, '\0');
+                size_t out_len = 0;
+                int rc = svc->list_skins_json(svc->context, buf.data(), buf.size(), &out_len);
+                if (rc == 0 && out_len > 0 && out_len <= kMaxListBytes && out_len + 1u > buf.size()) {
+                    buf.assign(out_len + 1u, '\0');
+                    rc = svc->list_skins_json(svc->context, buf.data(), buf.size(), &out_len);
+                }
+                if (rc == 0) {
+                    return error_json("list_skins_json failed");
+                }
+                buf.resize(std::strlen(buf.c_str()));
+                std::size_t trim = 0;
+                skip_ws(buf, trim);
+                if (trim < buf.size() && buf[trim] == '[') {
+                    skins_json = std::move(buf);
+                }
+            }
+            return "{\"ok\":true,\"skins\":" + skins_json + "}";
         }
         // req.op == "eval"
         std::string source = req.code;

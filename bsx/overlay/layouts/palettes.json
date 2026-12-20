@@ -1,0 +1,285 @@
+[
+  {
+    "id": "cdal_dark",
+    "name": "CDAL Dark",
+    "tagline": "Ink, soft white and CDAL crimson",
+    "theme": {
+      "bg": "#111215FF",
+      "surface": "#1B1D22FF",
+      "accent": "#FF5B72FF",
+      "accent_secondary": "#FF5B72FF",
+      "text": "#F6F7F9FF",
+      "text_muted": "#ADB2BDFF",
+      "border": "#30333BFF",
+      "preset": "cdal_dark",
+      "border_width": 1,
+      "radius": 4,
+      "shadow_alpha": 0,
+      "shadow_size": 0,
+      "padding": 14,
+      "spacing": 10,
+      "font": "",
+      "font_size": 15
+    },
+    "aliases": [
+      "cdal"
+    ]
+  },
+  {
+    "id": "studio_light",
+    "name": "Studio Light",
+    "tagline": "Chalk, graphite and crimson",
+    "theme": {
+      "bg": "#FAFAFCFF",
+      "surface": "#ECEEF3FF",
+      "accent": "#C92345FF",
+      "accent_secondary": "#C92345FF",
+      "text": "#1D222CFF",
+      "text_muted": "#525C6CFF",
+      "border": "#D4D8E0FF",
+      "preset": "studio_light",
+      "border_width": 1,
+      "radius": 17,
+      "shadow_alpha": 0,
+      "shadow_size": 0,
+      "padding": 24,
+      "spacing": 12,
+      "font": "",
+      "font_size": 15
+    },
+    "aliases": []
+  },
+  {
+    "id": "crimson_dark",
+    "name": "Crimson Sharp",
+    "tagline": "Charcoal with sharp edges and deep crimson",
+    "theme": {
+      "bg": "#11151BFF",
+      "surface": "#1C2129FF",
+      "accent": "#DF2946FF",
+      "accent_secondary": "#D72543FF",
+      "text": "#F1F2F4FF",
+      "text_muted": "#A9AFBDFF",
+      "border": "#3A3036FF",
+      "preset": "crimson_dark",
+      "border_width": 1,
+      "radius": 8,
+      "shadow_alpha": 0.45,
+      "shadow_size": 14,
+      "padding": 12,
+      "spacing": 8,
+      "font": "",
+      "font_size": 15
+    },
+    "aliases": []
+  },
+  {
+    "id": "slate_glass",
+    "name": "Slate",
+    "tagline": "Cool slate and blue",
+    "theme": {
+      "bg": "#101722FF",
+      "surface": "#192639FF",
+      "accent": "#80B8FFFF",
+      "accent_secondary": "#68ACF4FF",
+      "text": "#F0F5FFFF",
+      "text_muted": "#A7BACFFF",
+      "border": "#324158FF",
+      "preset": "slate_glass",
+      "border_width": 1,
+      "radius": 14,
+      "shadow_alpha": 0.42,
+      "shadow_size": 26,
+      "padding": 15,
+      "spacing": 10,
+      "font": "",
+      "font_size": 15
+    },
+    "aliases": []
+  },
+  {
+    "id": "porcelain",
+    "name": "Porcelain",
+    "tagline": "Cool white and indigo",
+    "theme": {
+      "bg": "#FAFBFFFF",
+      "surface": "#E9ECF3FF",
+      "accent": "#3756F3FF",
+      "accent_secondary": "#503DFFFF",
+      "text": "#222842FF",
+      "text_muted": "#595F76FF",
+      "border": "#D2D7E6FF",
+      "preset": "porcelain",
+      "border_width": 1,
+      "radius": 20,
+      "shadow_alpha": 0,
+      "shadow_size": 0,
+      "padding": 24,
+      "spacing": 12,
+      "font": "",
+      "font_size": 15
+    },
+    "aliases": []
+  },
+  {
+    "id": "arcane_emerald",
+    "name": "Arcane Emerald",
+    "tagline": "Spruce and jade",
+    "theme": {
+      "bg": "#0D1513FF",
+      "surface": "#152720FF",
+      "accent": "#3ACB99FF",
+      "accent_secondary": "#21B789FF",
+      "text": "#ECFDF5FF",
+      "text_muted": "#A1C3B6FF",
+      "border": "#294C40FF",
+      "preset": "arcane_emerald",
+      "border_width": 1,
+      "radius": 10,
+      "shadow_alpha": 0.5,
+      "shadow_size": 20,
+      "padding": 14,
+      "spacing": 10,
+      "font": "",
+      "font_size": 15
+    },
+    "aliases": [
+      "emerald"
+    ]
+  },
+  {
+    "id": "obsidian_gold",
+    "name": "Obsidian Gold",
+    "tagline": "Warm charcoal and brass",
+    "theme": {
+      "bg": "#121110FF",
+      "surface": "#211E19FF",
+      "accent": "#E3B562FF",
+      "accent_secondary": "#D4A44EFF",
+      "text": "#F3EFE8FF",
+      "text_muted": "#B9AC98FF",
+      "border": "#473C2FFF",
+      "preset": "obsidian_gold",
+      "border_width": 1,
+      "radius": 6,
+      "shadow_alpha": 0.45,
+      "shadow_size": 14,
+      "padding": 12,
+      "spacing": 8,
+      "font": "",
+      "font_size": 15
+    },
+    "aliases": [
+      "gold",
+      "pywel"
+    ]
+  },
+  {
+    "id": "minimal_hud",
+    "name": "Minimal HUD",
+    "tagline": "Translucent scrim with a muted ivory accent",
+    "theme": {
+      "bg": "#0A0D12DB",
+      "surface": "#141820EF",
+      "accent": "#E2E8F0FF",
+      "accent_secondary": "#C2D1E4FF",
+      "text": "#F8FAFCFF",
+      "text_muted": "#B4C0D4FF",
+      "border": "#344152CC",
+      "preset": "minimal_hud",
+      "border_width": 1,
+      "radius": 6,
+      "shadow_alpha": 0.45,
+      "shadow_size": 10,
+      "padding": 8,
+      "spacing": 6,
+      "font": "",
+      "font_size": 15
+    },
+    "aliases": [
+      "hud"
+    ]
+  },
+  {
+    "id": "high_contrast",
+    "name": "High Contrast",
+    "tagline": "Black and white with an amber accent",
+    "theme": {
+      "bg": "#050608FF",
+      "surface": "#11141CFF",
+      "accent": "#FACC15FF",
+      "accent_secondary": "#F7BD15FF",
+      "text": "#FFFFFFFF",
+      "text_muted": "#CBD5E1FF",
+      "border": "#E2E8F0FF",
+      "preset": "high_contrast",
+      "border_width": 1.5,
+      "radius": 4,
+      "shadow_alpha": 0.45,
+      "shadow_size": 14,
+      "padding": 12,
+      "spacing": 8,
+      "font": "",
+      "font_size": 15
+    },
+    "aliases": []
+  },
+  {
+    "id": "slate_neutral",
+    "name": "Slate Neutral",
+    "tagline": "Legacy preset",
+    "legacy": true,
+    "theme": {
+      "bg": "#14171DF2",
+      "bg_gradient_end": "#0E1015F7",
+      "surface": "#20242CF0",
+      "accent": "#52ADF5FF",
+      "accent_secondary": "#387AC7FF",
+      "text": "#EEF2F9FF",
+      "text_muted": "#94A1B5FF",
+      "border": "#455265BF",
+      "preset": "slate_neutral",
+      "font": "",
+      "radius": 8,
+      "padding": 12,
+      "spacing": 8,
+      "border_width": 1,
+      "shadow_alpha": 0.45,
+      "shadow_size": 14,
+      "font_size": 15
+    },
+    "aliases": [
+      "slate",
+      "tactical"
+    ]
+  },
+  {
+    "id": "glass_cyber",
+    "name": "Glass Cyber",
+    "tagline": "Legacy preset",
+    "legacy": true,
+    "theme": {
+      "bg": "#0E111BD6",
+      "bg_gradient_end": "#080B13E6",
+      "surface": "#181E2DD9",
+      "accent": "#24E0DBFF",
+      "accent_secondary": "#AD52F5FF",
+      "text": "#EDF9FCFF",
+      "text_muted": "#8CACC2FF",
+      "border": "#2EC2D194",
+      "preset": "glass_cyber",
+      "font": "",
+      "radius": 10,
+      "padding": 12,
+      "spacing": 8,
+      "border_width": 1,
+      "shadow_alpha": 0.45,
+      "shadow_size": 18,
+      "font_size": 15
+    },
+    "aliases": [
+      "cyber",
+      "neon"
+    ]
+  }
+]

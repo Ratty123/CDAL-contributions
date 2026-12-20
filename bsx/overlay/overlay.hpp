@@ -2,6 +2,7 @@
 #pragma once
 #include "model.hpp"
 #include "custom_ui_schema.hpp"
+#include "ui_skin.hpp"
 #include "locale.hpp"
 #include "startup.hpp"
 #include "frame_generation.hpp"
@@ -21,6 +22,21 @@
 namespace bsx::overlay {
 // Internal widget table shared by both renderers. Raw text only;
 // never pass plugin/log/script text as an ImGui format string.
+struct App;
+struct WidgetSlot {
+    float x = 0, y = 0, max_x = 0, max_y = 0;
+};
+struct PanelListView {
+    const ListBoxCache& cache;
+    const char* title;
+    size_t lang;
+    char* query;
+    size_t capacity;
+    int& category;
+    int selected;
+    float width, height, scale;
+    bool (*contains)(std::string_view, std::string_view);
+};
 struct WidgetsV1 {
     void (*text)(const char*);
     void (*separator)();
@@ -77,6 +93,43 @@ struct WidgetsV1 {
     void (*begin_disabled)(bool disabled) = nullptr;
     void (*end_disabled)() = nullptr;
     bool (*begin_form)(const char* str_id, float label_width) = nullptr;
+    void (*push_style_var_float)(int idx, float val) = nullptr;
+    void (*push_style_var_vec2)(int idx, float x, float y) = nullptr;
+    void (*pop_style_var)(int count) = nullptr;
+    void (*set_window_font_scale)(float scale) = nullptr;
+    bool (*button_sized)(const char* label, float w, float h) = nullptr;
+    void (*progress_sized)(float fraction, float w, float h, const char* overlay) = nullptr;
+    void (*push_item_height)(float height) = nullptr;
+    void (*pop_item_height)() = nullptr;
+    void (*draw_skin_backdrop)(const UiSkin* skin) = nullptr;
+    bool (*draw_skin_header)(const UiSkin* skin) = nullptr;
+    void (*draw_skin_decorations)(const UiSkin* skin, UiSkinDecoLayer layer) = nullptr;
+    void (*player_header)(void* font, const char* title, const char* caption, const char* emblem, const float* accent) = nullptr;
+    void* title_font = nullptr;
+    void* page_context = nullptr;
+    void (*draw_page)(void*, App&, PlayerPage&, bool) = nullptr;
+    // The offscreen Designer observes widget bounds without consuming game input.
+    void (*inspect_item)(uint64_t panel, const char* key) = nullptr;
+    // Internal native drawing hooks. Recorded commands and external hosts
+    // retain the same labels, IDs and actions through the generic callbacks.
+    bool (*player_button)(const char*, const char*, bool, float, const float*) = nullptr;
+    void (*begin_offset)(WidgetSlot&, float, float) = nullptr;
+    void (*end_offset)(const WidgetSlot&) = nullptr;
+    void (*allow_overlap)(bool) = nullptr;
+    void (*prepare_panel)(WidgetsV1&) = nullptr;
+    int (*panel_tabs)(const std::vector<std::string>&, int, float) = nullptr;
+    float (*panel_content_height)() = nullptr;
+    float panel_spare_height = 0;
+    bool (*mod_enabled)(const char*, bool*) = nullptr;
+    bool (*filter_mods)(const char*, char*, size_t) = nullptr;
+    // Null requests a stable width for breakpoints including a possible scrollbar.
+    float (*panel_space)(float* available_height) = nullptr;
+    float (*action_width)(const char*, bool) = nullptr;
+    bool (*panel_grid)(int id, int columns, float first_width) = nullptr;
+    int (*panel_list)(const PanelListView&) = nullptr;
+    void (*help_text)(const char*) = nullptr;
+    void (*row_divider)(float opacity, bool grid) = nullptr;
+    bool (*fits_inline)(const char*) = nullptr;
 };
 struct Renderer;
 struct UiCommand {
@@ -91,7 +144,9 @@ struct UiCommand {
         push_style_color, pop_style_color, begin_combo, end_combo, reset_header,
         set_keyboard_focus_here, slider_int,
         text_wrapped, separator_text, spacing, indent, unindent,
-        begin_disabled, end_disabled, begin_form, form_row, end_form
+        begin_disabled, end_disabled, begin_form, form_row, end_form,
+        push_style_var_float, push_style_var_vec2, pop_style_var,
+        set_window_font_scale, push_item_height, pop_item_height
     } kind;
     std::string label;
     int id = 0;
@@ -100,6 +155,7 @@ struct UiCommand {
     bool is_native = false;
     bool bval = false;
     float fval = 0.0f, fmin = 0.0f, fmax = 1.0f;
+    float fh = 0.0f;
     int ival = 0;
     std::string text_val;
     std::string items_nul;
@@ -156,23 +212,29 @@ struct App {
     int log_filter = 0; // 0 = All, 1 = Warn/Error, 2 = Lua
     std::string log_clear_anchor;
     std::string selected_mod_owner;
+    std::map<std::string, std::string> selected_panel;
+    struct SoloFit { float content = 0, shown = 0; };
+    std::map<std::string, SoloFit> solo_fit;
     bool mods_stacked_view = false;
     int selected_status_subtab = 0; // 0 = Scripts, 1 = Plugins, 2 = Conflicts & Load Order, 3 = Overlay (legacy)
     int selected_tools_subtab = 0;  // 0 = Scripts, 1 = Plugins, 2 = Conflicts, 3 = Console, 4 = Log, 5 = All
     bool structured_ui = false;
     int active_tab = 1; // 0 = All, 1 = Mods, 2 = Tools/Status, 3 = Console, 4 = Log, 5 = Settings, 6 = Hotkeys
     std::set<std::string> favorite_mods;
-    std::set<std::string> popout_owners;
-    std::set<std::string> solo_owners;
+    // A player's explicit display choice overrides a skin's suggested window.
+    std::set<std::string> hub_owners, solo_owners, play_owners;
     std::set<std::string> open_solo_owners;
     std::map<std::string, std::string> mod_hotkeys;
     std::map<std::string, uint64_t> mod_hotkey_tokens;
     std::vector<std::unique_ptr<std::string>> mod_hotkey_owners;
     bool mod_hotkeys_dirty = true;
     char hotkeys_filter[96]{};
-    std::string mod_hotkey_notice;
+    std::string mod_hotkey_notice, notice_owner;
     bool focus_mods_search = false;
     WindowGeometry window_geometry;
+    // Transient skin placement must never overwrite the shared HUD settings.
+    WindowGeometry placed_hub;
+    std::string placed_hub_owner;
     bool reset_layout_requested = false;
     std::string layout_notice;
     std::string backend_notice;
@@ -190,29 +252,109 @@ struct App {
     std::atomic<bool> force_locale_refresh{false};
     std::atomic<bool> open{false}, keep_visible{false}, play_through{false};
     std::atomic<bool> off{false}, has_hud{false}, has_pinned_hud{false}, has_solo_hud{false}, solo_show_main{false};
-    std::atomic<bool> has_toasts{false}, has_draws{false};
+    std::atomic<bool> has_toasts{false}, has_draws{false}, has_skin_hud{false};
     std::atomic<bool> has_interactive_solo{false}, close_solo_requested{false};
+    // When a pinned workspace is visible, the overlay key changes focus in
+    // place. The frame thread must never wait for the renderer to do this.
+    std::atomic<bool> pinned_solo_visible{false}, hidden_pins{false}, toggle_pin_visibility_requested{false};
+    std::set<std::string> hidden_pinned_windows;
+    void forget_hidden_pins() noexcept {
+        hidden_pinned_windows.clear();
+        hidden_pins = false;
+    }
+    // Called with the model lock. Hiding is session-only. An input reset,
+    // a new window or a fresh hub visit discards the old restore target.
+    void toggle_pin_visibility() {
+        if (open) return;
+        if (pinned_solo_visible) {
+            hidden_pinned_windows = std::move(open_solo_owners);
+            open_solo_owners.clear();
+            hidden_pins = !hidden_pinned_windows.empty();
+        } else if (hidden_pins && open_solo_owners.empty()) {
+            for (const auto& owner : hidden_pinned_windows) {
+                if (is_owner_solo_effective(owner) && !is_default_ui_replaced(owner))
+                    open_solo_owners.insert(owner);
+            }
+            forget_hidden_pins();
+            force_refresh = true;
+        }
+        sync_surface_flags();
+        has_interactive_solo = false;
+        clear_input = true;
+    }
+    bool toggle_pinned_focus() noexcept {
+        if (open || !pinned_solo_visible || close_solo_requested) return false;
+        has_interactive_solo = !has_interactive_solo.load();
+        clear_input = true;
+        if (has_interactive_solo) {
+            force_refresh = true;
+            force_locale_refresh = true;
+        } else {
+            capturing_hotkey = false;
+            capture_is_overlay_toggle = false;
+        }
+        return true;
+    }
     bool is_interactive() const noexcept {
-        return (open.load(std::memory_order_relaxed) && !play_through.load(std::memory_order_relaxed)) ||
-               has_interactive_solo.load(std::memory_order_relaxed) ||
-               custom_ui.has_interactive_surface();
+        const bool editing = open.load(std::memory_order_relaxed)
+            ? !play_through.load(std::memory_order_relaxed)
+            : has_interactive_solo.load(std::memory_order_relaxed);
+        return editing || custom_ui.has_interactive_surface();
+    }
+    bool is_default_ui_replaced(std::string_view owner) const {
+        if (owner.empty()) return false;
+        if (const auto skin = ui_skins.find(owner); skin && skin->enabled && skin->window.replace_default_ui) {
+            return true;
+        }
+        return custom_ui.owner_replaces_default_ui(owner);
+    }
+    bool is_owner_solo_effective(std::string_view owner) const {
+        const std::string id(owner);
+        if (hub_owners.count(id)) return false;
+        if (solo_owners.count(id)) return true;
+        const auto skin = ui_skins.find(owner);
+        return skin && skin->enabled && skin->window.mode == UiSkinWindowMode::Solo;
     }
     void sync_surface_flags() noexcept {
-        const bool solo_open = !open_solo_owners.empty();
-        has_interactive_solo.store(solo_open, std::memory_order_relaxed);
-        bool any_pop = solo_open;
-        if (!any_pop && !popout_owners.empty()) {
-            for (const auto& sp : model.script_panels) {
-                if (popout_owners.count(sp.owner)) { any_pop = true; break; }
+        if (hidden_pins && (open || !open_solo_owners.empty())) forget_hidden_pins();
+        bool solo_open = false, solo_input = false, pinned = false;
+        try {
+            for (const auto& o : open_solo_owners) {
+                if (is_default_ui_replaced(o)) continue;
+                solo_open = true;
+                if (play_owners.count(o)) pinned = true;
+                else solo_input = true;
             }
-            if (!any_pop) {
-                for (const auto& np : model.native_panels) {
-                    if (popout_owners.count(np.owner)) { any_pop = true; break; }
+            if (!solo_open && open.load(std::memory_order_relaxed)) {
+                for (const auto& sp : model.script_panels) {
+                    if (hub_owners.count(sp.owner) || skin_solo_dismissed.count(sp.owner) || is_default_ui_replaced(sp.owner)) continue;
+                    if (const auto skin = ui_skins.find(sp.owner);
+                        skin && skin->enabled && skin->window.mode == UiSkinWindowMode::Solo) {
+                        solo_open = true;
+                        break;
+                    }
+                }
+                if (!solo_open) {
+                    for (const auto& np : model.native_panels) {
+                        if (hub_owners.count(np.owner) || skin_solo_dismissed.count(np.owner) || is_default_ui_replaced(np.owner)) continue;
+                        if (const auto skin = ui_skins.find(np.owner);
+                            skin && skin->enabled && skin->window.mode == UiSkinWindowMode::Solo) {
+                            solo_open = true;
+                            break;
+                        }
+                    }
                 }
             }
+            has_skin_hud.store(ui_skins.has_hud_decorations(), std::memory_order_relaxed);
+        } catch (...) {}
+        // Visibility continues to request frames during play without claiming game input.
+        // All visible windows share one cursor. Returning it to the game
+        // also makes other open drawers passive, without changing their pins.
+        if (!pinned_solo_visible.exchange(pinned) || !pinned) {
+            has_interactive_solo.store(!pinned && solo_input, std::memory_order_relaxed);
         }
-        has_hud.store(model_has_hud(model) || any_pop, std::memory_order_relaxed);
-        has_pinned_hud.store(model_has_pinned_hud(model) || any_pop, std::memory_order_relaxed);
+        has_hud.store(model_has_hud(model) || solo_open, std::memory_order_relaxed);
+        has_pinned_hud.store(model_has_pinned_hud(model) || solo_open, std::memory_order_relaxed);
         has_solo_hud.store(model_has_solo_hud(model), std::memory_order_relaxed);
     }
     std::atomic<bool> ui_hovered{false};
@@ -245,6 +387,16 @@ struct App {
     std::map<std::string, bool> expanded;
     std::map<std::string, std::pair<float, float>> hud_positions;
     std::map<std::string, std::pair<float, float>> hud_sizes;
+    // Updated under the existing UI lock. FRAME persists a settled size,
+    // never a minimized viewport or each intermediate resize event.
+    OverlayViewport viewport_candidate, saved_viewport;
+    std::chrono::steady_clock::time_point viewport_changed{};
+    void observe_viewport(int width, int height, unsigned dpi) {
+        const OverlayViewport next{width, height, static_cast<int>(dpi)};
+        if (!next.valid() || next == viewport_candidate) return;
+        viewport_candidate = next;
+        viewport_changed = std::chrono::steady_clock::now();
+    }
     bool hud_positions_dirty = false;
     std::chrono::steady_clock::time_point hud_positions_saved{};
     std::string hud_ini_path;
@@ -263,6 +415,16 @@ struct App {
     void init_native_ui();
     CustomUiStore custom_ui;
     void init_custom_ui();
+    UiSkinStore ui_skins;
+    struct DefaultPage {
+        std::shared_ptr<PlayerPage> content;
+        std::set<std::string> required;
+    };
+    std::map<std::string, DefaultPage> default_pages;
+    uint64_t last_skin_revision = 0;
+    std::set<std::string> skin_solo_dismissed;
+    std::map<std::string, uint64_t> skin_applied_geom_rev;
+    void sync_ui_skins_state() noexcept;
     struct CustomHotkeyBinding {
         std::string owner, doc_id, surface_id;
         uint64_t token = 0;
@@ -287,6 +449,9 @@ struct HudWindowSpec {
     bool resizable = false;
     bool no_title_bar = false;
     bool* open_flag = nullptr;
+    bool force_pos = false;
+    bool force_size = false;
+    bool mod_window = false;
 };
 void draw_hud_panels(App&, const WidgetsV1&,
                      bool (*begin_window)(const char* title, float alpha, float x, float y, bool interactive, float* out_x, float* out_y),
@@ -314,6 +479,13 @@ struct ForegroundDrawApi {
     void (*text_styled)(float x, float y, uint32_t color, float scale, uint8_t font_id, uint8_t text_style, const char* text) = nullptr;
 };
 void draw_script_primitives(const App&, const ForegroundDrawApi&);
+bool read_app_bound_widget(const App& a, const char* default_owner, const char* spec,
+                           BoundWidgetSnapshot& out);
+bool write_app_bound_widget(App& a, const char* default_owner, const char* spec,
+                            const BoundWidgetWrite& write);
+void hydrate_app_panels_from_dump(App& a,
+                                  const std::vector<bsx_lua_ui_panel_v6>& panels,
+                                  const std::map<uint64_t, std::map<uint64_t, std::vector<std::string>>>& lists);
 void record_ui(App&); // game thread builds the ReShade widget command snapshot
 void replay_ui(App&, const WidgetsV1&); // ReShade only renders and records input
 inline bool should_esc_close_overlay(bool menu_interactive, bool want_text_input,
@@ -329,7 +501,17 @@ inline void apply_esc_close(App& a) noexcept {
             a.open.store(false, std::memory_order_relaxed);
             a.play_through.store(false, std::memory_order_relaxed);
         }
+    } else if (a.pinned_solo_visible) {
+        a.has_interactive_solo = false;
     } else if (!a.open_solo_owners.empty() || a.has_interactive_solo.load(std::memory_order_relaxed)) {
+        try {
+            for (const auto& o : a.open_solo_owners) a.skin_solo_dismissed.insert(o);
+            for (const auto& s : a.ui_skins.snapshot_all()) {
+                if (s && s->enabled && s->window.mode == UiSkinWindowMode::Solo) {
+                    a.skin_solo_dismissed.insert(s->owner);
+                }
+            }
+        } catch (...) {}
         a.open_solo_owners.clear();
         a.sync_surface_flags();
     } else if (a.custom_ui.has_interactive_surface()) {

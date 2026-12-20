@@ -62,6 +62,7 @@ Plain F10 opens the [BSX Overlay](../overlay/README.md) when it is enabled. Exam
 | spellcraft_recipes | Alt+1, Alt+2, Alt+3, Alt+4, Alt+5 | Cast Fireball Arc, Chain Lightning Tether, Frost Ricochet, Meteor Ground Zone or Holy Orbit Ward, respectively |
 | horse_display_limit | Ctrl+Numpad9 | Older horse stamina display record edit (native hook rule) |
 | camera_gamepad_studio | none (overlay panel) | Live TPS camera rig, shoulder offset, sway, and gamepad right-stick tuning (`lua_api` 9) |
+| [custom_ui_showcase](examples/custom_ui_showcase/README.md) | Ctrl+Alt+U / Ctrl+Alt+R | Open the sample controls or quick actions wheel. All surfaces start hidden. |
 | adaptive_hud_demo | Overlay | Cutscene letterbox toggle/scale and HUD element show/hide with pause/unload auto-revert (`lua_api` 9) |
 | havok_physics_ragdoll_blood | Overlay | 6-tab Havok physics, destruction, ragdoll, blood, combat, test arena & profile studio (`lua_api` 9) |
 | [action_inspector](examples/action_inspector) | none | Experimental API 10 reference example: logs layer transitions and separate player hit observations ([API 10](../../docs/guides/BSX_ABILITIES.md)) |

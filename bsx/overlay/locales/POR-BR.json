@@ -11,7 +11,7 @@
     "nav.log": "21e49eb2",
     "nav.all": "a52ace42",
     "nav.all_view": "c901d974",
-    "top.playing_badge": "42f403ee",
+    "top.playing_badge": "b779592c",
     "top.play_btn": "50a3f8a8",
     "top.play_tip": "49e47178",
     "top.pinned": "f20c8794",
@@ -205,7 +205,13 @@
     "hotkeys.conflict_badge": "bf92555f",
     "hotkeys.conflict_tip": "75f2d5d6",
     "hotkeys.mod_invalid": "544ba5a8",
-    "hotkeys.none_match": "a8ec6cda"
+    "hotkeys.none_match": "a8ec6cda",
+    "nav.advanced": "9f088dbe",
+    "nav.player": "64aee8c6",
+    "mods.open_page": "ed077f3d",
+    "mods.hide_page": "ac20a57b",
+    "mods.options": "98c0ff8a",
+    "mods.bind_key": "ef3f5505"
   },
   "window.title": "CDAL / BSX",
   "banner.fg_warning": "A geração de quadros está ativada: o Overlay pode piscar; desative-a para usar o Overlay",
@@ -218,7 +224,7 @@
   "nav.log": "Log",
   "nav.all": "Todos",
   "nav.all_view": "Ver tudo",
-  "top.playing_badge": "[JOGANDO | {key}: Editar | Shift+{key}: Ocultar]",
+  "top.playing_badge": "JOGANDO     {key}  Editar     Shift+{key}  Ocultar",
   "top.play_btn": "Jogar ({key})",
   "top.play_tip": "Devolve mouse e teclado ao jogo mantendo o menu visível.",
   "top.pinned": "Fixado",
@@ -412,5 +418,11 @@
   "hotkeys.conflict_badge": "[Conflito]",
   "hotkeys.conflict_tip": "Compartilhado com: {others}",
   "hotkeys.mod_invalid": "Tecla não suportada. Pressione uma tecla de teclado ou mouse (Backspace limpa).",
-  "hotkeys.none_match": "(nenhum atalho ou mod correspondente)"
+  "hotkeys.none_match": "(nenhum atalho ou mod correspondente)",
+  "nav.advanced": "Avançado",
+  "nav.player": "Jogador",
+  "mods.open_page": "Abrir",
+  "mods.hide_page": "Ocultar",
+  "mods.options": "Configurações do mod",
+  "mods.bind_key": "Definir atalho"
 }

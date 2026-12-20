@@ -11,7 +11,7 @@
     "nav.log": "21e49eb2",
     "nav.all": "a52ace42",
     "nav.all_view": "c901d974",
-    "top.playing_badge": "42f403ee",
+    "top.playing_badge": "b779592c",
     "top.play_btn": "50a3f8a8",
     "top.play_tip": "49e47178",
     "top.pinned": "f20c8794",
@@ -205,7 +205,13 @@
     "hotkeys.conflict_badge": "bf92555f",
     "hotkeys.conflict_tip": "75f2d5d6",
     "hotkeys.mod_invalid": "544ba5a8",
-    "hotkeys.none_match": "a8ec6cda"
+    "hotkeys.none_match": "a8ec6cda",
+    "nav.advanced": "9f088dbe",
+    "nav.player": "64aee8c6",
+    "mods.open_page": "ed077f3d",
+    "mods.hide_page": "ac20a57b",
+    "mods.options": "98c0ff8a",
+    "mods.bind_key": "ef3f5505"
   },
   "window.title": "CDAL / BSX",
   "banner.fg_warning": "帧生成已开启: 覆盖层可能闪烁，请关闭帧生成以使用覆盖层",
@@ -218,7 +224,7 @@
   "nav.log": "日志",
   "nav.all": "全部",
   "nav.all_view": "全部视图",
-  "top.playing_badge": "[游玩中 | {key}: 编辑 | Shift+{key}: 隐藏]",
+  "top.playing_badge": "游玩中     {key}  编辑     Shift+{key}  隐藏",
   "top.play_btn": "游玩 ({key})",
   "top.play_tip": "保持菜单可见，并将鼠标和键盘控制权交还给游戏。",
   "top.pinned": "已置顶",
@@ -412,5 +418,11 @@
   "hotkeys.conflict_badge": "[冲突]",
   "hotkeys.conflict_tip": "与以下项冲突: {others}",
   "hotkeys.mod_invalid": "不支持的按键。请按键盘或鼠标按键（Backspace 清除）。",
-  "hotkeys.none_match": "(没有匹配的快捷键或模组)"
+  "hotkeys.none_match": "(没有匹配的快捷键或模组)",
+  "nav.advanced": "高级",
+  "nav.player": "玩家",
+  "mods.open_page": "打开",
+  "mods.hide_page": "隐藏",
+  "mods.options": "模组设置",
+  "mods.bind_key": "设置快捷键"
 }

@@ -488,10 +488,13 @@ void custom_ui_test(const fs::path& root) {
             std::lock_guard<std::mutex> lock(cui.mu);
             auto* d = cui.find_doc_locked("custom_ui_showcase", "showcase");
             CHECK(d != nullptr);
-            CHECK(d->surfaces["studio_drawer"] == true);
-            CHECK(d->surfaces["telemetry_ring_hud"] == true);
-            CHECK(d->surfaces["quick_wheel"] == false);
+            CHECK(!d->surfaces.at("studio_drawer"));
+            CHECK(!d->surfaces.at("telemetry_ring_hud"));
+            CHECK(!d->surfaces.at("quick_wheel"));
+            CHECK(d->last_state.find("\"hud_enabled\":false") != std::string::npos);
             CHECK(d->last_state.find("\"Balanced\"") != std::string::npos);
+            cui.events.push_back({"custom_ui_showcase", "showcase", "quick_wheel", "action_wheel", "select",
+                                  R"({"action":"toggle_hud"})", false});
             cui.events.push_back({"custom_ui_showcase", "showcase", "quick_wheel", "action_wheel", "select",
                                   R"({"action":"mode_cinematic"})", false});
             cui.events.push_back({"custom_ui_showcase", "showcase", "studio_drawer", "offset_pad", "xy",
@@ -504,6 +507,17 @@ void custom_ui_test(const fs::path& root) {
             auto* d = cui.find_doc_locked("custom_ui_showcase", "showcase");
             CHECK(d && d->last_state.find("\"Cinematic\"") != std::string::npos);
             CHECK(d->last_state.find("\"pad_x\":0.5") != std::string::npos);
+            CHECK(d->surfaces.at("telemetry_ring_hud"));
+            CHECK(d->last_state.find("\"hud_enabled\":true") != std::string::npos);
+            cui.events.push_back({"custom_ui_showcase", "showcase", "studio_drawer", "btn_reset", "click",
+                                  R"({"action":"reset_state"})", false});
+        }
+        fake.frame(3);
+        {
+            std::lock_guard<std::mutex> lock(cui.mu);
+            auto* d = cui.find_doc_locked("custom_ui_showcase", "showcase");
+            CHECK(d && !d->surfaces.at("telemetry_ring_hud"));
+            CHECK(d->last_state.find("\"hud_enabled\":false") != std::string::npos);
         }
     }
 

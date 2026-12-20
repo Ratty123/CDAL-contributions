@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-CDAL-BSX-Source-Available-1.0
 #include "overlay.hpp"
 #include "custom_ui_renderer.hpp"
+#include "player_page.hpp"
+#include "hub_chrome.hpp"
 #include "bidi_arabic.hpp"
 #include "font_atlas.hpp"
 #include "hotkey_capture.hpp"
@@ -100,6 +102,7 @@ std::string module_name(uintptr_t address) {
     return slash == std::string::npos ? name : name.substr(slash + 1);
 }
 thread_local Renderer* active_dx12_renderer = nullptr;
+thread_local SkinRenderEnv tls_dx12_skin_env{};
 thread_local bool g_reset_hud_pos = false;
 thread_local float g_hud_vw = 1920.0f, g_hud_vh = 1080.0f;
 thread_local bool clamp_item_widths = false;
@@ -229,6 +232,7 @@ struct Renderer {
     std::vector<CustomDx12Texture> custom_ui_textures;
     std::vector<std::string> pending_custom_texture_uploads;
     CustomUiRenderer custom_ui_renderer;
+    PlayerPageHost page_host;
     ImGui_ImplDX12_InitInfo make_dx12_init_info(int num_frames, DXGI_FORMAT rtv_format) noexcept {
         ImGui_ImplDX12_InitInfo info{};
         info.Device = device.Get();
@@ -1218,6 +1222,7 @@ struct Renderer {
         const bool fresh_draws_active = (chain || ever_initialized) && has_active_draws(a.api);
         if (fresh_draws_active) a.has_draws.store(true, std::memory_order_relaxed);
         const bool overlay_active = a.open.load() || a.has_hud.load() || a.custom_ui.has_visible_surface() ||
+            a.has_skin_hud.load(std::memory_order_relaxed) ||
             ((chain || ever_initialized) && (a.has_toasts.load() || a.has_draws.load() || fresh_draws_active));
         if (!chain && !overlay_active) return; // discovery never creates overlay GPU objects; wait for F10 or HUD
         ComPtr<IDXGISwapChain3> live;
@@ -1262,7 +1267,8 @@ struct Renderer {
         }
         sync_lua_textures();
         const bool still_active = a.open.load() || a.has_hud.load() || a.has_toasts.load() ||
-                                  a.has_draws.load() || a.custom_ui.has_visible_surface();
+                                  a.has_draws.load() || a.custom_ui.has_visible_surface() ||
+                                  a.has_skin_hud.load(std::memory_order_relaxed);
         if (!draw_ready || !still_active) return;
         if (flags & DXGI_PRESENT_DO_NOT_WAIT) { stop("off: nonblocking Present cannot guarantee continuous overlay submission"); return; }
         Context current(context);
@@ -1375,7 +1381,9 @@ struct Renderer {
         if (rect.right > 64 && rect.bottom > 64) {
             set_draw_viewport(a.api, vw, vh);
         }
-        const float ui_scale = resolve_ui_scale(a.config.ui_scale_pct, get_window_dpi_safe(window), vh);
+        const auto viewport_dpi = get_window_dpi_safe(window);
+        a.observe_viewport(rect.right, rect.bottom, viewport_dpi);
+        const float ui_scale = resolve_ui_scale(a.config.ui_scale_pct, viewport_dpi, vh);
         a.current_ui_scale = ui_scale;
         const int wanted_alpha = std::clamp(a.config.overlay_alpha, 50, 100);
         if (a.style_dirty.exchange(false, std::memory_order_acq_rel) ||
@@ -1407,6 +1415,7 @@ struct Renderer {
         const bool want_draws = a.has_draws.load();
         const bool want_solo_bar = solo_hide_main && menu_interactive;
         const bool want_custom = a.custom_ui.has_visible_surface();
+        const bool want_skin_hud = a.has_skin_hud.load(std::memory_order_relaxed);
         if (rect.right > 64 && rect.bottom > 64) {
             a.last_viewport_w = float(rect.right);
             a.last_viewport_h = float(rect.bottom);
@@ -1433,8 +1442,23 @@ struct Renderer {
                                os_cursor_visible, has_os_pos, float(pt.x), float(pt.y));
         }
         ImGui::NewFrame();
-        if (show_main_window || want_solo_bar || want_hud || want_toasts || want_draws || want_custom) {
-            const WidgetsV1 ui{
+        forward_nested_wheel();
+        if (show_main_window || want_solo_bar || want_hud || want_toasts || want_draws || want_custom || want_skin_hud) {
+            tls_dx12_skin_env.skins_dir = a.ui_skins.skins_dir();
+            tls_dx12_skin_env.ui_scale = ui_scale;
+            tls_dx12_skin_env.menu_open = menu_open;
+            tls_dx12_skin_env.user = this;
+            tls_dx12_skin_env.resolve_font = [](void* u, const char* key) {
+                return static_cast<Renderer*>(u)->resolve_custom_font(key);
+            };
+            tls_dx12_skin_env.resolve_texture = [](void* u, const char* path) -> CustomUiTextureRef {
+                return static_cast<Renderer*>(u)->find_or_queue_custom_texture(path);
+            };
+            if (want_skin_hud) {
+                draw_all_skin_hud_decorations(ImGui::GetBackgroundDrawList(), a.ui_skins, tls_dx12_skin_env,
+                                              vw > 0.0f ? vw : 1920.0f, vh > 0.0f ? vh : 1080.0f);
+            }
+            WidgetsV1 ui{
                 [](const char* text) { ImGui::TextUnformatted(shape_imgui_text(text).c_str()); },
                 [] { ImGui::Separator(); },
                 [](const char* label) { return ImGui::CollapsingHeader(shape_imgui_label(label).c_str(), ImGuiTreeNodeFlags_DefaultOpen); },
@@ -1562,7 +1586,57 @@ struct Renderer {
                         }
                     }
                     return ok;
-                }};
+                },
+                [](int idx, float val) { ImGui::PushStyleVar(map_overlay_style_var(idx), val); },
+                [](int idx, float x, float y) { ImGui::PushStyleVar(map_overlay_style_var(idx), ImVec2(x, y)); },
+                [](int count) { if (count > 0) ImGui::PopStyleVar(count); },
+                [](float scale) { ImGui::SetWindowFontScale(scale > 0.0f ? scale : 1.0f); },
+                [](const char* label, float w, float h) { return ImGui::Button(shape_imgui_label(label).c_str(), ImVec2(w, h)); },
+                [](float frac, float w, float h, const char* ov) {
+                    const auto s = shape_imgui_text(ov);
+                    ImGui::ProgressBar(frac, ImVec2(w, h), (ov && ov[0]) ? s.c_str() : nullptr);
+                },
+                [](float h) {
+                    const float font_h = ImGui::GetFontSize();
+                    const float pad_y = (std::max)(2.0f, (h - font_h) * 0.5f);
+                    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(ImGui::GetStyle().FramePadding.x, pad_y));
+                },
+                [] { ImGui::PopStyleVar(1); },
+                [](const UiSkin* skin) {
+                    if (!skin) return;
+                    ImDrawList* dl = ImGui::GetWindowDrawList();
+                    if (!dl) return;
+                    ImVec2 p0 = dl->GetClipRectMin();
+                    ImVec2 p1 = dl->GetClipRectMax();
+                    if (p1.x <= p0.x + 1.0f || p1.y <= p0.y + 1.0f) {
+                        p0 = ImGui::GetWindowPos();
+                        const ImVec2 wsz = ImGui::GetWindowSize();
+                        p1 = ImVec2(p0.x + wsz.x, p0.y + wsz.y);
+                    }
+                    const float rad = skin->style.radius.value_or(0.0f) * tls_dx12_skin_env.ui_scale;
+                    draw_skin_backdrop(dl, *skin, tls_dx12_skin_env, p0, p1, rad);
+                },
+                [](const UiSkin* skin) -> bool {
+                    if (!skin) return false;
+                    return draw_skin_header_image(*skin, tls_dx12_skin_env, ImGui::GetContentRegionAvail().x);
+                },
+                [](const UiSkin* skin, UiSkinDecoLayer layer) {
+                    if (!skin) return;
+                    ImDrawList* dl = ImGui::GetWindowDrawList();
+                    if (!dl) return;
+                    ImVec2 p0 = dl->GetClipRectMin();
+                    ImVec2 p1 = dl->GetClipRectMax();
+                    if (p1.x <= p0.x + 1.0f || p1.y <= p0.y + 1.0f) {
+                        p0 = ImGui::GetWindowPos();
+                        const ImVec2 wsz = ImGui::GetWindowSize();
+                        p1 = ImVec2(p0.x + wsz.x, p0.y + wsz.y);
+                    }
+                    draw_skin_decorations(dl, *skin, layer, tls_dx12_skin_env, p0, p1);
+                },
+                draw_player_header};
+            install_player_controls(ui);
+            ui.title_font = draw_fonts[BSX_LUA_FONT_CLEAN];
+            page_host.attach(ui, tls_dx12_skin_env);
             const bool was_capturing = a.capturing_hotkey;
             const bool reset_now = !from_present && a.reset_layout_requested;
             if (reset_now) a.reset_layout_requested = false;
@@ -1574,17 +1648,11 @@ struct Renderer {
                 const ImGuiWindowFlags win_flags = menu_play
                     ? (ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoFocusOnAppearing)
                     : 0;
-                const WindowGeometry geom = reset_now
-                    ? default_window_geometry(vw, vh, ui_scale)
-                    : clamp_window_geometry(a.window_geometry, vw, vh, ui_scale);
-                const ImGuiCond geom_cond = reset_now ? ImGuiCond_Always : ImGuiCond_FirstUseEver;
-                ImGui::SetNextWindowPos(ImVec2(geom.x, geom.y), geom_cond);
-                ImGui::SetNextWindowSize(ImVec2(geom.w, geom.h), geom_cond);
                 ImGui::SetNextWindowBgAlpha(bg_alpha);
-                const std::string raw_title = std::string(tr(a.locale.display_index, StrId::WindowTitle)) + "###BSX status";
-                const auto win_title = shape_imgui_label(raw_title.c_str());
-                if (ImGui::Begin(win_title.c_str(), menu_play ? nullptr : &open, win_flags)) {
-                    if (menu_interactive) {
+                const HubChrome chrome(a);
+                const bool placed = chrome.position(a, vw, vh, ui_scale, reset_now);
+                if (chrome.begin(a, menu_play ? nullptr : &open, win_flags)) {
+                    if (menu_interactive && !placed) {
                         const ImVec2 pos = ImGui::GetWindowPos();
                         const ImVec2 sz = ImGui::GetWindowSize();
                         if (std::isfinite(pos.x) && std::isfinite(pos.y) && std::isfinite(sz.x) && std::isfinite(sz.y) &&
@@ -1600,7 +1668,7 @@ struct Renderer {
                             }
                         }
                     }
-                    draw_cdal_brand_header(ui_scale, a.model.versions.c_str());
+                    chrome.header(a, ui_scale);
                     ScopedItemWidthClamp clamp(true);
                     contents(a, ui);
                 }
@@ -1652,7 +1720,8 @@ struct Renderer {
                 auto begin_hud_v2 = [](const HudWindowSpec& spec, float* out_x, float* out_y,
                                        float* out_w, float* out_h) -> bool {
                     ImGui::SetNextWindowBgAlpha(spec.alpha);
-                    const ImGuiCond pcond = g_reset_hud_pos ? ImGuiCond_Always : ImGuiCond_FirstUseEver;
+                    const ImGuiCond pcond = (g_reset_hud_pos || spec.force_pos) ? ImGuiCond_Always : ImGuiCond_FirstUseEver;
+                    const ImGuiCond scond = (g_reset_hud_pos || spec.force_size) ? ImGuiCond_Always : ImGuiCond_FirstUseEver;
                     const float safe_x = spec.x >= 0.0f ? (std::min)(spec.x, (std::max)(0.0f, g_hud_vw - 80.0f)) : 24.0f;
                     const float safe_y = spec.y >= 0.0f ? (std::min)(spec.y, (std::max)(0.0f, g_hud_vh - 48.0f)) : 24.0f;
                     ImGui::SetNextWindowPos(ImVec2(safe_x, safe_y), pcond);
@@ -1662,14 +1731,16 @@ struct Renderer {
                         const float req_h = spec.h > 0.0f ? spec.h : 320.0f;
                         const float cw = (std::min)(req_w, g_hud_vw > 0.0f ? g_hud_vw : req_w);
                         const float ch = (std::min)(req_h, g_hud_vh > 0.0f ? g_hud_vh : req_h);
-                        ImGui::SetNextWindowSize(ImVec2(cw, ch), pcond);
+                        ImGui::SetNextWindowSize(ImVec2(cw, ch), scond);
                     }
                     ImGuiWindowFlags flags = ImGuiWindowFlags_NoFocusOnAppearing;
                     if (spec.no_title_bar) flags |= ImGuiWindowFlags_NoTitleBar;
+                    if (spec.mod_window) flags |= ImGuiWindowFlags_NoCollapse;
                     if (!spec.interactive) {
-                        flags |= ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
+                        if (!spec.mod_window) flags |= ImGuiWindowFlags_NoTitleBar;
+                        flags |= ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
                                  ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoNav;
-                    } else if (!spec.resizable && !explicit_size) {
+                    } else if (!spec.resizable) {
                         flags |= ImGuiWindowFlags_NoResize;
                     }
                     if (!spec.resizable && !explicit_size) {
@@ -1850,6 +1921,14 @@ struct Renderer {
                 env.resolve_texture = [](void* u, const char* path) -> CustomUiTextureRef {
                     return static_cast<Renderer*>(u)->find_or_queue_custom_texture(path);
                 };
+                env.read_bound_widget = [](void* u, const char* def_owner, const char* spec,
+                                           BoundWidgetSnapshot& out) -> bool {
+                    return read_app_bound_widget(static_cast<Renderer*>(u)->a, def_owner, spec, out);
+                };
+                env.write_bound_widget = [](void* u, const char* def_owner, const char* spec,
+                                            const BoundWidgetWrite& wr) -> bool {
+                    return write_app_bound_widget(static_cast<Renderer*>(u)->a, def_owner, spec, wr);
+                };
                 custom_ui_renderer.render(a.custom_ui, env);
             }
         }
@@ -1867,7 +1946,7 @@ struct Renderer {
                                                     ImGui::IsAnyItemHovered() || ImGui::IsAnyItemActive());
             a.publish_pointer(io.MousePos.x, io.MousePos.y, io.MouseDown, ui_hov);
         }
-        ImGui::Render(); draw_ready = show_main_window || want_solo_bar || want_hud || want_toasts || want_draws || a.custom_ui.has_visible_surface();
+        ImGui::Render(); draw_ready = show_main_window || want_solo_bar || want_hud || want_toasts || want_draws || a.custom_ui.has_visible_surface() || a.has_skin_hud.load(std::memory_order_relaxed);
     }
     bool input(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam, intptr_t& result) {
         try {

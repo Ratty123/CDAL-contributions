@@ -4,142 +4,233 @@
   "title": "{{NAME}}",
   "theme": {
     "preset": "cdal_dark",
-    "bg": "#0D1015F5",
-    "bg_gradient_end": "#11151BF7",
-    "surface": "#171B22F5",
-    "accent": "#F04B60FF",
-    "accent_secondary": "#D7263DFF",
-    "text": "#F1F2F4FF",
-    "text_muted": "#A0A7B2FF",
-    "border": "#2A2F38FF",
+    "bg": "#111215FF",
+    "surface": "#1B1D22FF",
+    "accent": "#FF5B72FF",
+    "accent_secondary": "#FF5B72FF",
+    "text": "#F6F7F9FF",
+    "text_muted": "#A9ACB5FF",
+    "border": "#2C2F36FF",
     "border_width": 1,
-    "radius": 4,
+    "radius": 18,
     "shadow_alpha": 0,
     "shadow_size": 0,
-    "padding": 14,
-    "spacing": 10,
+    "padding": 20,
+    "spacing": 12,
     "font": "",
     "font_size": 14
   },
   "fonts": [],
+  "state": {
+    "enabled": true,
+    "profile": "Balanced",
+    "intensity": 72
+  },
   "surfaces": [
     {
       "id": "main_drawer",
-      "kind": "drawer",
+      "kind": "card",
       "title": "{{NAME}}",
       "anchor": "center_right",
       "x": -20,
       "y": 0,
-      "w": 360,
-      "h": 440,
-      "draggable": true,
-      "resizable": true,
-      "interactive": true,
-      "closable": true,
-      "show_title_bar": true,
-      "hotkey": "f8",
-      "animation": {
-        "enter": "slide_right",
-        "duration_ms": 200
-      },
-      "children": [
-        {
-          "id": "card_controls",
-          "kind": "card",
-          "title": "Controls",
-          "children": [
-            {
-              "id": "tgl_enabled",
-              "kind": "toggle",
-              "label": "Enable HUD Gauge",
-              "bind": "enabled",
-              "default_value": true
-            },
-            {
-              "id": "sld_intensity",
-              "kind": "slider",
-              "label": "Intensity",
-              "bind": "intensity",
-              "min": 0,
-              "max": 100,
-              "step": 1,
-              "format": "%.0f%%",
-              "default_value": 72
-            },
-            {
-              "id": "seg_profile",
-              "kind": "segmented",
-              "label": "Profile",
-              "bind": "profile",
-              "options": ["Balanced", "Cinematic", "Minimal"],
-              "default_value": "Balanced"
-            }
-          ]
-        },
-        {
-          "id": "div_footer",
-          "kind": "divider"
-        },
-        {
-          "id": "row_actions",
-          "kind": "row",
-          "spacing": 8,
-          "children": [
-            {
-              "id": "btn_apply",
-              "kind": "button",
-              "label": "Apply",
-              "variant": "primary",
-              "action": "apply",
-              "flex": 1
-            },
-            {
-              "id": "btn_reset",
-              "kind": "button",
-              "label": "Reset",
-              "variant": "ghost",
-              "action": "reset"
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "status_hud",
-      "kind": "hud",
-      "title": "{{NAME}} HUD",
-      "anchor": "bottom_right",
-      "x": -28,
-      "y": -28,
-      "w": 132,
-      "h": 132,
+      "w": 454,
+      "h": 294,
       "draggable": true,
       "resizable": false,
-      "interactive": false,
+      "interactive": true,
       "closable": false,
       "show_title_bar": false,
-      "visible_when": "state.enabled",
+      "hotkey": "f8",
       "animation": {
-        "enter": "fade",
-        "duration_ms": 160
+        "enter": "none",
+        "duration_ms": 0
       },
       "children": [
         {
-          "id": "ring_intensity",
-          "kind": "ring",
-          "label": "Power",
+          "id": "tuning",
+          "kind": "icon",
+          "x": 0,
+          "y": 3,
+          "w": 22,
+          "h": 22,
+          "icon": "tune",
+          "icon_size": 26,
+          "fill": "#FF5B72FF",
+          "floating": true
+        },
+        {
+          "id": "name",
+          "kind": "label",
+          "x": 32,
+          "y": 0,
+          "w": 246,
+          "h": 28,
+          "text": "{{NAME}}",
+          "style": {
+            "font_size": 24,
+            "color": "#FAFAFCFF",
+            "text_align": "left",
+            "font": "clean",
+            "text_overflow": "shrink"
+          },
+          "floating": true
+        },
+        {
+          "kind": "toggle",
+          "id": "tgl_enabled",
+          "bind": "enabled",
+          "label": "Enabled",
+          "default_value": true,
+          "h": 26,
+          "style": {
+            "radius": 14,
+            "surface": "#383B44FF",
+            "accent": "#FF5B72FF",
+            "accent_secondary": "#FF5B72FF",
+            "font_size": 17
+          },
+          "x": 300,
+          "y": 1,
+          "w": 114,
+          "floating": true,
+          "switch_w": 39,
+          "switch_h": 22,
+          "switch_style": "pill"
+        },
+        {
+          "id": "panel",
+          "kind": "shape",
+          "x": 0,
+          "y": 46,
+          "w": 414,
+          "h": 146,
+          "floating": true,
+          "shape_kind": "rect",
+          "fill": "#1B1D22FF",
+          "stroke": "#2E3039FF",
+          "stroke_width": 1,
+          "style": {
+            "radius": 14
+          }
+        },
+        {
+          "kind": "slider",
+          "id": "sld_intensity",
+          "label": "Strength",
           "bind": "intensity",
           "min": 0,
           "max": 100,
-          "value": 72,
-          "start_angle": -135,
-          "end_angle": 135,
-          "radius": 44,
-          "thickness": 8,
-          "glow": true,
-          "show_value": true
+          "step": 1,
+          "default_value": 72,
+          "fill_color": "#FF5B72FF",
+          "fill_gradient_end": "#FF5B72FF",
+          "track_color": "#383B44FF",
+          "show_value": true,
+          "format": "%.0f%%",
+          "thumb": "line",
+          "thumb_size": 6,
+          "track_size": 16,
+          "style": {
+            "border_width": 0,
+            "radius": 6,
+            "font_size": 17,
+            "text_muted": "#CED1D8FF"
+          },
+          "x": 16,
+          "y": 61,
+          "w": 382,
+          "floating": true,
+          "h": 54,
+          "track_style": "ruler",
+          "segments": 51,
+          "disabled_when": "state.enabled == false"
+        },
+        {
+          "id": "seg_profile",
+          "kind": "segmented",
+          "x": 16,
+          "y": 133,
+          "w": 382,
+          "h": 40,
+          "bind": "profile",
+          "label": "",
+          "options": [
+            "Balanced",
+            "Cinematic",
+            "Minimal"
+          ],
+          "style": {
+            "radius": 15,
+            "accent": "#F6F7F9FF",
+            "accent_secondary": "#F6F7F9FF",
+            "color": "#0C0D0FFF",
+            "text_muted": "#A9ACB5FF",
+            "border": "#25272DFF",
+            "surface": "#25272DFF",
+            "border_width": 0
+          },
+          "layer_name": "Profile",
+          "floating": true,
+          "disabled_when": "state.enabled == false"
+        },
+        {
+          "kind": "button",
+          "id": "btn_reset",
+          "label": "Reset",
+          "variant": "secondary",
+          "h": 43,
+          "style": {
+            "edge": "round",
+            "radius": 11,
+            "bg": "#292B32FF",
+            "color": "#F5F6F8FF",
+            "border_width": 0,
+            "hover_bg": "#353943FF",
+            "pressed_bg": "#17191DFF",
+            "font_size": 17,
+            "selected_bg": "#F5F6F8FF",
+            "selected_color": "#111215FF"
+          },
+          "x": 0,
+          "y": 211,
+          "w": 159,
+          "floating": true,
+          "icon": "reset",
+          "icon_size": 17,
+          "action": "reset",
+          "set_state": {
+            "enabled": true,
+            "profile": "Balanced",
+            "intensity": 72
+          }
+        },
+        {
+          "kind": "button",
+          "id": "btn_apply",
+          "label": "Apply",
+          "variant": "primary",
+          "h": 43,
+          "style": {
+            "radius": 10,
+            "bg": "#F5F6F8FF",
+            "border_width": 0,
+            "color": "#101114FF",
+            "font_size": 17,
+            "hover_bg": "#D7DAE3FF",
+            "pressed_bg": "#C3C7CFFF"
+          },
+          "x": 170,
+          "y": 211,
+          "w": 244,
+          "floating": true,
+          "icon": "check",
+          "icon_size": 17,
+          "action": "apply",
+          "disabled_when": "state.enabled == false"
         }
-      ]
+      ],
+      "visible": true
     }
   ]
 }

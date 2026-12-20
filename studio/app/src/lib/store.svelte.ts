@@ -2,7 +2,7 @@
 import { LANGUAGES, setLanguage, t, tn } from "./i18n.svelte";
 import { api, logEvent, pickFile, type CatalogInfo, type CheckReport, type Doctor, type Finding, type Inspection, type Plan, type PlayerAction, type PlayerOutcome, type PlayerStatus, type PlayerStep, type ScanResult, type ScriptDropPreview, type Settings } from "./api";
 
-export type Page = "player" | "player-status" | "player-files" | "home" | "setup" | "start" | "scripter" | "inspector" | "map" | "check" | "ship" | "ids" | "log" | "lastrun" | "settings";
+export type Page = "player" | "player-status" | "player-files" | "home" | "setup" | "start" | "scripter" | "uidesigner" | "inspector" | "map" | "check" | "ship" | "ids" | "log" | "lastrun" | "settings";
 
 export interface PendingFlowSeed {
   kind: "give_item" | "teleport" | "event_trigger";
@@ -63,7 +63,7 @@ export const UAL_RELEASES_URL = "https://github.com/ThirteenAG/Ultimate-ASI-Load
 /** The pages the player's side has. */
 export const PLAYER_PAGES: Page[] = ["player", "player-status", "player-files", "lastrun", "settings"];
 /** The pages basic mode shows in the sidebar. Advanced mode shows every page. */
-export const BASIC_PAGES: Page[] = ["home", "map", "check", "ship", "lastrun"];
+export const BASIC_PAGES: Page[] = ["home", "map", "check", "ship", "scripter", "uidesigner", "lastrun"];
 
 class Store {
   page = $state<Page>("home");
@@ -132,6 +132,8 @@ class Store {
   pendingTweakItemSeed = $state<PendingTweakItemSeed | null>(null);
   /** Installed BSX Lua script folder (and optional relative file) to open when switching to Lua Scripter. */
   pendingScriptOpen = $state<{ folder: string; file?: string } | null>(null);
+  /** Mod folder or owner ID to open when switching to the standalone UI Designer page. */
+  pendingUiDesignerMod = $state<string | null>(null);
   toasts = $state<{ id: number; text: string; kind: "ok" | "error" }[]>([]);
 
   /** Advanced mode shows every step, tool and detail; basic mode (the default) only the plain path. */
@@ -141,10 +143,14 @@ class Store {
 
   /** The player's side of the window. Opens in player view by default until the user switches to author tools. */
   get playerView(): boolean {
-    return this.settings.view !== "author";
+    return !this.directDesigner && this.settings.view !== "author";
   }
 
+  // A direct launch opens the author tools for this session only.
+  private directDesigner = $state(false);
+  designerWorkspace = $state(false);
   async setPlayerView(on: boolean) {
+    this.directDesigner = false;
     this.settings.view = on ? "player" : "author";
     this.page = on ? "player" : "home";
     await this.saveSettings();
@@ -420,6 +426,7 @@ class Store {
     } catch (e) {
       this.toast(t("Couldn't read Studio's settings, so it starts fresh: {error}", { error: String(e) }), "error");
     }
+    this.directDesigner = await api.bsxDesignerLaunch().catch(()=>false);
     if (this.playerView) this.page = "player";
     if (this.settings.language && !LANGUAGES.includes(this.settings.language)) {
       this.settings.language = null;
@@ -433,6 +440,12 @@ class Store {
     } catch (e) {
       this.fatal = t("Studio couldn't read its ID catalog: {error}", { error: String(e) });
       logEvent("error", this.fatal);
+      return;
+    }
+    if (this.directDesigner) {
+      this.designerWorkspace = true;
+      this.pendingUiDesignerMod = "@standalone";
+      this.page = "uidesigner";
       return;
     }
     // Pick up where the author left off: the last mod opens again (quietly skipped if it's gone).

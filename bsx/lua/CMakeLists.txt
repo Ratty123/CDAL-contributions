@@ -172,6 +172,11 @@ if(CDAL_BUILD_TESTS)
     set_tests_properties(bsx_lua_photo_studio_presets bsx_lua_photo_studio_session PROPERTIES TIMEOUT 20)
     set_tests_properties(bsx_lua_run_mock_crimson_frame PROPERTIES TIMEOUT 20
         PASS_REGULAR_EXPRESSION "crimson_frame \\(Crimson Frame\\): on")
+    add_test(NAME bsx_lua_dump_ui_crimson_frame COMMAND bsx_lua_run
+        "${CMAKE_CURRENT_SOURCE_DIR}/cookbook/crimson_frame" --mock-world --fast --seconds 0.2 --dump-ui-json)
+    set_tests_properties(bsx_lua_dump_ui_crimson_frame PROPERTIES TIMEOUT 20
+        PASS_REGULAR_EXPRESSION "BSX_UI_DUMP_JSON:\\{\"ok\":true,\"source\":\"offline\",\"panels\":\\[.*\"owner\":\"crimson_frame\".*\"title\":\"General & Camera\".*\"kind_name\":\"section\".*\"kind_name\":\"slider\".*\"kind_name\":\"button\".*\"kind_name\":\"combo\".*\"title\":\"Character & Pose\".*\"kind_name\":\"listbox\".*\\]\\}"
+        FAIL_REGULAR_EXPRESSION "\"kind_name\":\"hud_config\"")
     add_executable(bsx_lua_tests tests/host_tests.cpp tests/policy_registers.asm)
     target_link_libraries(bsx_lua_tests PRIVATE bsx_lua_host bsx_luajit_static bsx_lua_policy_detours)
     target_compile_options(bsx_lua_tests PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:${CDAL_WARNINGS}>" "$<$<COMPILE_LANGUAGE:CXX>:/bigobj>")

@@ -1376,6 +1376,7 @@ int main(int argc, char** argv) {
             u5_app.structured_ui = true;
             u5_app.open = true;
             u5_app.active_tab = 1;
+            u5_app.config.show_dev_tabs = true; // Include the advanced search width in this fixture.
             u5_app.model = snapshot(u5_api, c, "0.7.8", "1.0.test");
             u5_app.model.script_rows = {{"kit", "Kit", "on", true, false}};
             CHECK(u5_app.model.script_panels.size() == 1 && u5_app.model.script_panels[0].theme_mask != 0);
@@ -1463,13 +1464,17 @@ int main(int argc, char** argv) {
             static std::vector<bool> sb_chk_states;
             static int sb_chk_idx = 0;
             static bool toggle_all_off = true, toggle_chks = false;
+            static const char* mode_click = nullptr;
             sb_selectables.clear(); sb_tooltips.clear(); sb_chk_states.clear();
             sb_chk_idx = 0; toggle_all_off = true; toggle_chks = false;
             WidgetsV1 sb_widgets{
                 [](const char* t) { if (t) sb_tooltips.emplace_back(t); },
                 [] {}, [](const char*) { return true; },
                 [](char*, size_t) { return false; },
-                [](const char* lbl) { return toggle_all_off && lbl && label_text(lbl) == "All Off"; },
+                [](const char* lbl) {
+                    if (mode_click) return lbl && label_text(lbl) == mode_click;
+                    return toggle_all_off && lbl && label_text(lbl) == "All Off";
+                },
                 [](const char* lbl, bool* v) {
                     if (lbl && std::strcmp(lbl, "##mod_en") == 0 && v) {
                         sb_chk_states.push_back(*v);
@@ -1493,6 +1498,22 @@ int main(int argc, char** argv) {
             sb_widgets.push_style_color = [](int, const float*) {};
             sb_widgets.pop_style_color = [](int) {};
 
+            record_ui(sb);
+            replay_ui(sb, sb_widgets);
+            CHECK(sb.pending_commands.empty() && sb_chk_states.empty());
+            CHECK(!sb_selectables.empty());
+            mode_click = "Advanced";
+            record_ui(sb);
+            replay_ui(sb, sb_widgets);
+            CHECK(sb.config.show_dev_tabs && sb.pending_show_dev_tabs_save.load());
+            mode_click = "Player";
+            record_ui(sb);
+            replay_ui(sb, sb_widgets);
+            CHECK(!sb.config.show_dev_tabs && sb.active_tab == 1);
+            mode_click = nullptr;
+            sb_chk_states.clear();
+            sb_selectables.clear();
+            sb.config.show_dev_tabs = true;
             record_ui(sb);
             replay_ui(sb, sb_widgets);
             CHECK(sb.pending_commands.size() == 1 && sb.pending_commands[0] == ":pause-all");
@@ -2011,9 +2032,9 @@ int main(int argc, char** argv) {
                 CHECK(std::string(shaped_nul.c_str() + 4) == "OK");
             }
         }
-        // Phase 1 & Phase 3: new [Overlay] config keys, full HUD/window/favorites/popouts persistence,
+        // Phase 1 & Phase 3: new [Overlay] config keys, full HUD/window/favorites/placement persistence,
         // Esc close state transitions, derived accent slots, FG banner suppression on detached,
-        // favorites pinning, pop-out drawer, search clear, Tools/Settings commands, and Reset Layout.
+        // favorites pinning, standalone window, search clear, Tools/Settings commands, and Reset Layout.
         {
             CHECK(parse_backend("auto") == OverlayBackend::Auto);
             CHECK(parse_backend("DETACHED") == OverlayBackend::Detached);
@@ -2126,8 +2147,12 @@ int main(int argc, char** argv) {
             OverlayHudState st;
             st.positions["mod_a.HUD"] = {120.0f, 80.0f};
             st.window = {true, 200.0f, 150.0f, 1080.0f, 680.0f};
+            st.viewport = {3440, 1440, 144};
+            CHECK(st.viewport.valid());
+            CHECK(!(OverlayViewport{0, 0, 96}.valid()));
             st.favorites = {"alpha", "gamma"};
-            st.popouts = {"beta"};
+            st.hub_owners = {"beta"};
+            st.play_owners = {"crimson_frame"};
             st.solo_owners = {"crimson_frame"};
             st.mod_hotkeys["crimson_frame"] = "Ctrl+Shift+P";
             st.mod_hotkeys["alpha"] = "F8";
@@ -2135,11 +2160,19 @@ int main(int argc, char** argv) {
             st.positions["mod_a.HUD"] = {300.0f, 200.0f};
             CHECK(save_hud_positions(state_ini, st.positions));
             const OverlayHudState loaded = load_hud_state(state_ini);
+            CHECK(loaded.viewport == st.viewport);
             CHECK(loaded.positions.count("mod_a.HUD") == 1 && loaded.positions.at("mod_a.HUD").first == 300.0f);
             CHECK(loaded.window.valid && loaded.window.x == 200.0f && loaded.window.y == 150.0f &&
                   loaded.window.w == 1080.0f && loaded.window.h == 680.0f);
             CHECK(loaded.favorites.count("alpha") == 1 && loaded.favorites.count("gamma") == 1);
-            CHECK(loaded.popouts.count("beta") == 1);
+            CHECK(loaded.hub_owners.count("beta") == 1);
+            CHECK(loaded.play_owners.count("crimson_frame") == 1);
+            CHECK(Config{}.ui_scale_pct == 100 && parse_ui_scale("auto") == 0);
+            const auto legacy = state_root / "legacy_layout.ini";
+            std::ofstream(legacy) << "[Popouts]\nbeta=1\nalpha=1\n[ModDisplay]\nbeta=hub\n";
+            const auto migrated = load_hud_state(legacy.u8string());
+            CHECK(migrated.solo_owners.count("alpha") == 1 && migrated.solo_owners.count("beta") == 0);
+            CHECK(migrated.hub_owners.count("beta") == 1 && migrated.play_owners.empty());
             CHECK(loaded.solo_owners.count("crimson_frame") == 1);
             CHECK(loaded.mod_hotkeys.count("crimson_frame") == 1 &&
                   loaded.mod_hotkeys.at("crimson_frame") == "Ctrl+Shift+P");
@@ -2187,7 +2220,7 @@ int main(int argc, char** argv) {
                 return t.find("Frame Generation") != std::string::npos;
             }));
 
-            // Derived accent colors (13..18) + TitleBgActive (12) on floating HUD + Pop-Out drawer & Dock.
+            // Derived accent colors (13..18) and one whole-mod window in Player mode.
             static std::vector<int> pushed_slots;
             static int color_bal = 0;
             static std::vector<std::string> hud_titles_seen;
@@ -2201,7 +2234,8 @@ int main(int argc, char** argv) {
                 {"alpha", "Alpha Mod", "on", true, false},
                 {"beta", "Beta Mod", "on", true, false}
             };
-            bsx_lua_ui_panel_v6 ap{};
+            pop_app.model.script_panels.resize(2);
+            auto& ap = pop_app.model.script_panels[0];
             ap.panel_id = 601;
             strcpy_s(ap.owner, "beta");
             strcpy_s(ap.title, "Beta Controls");
@@ -2209,7 +2243,10 @@ int main(int argc, char** argv) {
             ap.theme_accent[0] = 0.2f; ap.theme_accent[1] = 0.7f; ap.theme_accent[2] = 0.4f; ap.theme_accent[3] = 1.0f;
             ap.widget_count = 1;
             ap.widgets[0].widget_id = 1; ap.widgets[0].kind = BSX_LUA_UI_TEXT; strcpy_s(ap.widgets[0].label, "InsideBeta");
-            pop_app.model.script_panels = {ap};
+            pop_app.model.script_panels.back() = ap;
+            pop_app.model.script_panels.back().panel_id = 602;
+            strcpy_s(pop_app.model.script_panels.back().title, "More Controls");
+            pop_app.config.show_dev_tabs = false;
             pop_app.selected_mod_owner = "beta";
 
             WidgetsV1 ux_w = fg_w;
@@ -2225,24 +2262,24 @@ int main(int argc, char** argv) {
             };
             ux_w.pop_style_color = [](int cnt) { color_bal -= cnt; };
             ux_w.button = [](const char* lbl) {
-                return lbl && (label_id(lbl) == "##mod_fav" || label_id(lbl) == "##mod_popout");
+                return lbl && (label_id(lbl) == "##mod_fav" || label_id(lbl) == "##mod_display_mode");
             };
             contents(pop_app, ux_w);
             CHECK(color_bal == 0);
             CHECK(pop_app.favorite_mods.count("beta") == 1);
-            CHECK(pop_app.popout_owners.count("beta") == 1);
+            CHECK(pop_app.solo_owners.count("beta") == 1 && !pop_app.open);
             for (int slot : {13, 14, 15, 16, 17, 18}) {
                 CHECK(std::find(pushed_slots.begin(), pushed_slots.end(), slot) != pushed_slots.end());
             }
 
-            // Now Beta Mod should render pinned first in sidebar AND draw as a floating pop-out window.
+            // The favorite remains first, and both panels use the same standalone window.
             hud_titles_seen.clear();
             ux_w.button = [](const char*) { return false; };
             contents(pop_app, ux_w);
             CHECK(!hud_titles_seen.empty() && hud_titles_seen[0].find("Beta Mod") != std::string::npos);
 
             pushed_slots.clear(); color_bal = 0; hud_titles_seen.clear();
-            ux_w.button = [](const char* lbl) { return lbl && label_id(lbl) == "##pop_dock"; };
+            ux_w.button = [](const char* lbl) { return lbl && label_id(lbl) == "##solo_to_hub"; };
             draw_hud_panels(pop_app, ux_w,
                 [](const char* title, float, float, float, bool, float* ox, float* oy) -> bool {
                     if (title) hud_titles_seen.emplace_back(title);
@@ -2251,8 +2288,8 @@ int main(int argc, char** argv) {
                 }, [] {});
             CHECK(color_bal == 0);
             CHECK(std::find(pushed_slots.begin(), pushed_slots.end(), 12) != pushed_slots.end());
-            CHECK(hud_titles_seen.size() == 1 && hud_titles_seen[0].find("Beta Controls") != std::string::npos);
-            CHECK(pop_app.popout_owners.empty()); // clicking Dock removed beta from popouts
+            CHECK(hud_titles_seen.size() == 1 && hud_titles_seen[0].find("Beta Mod") != std::string::npos);
+            CHECK(pop_app.solo_owners.empty() && pop_app.hub_owners.count("beta") && pop_app.open);
 
             // Search clear button clears mods_filter.
             strcpy_s(pop_app.mods_filter, "beta");
@@ -2309,6 +2346,7 @@ int main(int argc, char** argv) {
                 p2.widget_count = 1;
                 p2.widgets[0].widget_id = 10; p2.widgets[0].kind = BSX_LUA_UI_HOTKEY; strcpy_s(p2.widgets[0].label, "Quick Boost"); strcpy_s(p2.widgets[0].text_value, "F9");
                 solo_app.selected_mod_owner = "beta";
+                solo_app.config.show_dev_tabs = true; // Exercise the advanced window management controls.
 
                 static std::vector<std::string> seen_texts;
                 static std::vector<std::string> seen_buttons;
@@ -2353,6 +2391,49 @@ int main(int argc, char** argv) {
                 CHECK(std::find(seen_texts.begin(), seen_texts.end(), "BetaBodyText") != seen_texts.end());
                 CHECK(solo_app.hud_positions.count("solo_beta.drawer") == 1 &&
                       solo_app.hud_sizes.count("solo_beta.drawer") == 1);
+
+                // Record a shortcut with the hub closed. The mod already uses F9.
+                static bool allow_input = true;
+                const auto render_window = [&]() {
+                    draw_hud_panels_v2(solo_app, sw,
+                        [](const HudWindowSpec& spec, float*, float*, float*, float*) -> bool {
+                            allow_input = spec.interactive;
+                            return true;
+                        }, [] {});
+                };
+                sw.button = [](const char* l) { return l && label_id(l) == "##solo_hk"; };
+                render_window();
+                CHECK(solo_app.capturing_hotkey && solo_app.capture_mod_hotkey_owner == "beta");
+                sw.button = [](const char*) { return false; };
+                sw.poll_hotkey_capture = [](char* out, size_t cap, bool*, bool*) {
+                    strcpy_s(out, cap, "F9"); return true;
+                };
+                render_window();
+                CHECK(!solo_app.capturing_hotkey && solo_app.mod_hotkeys.empty() && !solo_app.mod_hotkey_notice.empty());
+                sw.poll_hotkey_capture = nullptr;
+
+                // Pin leaves the same window visible and releases input. The
+                // overlay key edits it in place, Esc resumes the game.
+                sw.button = [](const char* l) { return l && label_id(l) == "##solo_play"; };
+                render_window();
+                CHECK(solo_app.play_owners.count("beta") && solo_app.has_pinned_hud && !solo_app.is_interactive());
+                sw.button = [](const char*) { return false; };
+                render_window();
+                CHECK(!allow_input && solo_app.pinned_solo_visible && !solo_app.open);
+                solo_app.toggle_pin_visibility();
+                CHECK(solo_app.open_solo_owners.empty() && solo_app.hidden_pins && !solo_app.is_interactive());
+                CHECK(!solo_app.has_pinned_hud && !solo_app.toggle_pinned_focus());
+                solo_app.toggle_pin_visibility();
+                CHECK(solo_app.open_solo_owners.count("beta") && !solo_app.hidden_pins && !solo_app.is_interactive());
+                CHECK(solo_app.has_pinned_hud && solo_app.toggle_pinned_focus());
+                solo_app.sync_surface_flags();
+                render_window();
+                CHECK(allow_input && !solo_app.open && solo_app.is_interactive());
+                apply_esc_close(solo_app);
+                CHECK(!solo_app.is_interactive() && solo_app.open_solo_owners.count("beta"));
+                CHECK(solo_app.toggle_pinned_focus() && solo_app.is_interactive());
+                CHECK(solo_app.toggle_pinned_focus() && !solo_app.is_interactive());
+                CHECK(solo_app.toggle_pinned_focus() && solo_app.is_interactive());
 
                 force_close_x = true;
                 draw_hud_panels_v2(solo_app, sw,
@@ -2566,6 +2647,769 @@ int main(int argc, char** argv) {
                 CHECK(hs_back.sizes.count("ui6mod.UI6_Studio") == 1 &&
                       hs_back.sizes.at("ui6mod.UI6_Studio").first == 420.0f &&
                       hs_back.sizes.at("ui6mod.UI6_Studio").second == 310.0f);
+            }
+
+            // Phase 5: BSX.UiSkin/1 schema, path confinement, persistence, mtime hot-reload,
+            // widget key parity, hidden containers, label/accent/width overrides, Solo/Hub mode,
+            // and style push/pop balance across direct and ReShade record/replay paths.
+            {
+                // 5a. Strict owner validation & path confinement
+                CHECK(is_valid_skin_owner("crimson_frame"));
+                CHECK(is_valid_skin_owner("Mod-1.0_beta"));
+                CHECK(is_valid_skin_owner("a"));
+                CHECK(is_valid_skin_owner(std::string(63, 'a')));
+                CHECK(!is_valid_skin_owner(""));
+                CHECK(!is_valid_skin_owner("."));
+                CHECK(!is_valid_skin_owner(".."));
+                CHECK(!is_valid_skin_owner("../escape"));
+                CHECK(!is_valid_skin_owner("a/b"));
+                CHECK(!is_valid_skin_owner("a\\b"));
+                CHECK(!is_valid_skin_owner("a:b"));
+                CHECK(!is_valid_skin_owner(".leading"));
+                CHECK(!is_valid_skin_owner("trailing."));
+                CHECK(!is_valid_skin_owner("bad..dots"));
+                CHECK(!is_valid_skin_owner("has space"));
+                CHECK(!is_valid_skin_owner(std::string(64, 'a')));
+                CHECK(resolve_bsx_skins_dir(".").empty());
+                CHECK(resolve_bsx_skins_dir("").empty());
+                const auto resolved_dir = resolve_bsx_skins_dir("C:/Game/bin64/BSX/plugins");
+                CHECK(resolved_dir.filename() == "ui_skins");
+                CHECK(resolved_dir.parent_path().filename() == "BSX");
+
+                // 5b. Deterministic widget key parity
+                CHECK(std::strcmp(lua_widget_kind_name(BSX_LUA_UI_TEXT), "text") == 0);
+                CHECK(std::strcmp(lua_widget_kind_name(BSX_LUA_UI_SEPARATOR), "separator") == 0);
+                CHECK(std::strcmp(lua_widget_kind_name(BSX_LUA_UI_BUTTON), "button") == 0);
+                CHECK(std::strcmp(lua_widget_kind_name(BSX_LUA_UI_CHECKBOX), "checkbox") == 0);
+                CHECK(std::strcmp(lua_widget_kind_name(BSX_LUA_UI_SLIDER), "slider") == 0);
+                CHECK(std::strcmp(lua_widget_kind_name(BSX_LUA_UI_SECTION), "section") == 0);
+                CHECK(std::strcmp(lua_widget_kind_name(BSX_LUA_UI_END_SECTION), "end_section") == 0);
+                CHECK(std::strcmp(lua_widget_kind_name(BSX_LUA_UI_TAB_ITEM), "tab") == 0);
+                CHECK(std::strcmp(lua_widget_kind_name(BSX_LUA_UI_END_TAB_ITEM), "end_tab") == 0);
+                CHECK(std::strcmp(lua_widget_kind_name(BSX_LUA_UI_TREE_NODE), "tree") == 0);
+                CHECK(std::strcmp(lua_widget_kind_name(BSX_LUA_UI_END_TREE_NODE), "end_tree") == 0);
+                CHECK(clean_widget_visible_label("Speed##spd_1") == "Speed");
+                CHECK(clean_widget_visible_label("##hidden_only").empty());
+                std::map<std::string, uint32_t> key_counts;
+                CHECK(make_widget_skin_key("button", "Reset##r1", key_counts) == "button:Reset");
+                CHECK(make_widget_skin_key("button", "Reset##r2", key_counts) == "button:Reset#2");
+
+                // 5c. Schema parsing, validation, size limit, and round-trip serialization
+                const char* full_skin_json = R"JSON({
+                    "schema": "bsx.skin/1",
+                    "owner": "crimson_frame",
+                    "enabled": true,
+                    "window": {
+                        "mode": "solo",
+                        "x": 140, "y": 90, "w": 460, "h": 540, "placement_scale": 1.25,
+                        "alpha": 0.92, "no_title_bar": true, "resizable": false
+                    },
+                    "style": {
+                        "window_bg": "#0D1015",
+                        "child_bg": "#11151B",
+                        "frame_bg": "#171B22",
+                        "header": "#202630",
+                        "border": "#2A2F38",
+                        "text": "#F1F2F4",
+                        "text_muted": "#A0A7B2",
+                        "accent": "#F04B60",
+                        "title_bg": "#141820",
+                        "check_mark": "#F04B60",
+                        "slider_grab": "#D7263D",
+                        "tab": "#1D222B",
+                        "radius": 2,
+                        "border_width": 1,
+                        "padding_x": 12,
+                        "padding_y": 10,
+                        "spacing_x": 8,
+                        "spacing_y": 6,
+                        "frame_padding_x": 8,
+                        "frame_padding_y": 4,
+                        "font_scale": 1.15
+                    },
+                    "widgets": {
+                        "checkbox:God Mode": {"label": "Invulnerable", "accent": "#FF2244"},
+                        "button:Reset#2": {"hidden": true},
+                        "slider:FOV": {"width": 240}
+                    }
+                })JSON";
+                UiSkin parsed{};
+                std::string serr;
+                CHECK(parse_ui_skin_json("crimson_frame", full_skin_json, parsed, serr));
+                CHECK(parsed.owner == "crimson_frame" && parsed.enabled);
+                CHECK(parsed.window.mode == UiSkinWindowMode::Solo);
+                CHECK(parsed.window.w && *parsed.window.w == 460.0f && parsed.window.h && *parsed.window.h == 540.0f);
+                CHECK(parsed.window.no_title_bar && *parsed.window.no_title_bar == true);
+                CHECK(parsed.window.resizable && *parsed.window.resizable == false);
+                CHECK(parsed.style.radius && *parsed.style.radius == 2.0f);
+                CHECK(parsed.style.font_scale && std::fabs(*parsed.style.font_scale - 1.15f) < 0.001f);
+                CHECK(parsed.style.window_bg.set && parsed.style.accent.set && parsed.style.tab.set);
+                CHECK(parsed.widgets.size() == 3);
+                CHECK(parsed.widgets.at("button:Reset#2").hidden);
+                CHECK(parsed.widgets.at("checkbox:God Mode").label && *parsed.widgets.at("checkbox:God Mode").label == "Invulnerable");
+                CHECK(parsed.widgets.at("slider:FOV").width && *parsed.widgets.at("slider:FOV").width == 240.0f);
+
+                const std::string reser = serialize_ui_skin_json(parsed);
+                UiSkin reparsed{};
+                CHECK(parse_ui_skin_json("crimson_frame", reser, reparsed, serr));
+                CHECK(reparsed.window.mode == UiSkinWindowMode::Solo && reparsed.widgets.size() == 3);
+
+                CHECK(reparsed.window.placement_factor(1.25f) == 1.0f);
+                CHECK(reparsed.window.placement_factor(2.0f) == 1.6f);
+                CHECK(UiSkinWindow{}.placement_factor(2.0f) == 1.0f);
+                CHECK(UiSkinWindow{}.placement_factor(2.0f, true) == 2.0f);
+                reparsed.window.placement_scale = 0.0f;
+                CHECK(reparsed.window.placement_factor(2.0f, true) == 1.0f);
+
+                // Reject bad schema, bad mode, bad owner, oversized payload
+                UiSkin bad{};
+                CHECK(!parse_ui_skin_json("x", R"({"schema":"bsx.skin/1","owner":"x","window":{"placement_scale":0.1}})", bad, serr));
+                CHECK(!parse_ui_skin_json("x", R"({"schema":"wrong/1","owner":"x"})", bad, serr));
+                CHECK(!parse_ui_skin_json("x", R"({"schema":"bsx.skin/1","owner":"x","window":{"mode":"floating"}})", bad, serr));
+                CHECK(!parse_ui_skin_json("x", R"({"schema":"bsx.skin/1","owner":"other"})", bad, serr));
+                CHECK(!parse_ui_skin_json("x", R"({"schema":"bsx.skin/1","owner":"x","style":{"accent":"not_a_color"}})", bad, serr));
+                CHECK(!parse_ui_skin_json("x", R"({"schema":"bsx.skin/1","owner":"x","widgets":{"button:A":{"width":"wide"}}})", bad, serr));
+                CHECK(!parse_ui_skin_json("x", R"({"schema":"bsx.skin/1","owner":"x","widgets":{"button:A":{"hidden":"yes"}}})", bad, serr));
+                UiSkin full_w{};
+                CHECK(parse_ui_skin_json("x", R"({"schema":"bsx.skin/1","owner":"x","widgets":{"slider:A":{"width":-1}}})", full_w, serr));
+                CHECK(full_w.widgets.at("slider:A").width && *full_w.widgets.at("slider:A").width == -1.0f);
+                const std::string huge_json(BSX_UI_SKIN_MAX_JSON_BYTES + 16, ' ');
+                CHECK(!parse_ui_skin_json("x", huge_json, bad, serr));
+
+                // 5d. UiSkinStore C ABI, atomic persistence, auto-load, and 500 ms mtime hot-reload
+                const auto skins_dir = state_root / "ui_skins_test";
+                std::error_code sec;
+                std::filesystem::remove_all(skins_dir, sec);
+                UiSkinStore store;
+                store.set_skins_dir(skins_dir);
+                bsx_ui_skin_service_v1* ssvc = store.service();
+                CHECK(ssvc && ssvc->struct_size == sizeof(bsx_ui_skin_service_v1) &&
+                      ssvc->api_version == BSX_UI_SKIN_V1_VERSION);
+
+                char err_buf[256]{};
+                CHECK(ssvc->set_skin_json(ssvc->context, "../bad", full_skin_json, 0, 1, err_buf, sizeof(err_buf)) == 0);
+                CHECK(err_buf[0] != '\0');
+                CHECK(ssvc->clear_skin(ssvc->context, "../bad", 1) == 0);
+
+                const uint64_t rev0 = store.revision();
+                CHECK(ssvc->set_skin_json(ssvc->context, "crimson_frame", full_skin_json, 0, 1, err_buf, sizeof(err_buf)) == 1);
+                CHECK(store.revision() > rev0);
+                const auto disk_file = skins_dir / "crimson_frame.json";
+                CHECK(std::filesystem::exists(disk_file, sec));
+
+                // get_skin_json size query, too-small rejection, and full read
+                size_t got_len = 0;
+                CHECK(ssvc->get_skin_json(ssvc->context, "crimson_frame", nullptr, 0, &got_len) == 1 && got_len > 20);
+                char tiny[8]{};
+                size_t tiny_need = 0;
+                CHECK(ssvc->get_skin_json(ssvc->context, "crimson_frame", tiny, sizeof(tiny), &tiny_need) == 0 && tiny_need == got_len);
+                std::string got_buf(got_len + 1, '\0');
+                size_t copied_len = 0;
+                CHECK(ssvc->get_skin_json(ssvc->context, "crimson_frame", got_buf.data(), got_buf.size(), &copied_len) == 1);
+                CHECK(copied_len == got_len && got_buf.find("\"bsx.skin/1\"") != std::string::npos);
+
+                // Non-persisted in-memory skin
+                const char* mem_skin = R"({"schema":"bsx.skin/1","owner":"ephemeral","enabled":true,"style":{"radius":0}})";
+                CHECK(ssvc->set_skin_json(ssvc->context, "ephemeral", mem_skin, std::strlen(mem_skin), 0, err_buf, sizeof(err_buf)) == 1);
+                CHECK(!std::filesystem::exists(skins_dir / "ephemeral.json", sec));
+
+                // list_skins_json returns both owners
+                size_t list_len = 0;
+                CHECK(ssvc->list_skins_json(ssvc->context, nullptr, 0, &list_len) == 1 && list_len > 2);
+                std::string list_buf(list_len + 1, '\0');
+                CHECK(ssvc->list_skins_json(ssvc->context, list_buf.data(), list_buf.size(), &list_len) == 1);
+                CHECK(list_buf.find("\"crimson_frame\"") != std::string::npos);
+                CHECK(list_buf.find("\"ephemeral\"") != std::string::npos);
+
+                // Fresh store auto-loads persisted file from disk
+                UiSkinStore store2;
+                store2.set_skins_dir(skins_dir);
+                CHECK(store2.load_all_from_disk() == 1);
+                const auto loaded_skin = store2.find("crimson_frame");
+                CHECK(loaded_skin && loaded_skin->enabled && loaded_skin->window.mode == UiSkinWindowMode::Solo);
+
+                // 500 ms throttled mtime hot-reload detects external file edits and deletions
+                const auto t0 = std::chrono::steady_clock::now();
+                (void)store.poll_disk_changes(t0);
+                {
+                    std::ofstream ofs(disk_file, std::ios::binary | std::ios::trunc);
+                    ofs << R"({"schema":"bsx.skin/1","owner":"crimson_frame","enabled":true,"style":{"radius":0,"accent":"#00FFAA"}})";
+                }
+                const auto orig_ft = std::filesystem::last_write_time(disk_file, sec);
+                std::filesystem::last_write_time(disk_file, orig_ft + std::chrono::seconds(3), sec);
+
+                // Within 500 ms window -> throttled
+                CHECK(!store.poll_disk_changes(t0 + std::chrono::milliseconds(150)));
+                CHECK(store.find("crimson_frame")->style.radius && *store.find("crimson_frame")->style.radius == 2.0f);
+
+                // Past 500 ms window -> hot-reloaded live
+                const uint64_t rev_before_reload = store.revision();
+                CHECK(store.poll_disk_changes(t0 + std::chrono::milliseconds(650)));
+                CHECK(store.revision() > rev_before_reload);
+                const auto reloaded = store.find("crimson_frame");
+                CHECK(reloaded && reloaded->style.radius && *reloaded->style.radius == 0.0f);
+                CHECK(store.find("ephemeral") != nullptr); // in-memory skin preserved
+
+                // External deletion removes disk-backed skin while keeping in-memory skin
+                std::filesystem::remove(disk_file, sec);
+                CHECK(store.poll_disk_changes(t0 + std::chrono::milliseconds(1300)));
+                CHECK(store.find("crimson_frame") == nullptr);
+                CHECK(store.find("ephemeral") != nullptr);
+
+                // clear_skin removes memory + persisted file
+                CHECK(ssvc->set_skin_json(ssvc->context, "crimson_frame", full_skin_json, 0, 1, err_buf, sizeof(err_buf)) == 1);
+                CHECK(std::filesystem::exists(disk_file, sec));
+                CHECK(ssvc->clear_skin(ssvc->context, "crimson_frame", 1) == 1);
+                CHECK(store.find("crimson_frame") == nullptr && !std::filesystem::exists(disk_file, sec));
+                std::filesystem::remove_all(skins_dir, sec);
+
+                // 5e. Live ui.cpp rendering: widget hide (leaf + section/tab/tree), label override keeping ##,
+                // accent, width, style balance, Solo vs Hub mode, and ReShade record/replay round-trip
+                App skin_app;
+                skin_app.open = true;
+                skin_app.active_tab = 1;
+                skin_app.selected_mod_owner = "skinmod";
+                skin_app.model.script_rows.push_back({"skinmod", "Skin Mod", "on", true, false});
+                skin_app.model.script_panels.resize(1);
+                auto& sp = skin_app.model.script_panels[0];
+                std::memset(&sp, 0, sizeof(sp));
+                sp.panel_id = 901;
+                strcpy_s(sp.owner, "skinmod");
+                strcpy_s(sp.title, "Skin Controls");
+                uint32_t wi = 0;
+                sp.widgets[wi].widget_id = 1; sp.widgets[wi].kind = BSX_LUA_UI_CHECKBOX; strcpy_s(sp.widgets[wi].label, "God Mode##gm"); ++wi;
+                sp.widgets[wi].widget_id = 2; sp.widgets[wi].kind = BSX_LUA_UI_BUTTON; strcpy_s(sp.widgets[wi].label, "Reset"); ++wi;
+                sp.widgets[wi].widget_id = 3; sp.widgets[wi].kind = BSX_LUA_UI_BUTTON; strcpy_s(sp.widgets[wi].label, "Reset"); ++wi;
+                sp.widgets[wi].widget_id = 4; sp.widgets[wi].kind = BSX_LUA_UI_SLIDER; strcpy_s(sp.widgets[wi].label, "FOV"); sp.widgets[wi].float_value = 90.0f; sp.widgets[wi].min_value = 60.0f; sp.widgets[wi].max_value = 120.0f; ++wi;
+                sp.widgets[wi].widget_id = 5; sp.widgets[wi].kind = BSX_LUA_UI_SECTION; strcpy_s(sp.widgets[wi].label, "Hidden Sec"); sp.widgets[wi].bool_value = 1; ++wi;
+                sp.widgets[wi].widget_id = 6; sp.widgets[wi].kind = BSX_LUA_UI_BUTTON; strcpy_s(sp.widgets[wi].label, "LeakInSec"); ++wi;
+                sp.widgets[wi].widget_id = 7; sp.widgets[wi].kind = BSX_LUA_UI_END_SECTION; ++wi;
+                sp.widgets[wi].widget_id = 8; sp.widgets[wi].kind = BSX_LUA_UI_TAB_BAR; strcpy_s(sp.widgets[wi].label, "MainTabs"); ++wi;
+                sp.widgets[wi].widget_id = 9; sp.widgets[wi].kind = BSX_LUA_UI_TAB_ITEM; strcpy_s(sp.widgets[wi].label, "Hidden Tab"); ++wi;
+                sp.widgets[wi].widget_id = 10; sp.widgets[wi].kind = BSX_LUA_UI_BUTTON; strcpy_s(sp.widgets[wi].label, "LeakInTab"); ++wi;
+                sp.widgets[wi].widget_id = 11; sp.widgets[wi].kind = BSX_LUA_UI_END_TAB_ITEM; ++wi;
+                sp.widgets[wi].widget_id = 12; sp.widgets[wi].kind = BSX_LUA_UI_TAB_ITEM; strcpy_s(sp.widgets[wi].label, "Visible Tab"); ++wi;
+                sp.widgets[wi].widget_id = 13; sp.widgets[wi].kind = BSX_LUA_UI_BUTTON; strcpy_s(sp.widgets[wi].label, "ShownInTab"); ++wi;
+                sp.widgets[wi].widget_id = 14; sp.widgets[wi].kind = BSX_LUA_UI_END_TAB_ITEM; ++wi;
+                sp.widgets[wi].widget_id = 15; sp.widgets[wi].kind = BSX_LUA_UI_END_TAB_BAR; ++wi;
+                sp.widgets[wi].widget_id = 16; sp.widgets[wi].kind = BSX_LUA_UI_TREE_NODE; strcpy_s(sp.widgets[wi].label, "Hidden Tree"); sp.widgets[wi].bool_value = 1; ++wi;
+                sp.widgets[wi].widget_id = 17; sp.widgets[wi].kind = BSX_LUA_UI_BUTTON; strcpy_s(sp.widgets[wi].label, "LeakInTree"); ++wi;
+                sp.widgets[wi].widget_id = 18; sp.widgets[wi].kind = BSX_LUA_UI_END_TREE_NODE; ++wi;
+                sp.widgets[wi].widget_id = 19; sp.widgets[wi].kind = BSX_LUA_UI_BUTTON; strcpy_s(sp.widgets[wi].label, "AfterContainers"); ++wi;
+                sp.widget_count = wi;
+
+                const char* hub_skin_json = R"JSON({
+                    "schema": "bsx.skin/1",
+                    "owner": "skinmod",
+                    "enabled": true,
+                    "window": {"mode": "hub"},
+                    "style": {
+                        "window_bg": "#0D1015",
+                        "child_bg": "#11151B",
+                        "border": "#2A2F38",
+                        "accent": "#F04B60",
+                        "radius": 2,
+                        "border_width": 1,
+                        "padding_x": 10,
+                        "padding_y": 8,
+                        "spacing_x": 6,
+                        "spacing_y": 5,
+                        "frame_padding_x": 8,
+                        "frame_padding_y": 4,
+                        "font_scale": 1.15
+                    },
+                    "widgets": {
+                        "checkbox:God Mode": {"label": "Invulnerable", "accent": "#FF2244"},
+                        "button:Reset#2": {"hidden": true},
+                        "slider:FOV": {"width": 240},
+                        "section:Hidden Sec": {"hidden": true},
+                        "tab:Hidden Tab": {"hidden": true},
+                        "tree:Hidden Tree": {"hidden": true}
+                    }
+                })JSON";
+                CHECK(skin_app.ui_skins.set_skin_json("skinmod", hub_skin_json, 0, false, &serr));
+                skin_app.sync_ui_skins_state();
+
+                static int sk_color_bal = 0, sk_color_pushes = 0, sk_var_bal = 0, sk_var_pushes = 0;
+                static int sk_sec_bal = 0, sk_tabbar_bal = 0, sk_tabitem_bal = 0, sk_tree_bal = 0;
+                static float sk_max_font = 0.0f, sk_last_font = 1.0f;
+                static std::vector<float> sk_widths;
+                static std::vector<std::string> sk_buttons, sk_checks;
+                auto reset_sk_counters = [&]() {
+                    sk_color_bal = sk_color_pushes = sk_var_bal = sk_var_pushes = 0;
+                    sk_sec_bal = sk_tabbar_bal = sk_tabitem_bal = sk_tree_bal = 0;
+                    sk_max_font = 0.0f; sk_last_font = 1.0f;
+                    sk_widths.clear(); sk_buttons.clear(); sk_checks.clear();
+                };
+                WidgetsV1 sk_w = ux_w;
+                sk_w.push_style_color = [](int, const float*) { ++sk_color_bal; ++sk_color_pushes; };
+                sk_w.pop_style_color = [](int n) { sk_color_bal -= n; };
+                sk_w.push_style_var_float = [](int, float) { ++sk_var_bal; ++sk_var_pushes; };
+                sk_w.push_style_var_vec2 = [](int, float, float) { ++sk_var_bal; ++sk_var_pushes; };
+                sk_w.pop_style_var = [](int n) { sk_var_bal -= n; };
+                sk_w.set_window_font_scale = [](float s) { if (s > sk_max_font) sk_max_font = s; sk_last_font = s; };
+                sk_w.set_next_item_width = [](float w) { sk_widths.push_back(w); };
+                sk_w.collapsing_header = [](const char*, bool) { ++sk_sec_bal; return true; };
+                sk_w.section_end = [] { --sk_sec_bal; };
+                sk_w.begin_tab_bar = [](const char*) { ++sk_tabbar_bal; return true; };
+                sk_w.end_tab_bar = [] { --sk_tabbar_bal; };
+                sk_w.begin_tab_item = [](const char*) { ++sk_tabitem_bal; return true; };
+                sk_w.end_tab_item = [] { --sk_tabitem_bal; };
+                sk_w.tree_node = [](const char*, bool) { ++sk_tree_bal; return true; };
+                sk_w.tree_pop = [] { --sk_tree_bal; };
+                sk_w.button = [](const char* l) { if (l) sk_buttons.emplace_back(l); return false; };
+                sk_w.checkbox = [](const char* l, bool*) { if (l) sk_checks.emplace_back(l); return false; };
+
+                reset_sk_counters();
+                contents(skin_app, sk_w);
+                CHECK(sk_color_bal == 0 && sk_color_pushes > 0);
+                CHECK(sk_var_bal == 0 && sk_var_pushes > 0);
+                CHECK(sk_sec_bal == 0 && sk_tabbar_bal == 0 && sk_tabitem_bal == 0 && sk_tree_bal == 0);
+                CHECK(std::fabs(sk_max_font - 1.15f) < 0.01f && std::fabs(sk_last_font - 1.0f) < 0.01f);
+                CHECK(std::any_of(sk_checks.begin(), sk_checks.end(),
+                                  [](const std::string& s) { return s == "Invulnerable##gm"; }));
+                CHECK(std::count(sk_buttons.begin(), sk_buttons.end(), std::string("Reset")) == 1);
+                CHECK(std::any_of(sk_widths.begin(), sk_widths.end(),
+                                  [](float w) { return std::fabs(w - 240.0f) < 0.5f; }));
+                CHECK(std::find(sk_buttons.begin(), sk_buttons.end(), "LeakInSec") == sk_buttons.end());
+                CHECK(std::find(sk_buttons.begin(), sk_buttons.end(), "LeakInTab") == sk_buttons.end());
+                CHECK(std::find(sk_buttons.begin(), sk_buttons.end(), "LeakInTree") == sk_buttons.end());
+                CHECK(std::find(sk_buttons.begin(), sk_buttons.end(), "ShownInTab") != sk_buttons.end());
+                CHECK(std::find(sk_buttons.begin(), sk_buttons.end(), "AfterContainers") != sk_buttons.end());
+
+                // ReShade record_ui -> replay_ui balances style vars, colors, and font scale
+                reset_sk_counters();
+                skin_app.structured_ui = true;
+                record_ui(skin_app);
+                replay_ui(skin_app, sk_w);
+                CHECK(sk_color_bal == 0 && sk_color_pushes > 0);
+                CHECK(sk_var_bal == 0 && sk_var_pushes > 0);
+                CHECK(std::fabs(sk_max_font - 1.15f) < 0.01f && std::fabs(sk_last_font - 1.0f) < 0.01f);
+
+                // Solo window mode pops mod into floating window with overridden geometry, alpha, flags
+                const char* solo_skin_json = R"JSON({
+                    "schema": "bsx.skin/1",
+                    "owner": "skinmod",
+                    "enabled": true,
+                    "window": {
+                        "mode": "solo",
+                        "x": 120, "y": 80, "w": 480, "h": 560,
+                        "alpha": 0.91,
+                        "no_title_bar": true,
+                        "resizable": false
+                    },
+                    "style": {"window_bg": "#0D1015", "radius": 0, "border_width": 1},
+                    "widgets": {"section:Hidden Sec": {"hidden": true}}
+                })JSON";
+                CHECK(skin_app.ui_skins.set_skin_json("skinmod", solo_skin_json, 0, false, &serr));
+                skin_app.sync_ui_skins_state();
+                CHECK(skin_app.is_owner_solo_effective("skinmod"));
+
+                // Hub no longer renders mod's widgets while in Solo mode
+                reset_sk_counters();
+                contents(skin_app, sk_w);
+                CHECK(std::find(sk_buttons.begin(), sk_buttons.end(), "AfterContainers") == sk_buttons.end());
+
+                // draw_hud_panels_v2 renders Solo window with exact skin geometry and one-shot force flags
+                static HudWindowSpec got_spec{};
+                got_spec = {};
+                reset_sk_counters();
+                draw_hud_panels_v2(skin_app, sk_w,
+                    [](const HudWindowSpec& spec, float*, float*, float*, float*) -> bool {
+                        got_spec = spec;
+                        return true;
+                    }, [] {});
+                CHECK(sk_color_bal == 0 && sk_var_bal == 0 && sk_var_pushes > 0);
+                CHECK(std::find(sk_buttons.begin(), sk_buttons.end(), "AfterContainers") != sk_buttons.end());
+                CHECK(std::find(sk_buttons.begin(), sk_buttons.end(), "LeakInSec") == sk_buttons.end());
+                CHECK(std::fabs(got_spec.x - 120.0f) < 0.5f && std::fabs(got_spec.y - 80.0f) < 0.5f);
+                CHECK(std::fabs(got_spec.w - 480.0f) < 0.5f && std::fabs(got_spec.h - 560.0f) < 0.5f);
+                CHECK(std::fabs(got_spec.alpha - 0.91f) < 0.01f);
+                CHECK(got_spec.no_title_bar && !got_spec.resizable);
+                CHECK(got_spec.force_pos && got_spec.force_size);
+
+                // Second frame without revision bump does not force pos/size again
+                got_spec = {};
+                draw_hud_panels_v2(skin_app, sk_w,
+                    [](const HudWindowSpec& spec, float*, float*, float*, float*) -> bool {
+                        got_spec = spec;
+                        return true;
+                    }, [] {});
+                CHECK(!got_spec.force_pos && !got_spec.force_size);
+            }
+            // Skin textures, 9-slice, decorations, widget height, path confinement, replace_default_ui,
+            // parse_panels_dump_json, and read_app_bound_widget / write_app_bound_widget
+            {
+                std::string serr;
+                UiSkin rich;
+                const char* rich_json = R"JSON({
+                    "schema": "bsx.skin/1",
+                    "owner": "artmod",
+                    "enabled": true,
+                    "window": {
+                        "mode": "hub",
+                        "bg_image": "backdrop.png",
+                        "bg_fit": "tile",
+                        "bg_opacity": 0.75,
+                        "bg_tint": "#FFEEDD",
+                        "nine_slice": {"image": "frame.webp", "l": 12, "t": 10, "r": 12, "b": 10, "tint": "#FFFFFFCC"},
+                        "header_image": "banner.jpg",
+                        "header_height": 64,
+                        "replace_default_ui": false
+                    },
+                    "widgets": {
+                        "button:Cast": {"width": 180, "height": 44},
+                        "checkbox:God": {"height": 32},
+                        "listbox:Items": {"height": 260}
+                    },
+                    "decorations": [
+                        {"id": "bg_art", "kind": "image", "layer": "menu_bg", "anchor": "top_left", "x": 4, "y": 4, "w": 64, "h": 64, "image": "crest.png", "fit": "contain", "opacity": 0.9},
+                        {"id": "fg_line", "kind": "line", "layer": "menu_fg", "anchor": "bottom_left", "x": 0, "y": -4, "w": 200, "h": 0, "color": "#F04B60", "border_width": 2},
+                        {"id": "hud_xhair", "kind": "crosshair", "layer": "hud", "anchor": "center", "x": 0, "y": 0, "w": 24, "h": 24, "radius": 10, "color": "#00FFAA", "border_color": "#000000", "border_width": 2, "visible_in_gameplay": true, "visible_in_menu": false},
+                        {"id": "hud_lbl", "kind": "text", "layer": "hud", "anchor": "top_right", "x": -12, "y": 12, "text": "COMBAT", "font_size": 18, "color": "#FFFFFF"}
+                    ]
+                })JSON";
+                CHECK(parse_ui_skin_json("artmod", rich_json, rich, serr));
+                CHECK(rich.window.bg_image == "backdrop.png");
+                CHECK(rich.window.bg_fit == UiImageFit::Tile);
+                CHECK(rich.window.bg_opacity && std::fabs(*rich.window.bg_opacity - 0.75f) < 0.01f);
+                CHECK(rich.window.bg_tint.set);
+                CHECK(rich.window.nine_slice.active && rich.window.nine_slice.image == "frame.webp" && rich.window.nine_slice.l == 12.0f);
+                CHECK(rich.window.header_image == "banner.jpg");
+                CHECK(rich.window.header_height && std::fabs(*rich.window.header_height - 64.0f) < 0.01f);
+                CHECK(rich.widgets.at("button:Cast").height && std::fabs(*rich.widgets.at("button:Cast").height - 44.0f) < 0.01f);
+                CHECK(rich.widgets.at("checkbox:God").height && std::fabs(*rich.widgets.at("checkbox:God").height - 32.0f) < 0.01f);
+                CHECK(rich.widgets.at("listbox:Items").height && std::fabs(*rich.widgets.at("listbox:Items").height - 260.0f) < 0.01f);
+                CHECK(rich.decorations.size() == 4);
+                CHECK(rich.decorations[2].kind == UiSkinDecoKind::Crosshair && rich.decorations[2].layer == UiSkinDecoLayer::Hud);
+                CHECK(rich.decorations[2].visible_in_gameplay && !rich.decorations[2].visible_in_menu);
+
+                // Round-trip serialization preserves all new fields
+                const std::string reser = serialize_ui_skin_json(rich);
+                UiSkin rt;
+                CHECK(parse_ui_skin_json("artmod", reser, rt, serr));
+                CHECK(rt.window.bg_image == "backdrop.png" && rt.window.bg_fit == UiImageFit::Tile);
+                CHECK(rt.window.nine_slice.active && rt.window.header_image == "banner.jpg");
+                CHECK(rt.decorations.size() == 4 && rt.decorations[3].text == "COMBAT");
+
+                // Decorations > 32 rejected
+                {
+                    std::string too_many = R"({"schema":"bsx.skin/1","owner":"artmod","decorations":[)";
+                    for (int di = 0; di < 33; ++di) {
+                        if (di > 0) too_many += ",";
+                        too_many += R"({"id":"d)" + std::to_string(di) + R"(","kind":"rect","layer":"hud","x":0,"y":0,"w":8,"h":8})";
+                    }
+                    too_many += "]}";
+                    UiSkin bad;
+                    CHECK(!parse_ui_skin_json("artmod", too_many, bad, serr));
+                }
+
+                // Path confinement checks on skin JSON and resolve_skin_asset_path
+                {
+                    UiSkin bad;
+                    CHECK(!parse_ui_skin_json("artmod", R"({"schema":"bsx.skin/1","owner":"artmod","window":{"bg_image":"../escape.png"}})", bad, serr));
+                    CHECK(!parse_ui_skin_json("artmod", R"({"schema":"bsx.skin/1","owner":"artmod","window":{"bg_image":"C:/Windows/win.png"}})", bad, serr));
+                    CHECK(!parse_ui_skin_json("artmod", R"({"schema":"bsx.skin/1","owner":"artmod","window":{"bg_image":"\\\\srv\\sh\\x.png"}})", bad, serr));
+                    CHECK(!parse_ui_skin_json("artmod", R"({"schema":"bsx.skin/1","owner":"artmod","window":{"bg_image":"assets/other/x.png"}})", bad, serr));
+                    CHECK(!parse_ui_skin_json("artmod", R"({"schema":"bsx.skin/1","owner":"artmod","window":{"bg_image":"evil.exe"}})", bad, serr));
+                    CHECK(!parse_ui_skin_json("artmod", R"({"schema":"bsx.skin/1","owner":"artmod","window":{"bg_image":"nested/sub.png"}})", bad, serr));
+
+                    namespace fs = std::filesystem;
+                    const fs::path sdir = fs::temp_directory_path() / "bsx_skin_asset_confinement_test";
+                    std::error_code ec;
+                    fs::remove_all(sdir, ec);
+                    fs::create_directories(sdir / "assets" / "artmod", ec);
+                    const fs::path ok_file = sdir / "assets" / "artmod" / "ok.png";
+                    { std::ofstream ofs(ok_file, std::ios::binary); ofs << "PNGDATA"; }
+                    const fs::path big_file = sdir / "assets" / "artmod" / "huge.png";
+                    {
+                        std::ofstream ofs(big_file, std::ios::binary);
+                        ofs.seekp(static_cast<std::streamoff>(kMaxAssetFileBytes + 16));
+                        ofs.put('\0');
+                    }
+                    fs::path res_p;
+                    std::string perr;
+                    CHECK(resolve_skin_asset_path(sdir, "artmod", "ok.png", res_p, &perr));
+                    CHECK(resolve_skin_asset_path(sdir, "artmod", "assets/artmod/ok.png", res_p, &perr));
+                    CHECK(resolve_skin_asset_path(sdir, "artmod", "new.webp", res_p, &perr));
+                    CHECK(!resolve_skin_asset_path(sdir, "artmod", "huge.png", res_p, &perr));
+                    CHECK(!resolve_skin_asset_path(sdir, "artmod", "../other/ok.png", res_p, &perr));
+                    CHECK(!resolve_skin_asset_path(sdir, "artmod", "assets/other/ok.png", res_p, &perr));
+                    CHECK(!resolve_skin_asset_path(sdir, "artmod", "C:/ok.png", res_p, &perr));
+                    CHECK(!resolve_skin_asset_path(sdir, "artmod", "\\\\server\\share\\ok.png", res_p, &perr));
+                    CHECK(!resolve_skin_asset_path(sdir, "artmod", "bad.dll", res_p, &perr));
+                    fs::remove_all(sdir, ec);
+                }
+
+                // parse_panels_dump_json + hydrate_app_panels_from_dump + live bind_widget read/write
+                {
+                    const std::string long_text(200, 'A');
+                    std::string big_combo_items;
+                    for (int ci = 0; ci < 30; ++ci) {
+                        if (ci > 0) big_combo_items += ",";
+                        big_combo_items += "\"OptionNumberLongLabel_" + std::to_string(ci) + "\"";
+                    }
+                    const std::string dump_json = std::string(R"JSON({
+                        "ok": true,
+                        "source": "static",
+                        "panels": [
+                            {
+                                "panel_id": 77,
+                                "owner": "artmod",
+                                "title": "Art Mod",
+                                "is_hud": false,
+                                "hud_solo": false,
+                                "hud_hide_when_closed": false,
+                                "hud_alpha": 0.8,
+                                "hud_x": -1,
+                                "hud_y": -1,
+                                "hud_w": 0,
+                                "hud_h": 0,
+                                "hud_flags": 0,
+                                "theme_mask": 3,
+                                "theme": {"accent": "#F04B60FF", "window_bg": "#0D1015FF"},
+                                "widgets": [
+                                    {"widget_id": 1, "kind": 3, "kind_name": "checkbox", "key": "checkbox:God", "label": "God##gm", "bool_value": true, "float_value": 0, "min_value": 0, "max_value": 0, "int_value": 0, "text_value": "", "color": "#FFFFFFFF", "flags": 0, "items": []},
+                                    {"widget_id": 2, "kind": 4, "kind_name": "slider", "key": "slider:Speed", "label": "Speed", "bool_value": false, "float_value": 1.5, "min_value": 0.5, "max_value": 4.0, "int_value": 0, "text_value": "", "color": "#FFFFFFFF", "flags": 0, "items": []},
+                                    {"widget_id": 3, "kind": 2, "kind_name": "button", "key": "button:Cast", "label": "Cast", "bool_value": false, "float_value": 0, "min_value": 0, "max_value": 0, "int_value": 0, "text_value": "", "color": "#FFFFFFFF", "flags": 0, "items": []},
+                                    {"widget_id": 4, "kind": 30, "kind_name": "listbox", "key": "listbox:Items", "label": "Items", "bool_value": true, "float_value": 220, "min_value": 0, "max_value": 0, "int_value": 1, "text_value": "", "color": "#FFFFFFFF", "flags": 0, "items": ["Weapons|Sword", "Armor|Helm"]},
+                                    {"widget_id": 5, "kind": 7, "kind_name": "combo", "key": "combo:Preset", "label": "Preset", "bool_value": false, "float_value": 0, "min_value": 0, "max_value": 0, "int_value": 2, "text_value": "", "color": "#FFFFFFFF", "flags": 0, "items": [)JSON") + big_combo_items + R"JSON(]},
+                                    {"widget_id": 6, "kind": 0, "kind_name": "text", "key": "text:Long", "label": ")JSON" + long_text + R"JSON(", "bool_value": false, "float_value": 0, "min_value": 0, "max_value": 0, "int_value": 0, "text_value": "", "color": "#FFFFFFFF", "flags": 0, "items": []},
+                                    {"widget_id": 7, "kind": 13, "kind_name": "color", "key": "color:Tint", "label": "Tint", "bool_value": false, "float_value": 0, "min_value": 0, "max_value": 0, "int_value": 0, "text_value": "", "color": "#336699FF", "flags": 0, "items": []},
+                                    {"widget_id": 8, "kind": 8, "kind_name": "input_text", "key": "input_text:Tag", "label": "Tag", "bool_value": true, "float_value": 0, "min_value": 0, "max_value": 0, "int_value": 0, "text_value": "Kliff", "color": "#FFFFFFFF", "flags": 0, "items": []}
+                                ]
+                            },
+                            {
+                                "panel_id": 88,
+                                "owner": "hudmod",
+                                "title": "Mini HUD",
+                                "is_hud": true,
+                                "hud_solo": true,
+                                "hud_hide_when_closed": true,
+                                "hud_alpha": 0.6,
+                                "hud_x": 40,
+                                "hud_y": 50,
+                                "hud_w": 240,
+                                "hud_h": 120,
+                                "hud_flags": 1,
+                                "theme_mask": 0,
+                                "theme": {},
+                                "widgets": [
+                                    {"widget_id": 1, "kind_name": "text", "label": "HP: 100"}
+                                ]
+                            }
+                        ]
+                    })JSON";
+
+                    std::vector<bsx_lua_ui_panel_v6> parsed_panels;
+                    std::map<uint64_t, std::map<uint64_t, std::vector<std::string>>> parsed_lists;
+                    std::string perr;
+                    CHECK(parse_panels_dump_json(dump_json, parsed_panels, parsed_lists, perr));
+                    CHECK(parsed_panels.size() == 2);
+                    CHECK(parsed_panels[0].panel_id == 77 && std::string(parsed_panels[0].owner) == "artmod");
+                    CHECK((parsed_panels[0].theme_mask & BSX_LUA_UI_THEME_ACCENT) != 0);
+                    CHECK((parsed_panels[0].theme_mask & BSX_LUA_UI_THEME_WINDOW_BG) != 0);
+                    CHECK(parsed_lists[77][4].size() == 2 && parsed_lists[77][4][0] == "Weapons|Sword");
+                    CHECK(parsed_lists[77][5].size() == 30); // overflow combo stored in out_lists
+                    CHECK(parsed_lists[77][6].size() == 1 && parsed_lists[77][6][0].size() == 200); // overflow text
+                    // HUD panel synthesized BSX_LUA_UI_HUD_CONFIG at index 0
+                    CHECK(parsed_panels[1].widget_count == 2);
+                    CHECK(parsed_panels[1].widgets[0].kind == BSX_LUA_UI_HUD_CONFIG);
+                    CHECK(parsed_panels[1].widgets[0].bool_value == 1);
+                    CHECK((parsed_panels[1].widgets[0].int_value & BSX_LUA_UI_HUD_FLAG_SOLO) != 0);
+                    CHECK((parsed_panels[1].widgets[0].int_value & BSX_LUA_UI_HUD_FLAG_HIDE_WHEN_CLOSED) != 0);
+                    CHECK(std::fabs(parsed_panels[1].hud_width - 240.0f) < 0.5f);
+
+                    // Error & bare-array handling
+                    CHECK(!parse_panels_dump_json(R"({"ok":false,"error":"script syntax error"})", parsed_panels, parsed_lists, perr));
+                    CHECK(perr == "script syntax error");
+                    CHECK(parse_panels_dump_json(R"([{"panel_id":5,"owner":"bare","title":"Bare","widgets":[]}])", parsed_panels, parsed_lists, perr));
+                    CHECK(parsed_panels.size() == 1 && parsed_panels[0].panel_id == 5);
+
+                    // Hydrate App + verify read_app_bound_widget / write_app_bound_widget
+                    CHECK(parse_panels_dump_json(dump_json, parsed_panels, parsed_lists, perr));
+                    auto bapp_ptr = std::make_unique<App>();
+                    App& bapp = *bapp_ptr;
+                    bapp.open = true;
+                    bapp.structured_ui = true;
+                    bapp.active_tab = 1;
+                    bapp.selected_mod_owner = "artmod";
+                    hydrate_app_panels_from_dump(bapp, parsed_panels, parsed_lists);
+                    CHECK(bapp.has_hud.load() && bapp.has_solo_hud.load());
+                    const auto lb_k = std::make_pair(77ULL, 4ULL);
+                    CHECK(bapp.listbox_cache[lb_k].items.size() == 2);
+                    CHECK(bapp.listbox_cache[lb_k].categories.size() == 2);
+
+                    BoundWidgetSnapshot snap;
+                    CHECK(read_app_bound_widget(bapp, "artmod", "checkbox:God", snap));
+                    CHECK(snap.panel_id == 77 && snap.widget_id == 1 && snap.bool_value);
+                    CHECK(read_app_bound_widget(bapp, "other", "artmod::slider:Speed", snap));
+                    CHECK(std::fabs(snap.float_value - 1.5f) < 0.01f && std::fabs(snap.max_value - 4.0f) < 0.01f);
+                    CHECK(read_app_bound_widget(bapp, "artmod", "listbox:Items", snap));
+                    CHECK(snap.items.size() == 2 && snap.int_value == 1);
+                    CHECK(read_app_bound_widget(bapp, "artmod", "combo:Preset", snap));
+                    CHECK(snap.items.size() == 30 && snap.int_value == 2);
+                    CHECK(read_app_bound_widget(bapp, "artmod", "input_text:Tag", snap));
+                    CHECK(snap.text_value == "Kliff");
+
+                    BoundWidgetWrite wr;
+                    wr.field = BoundWidgetWrite::Field::Bool; wr.bool_value = false;
+                    CHECK(write_app_bound_widget(bapp, "artmod", "checkbox:God", wr));
+                    wr.field = BoundWidgetWrite::Field::Float; wr.float_value = 3.25f;
+                    CHECK(write_app_bound_widget(bapp, "artmod", "slider:Speed", wr));
+                    wr.field = BoundWidgetWrite::Field::Action;
+                    CHECK(write_app_bound_widget(bapp, "artmod", "button:Cast", wr));
+                    wr.field = BoundWidgetWrite::Field::Int; wr.int_value = 0;
+                    CHECK(write_app_bound_widget(bapp, "artmod", "listbox:Items", wr));
+                    wr.field = BoundWidgetWrite::Field::Text; wr.text_value = "Pywel";
+                    CHECK(write_app_bound_widget(bapp, "artmod", "input_text:Tag", wr));
+                    CHECK(bapp.pending_ui.size() == 5);
+                    CHECK(bapp.pending_ui[0].kind == BSX_LUA_UI_CHECKBOX && !bapp.pending_ui[0].bool_value);
+                    CHECK(bapp.pending_ui[1].kind == BSX_LUA_UI_SLIDER && std::fabs(bapp.pending_ui[1].float_value - 3.25f) < 0.01f);
+                    CHECK(bapp.pending_ui[2].kind == BSX_LUA_UI_BUTTON);
+                    CHECK(bapp.pending_ui[3].kind == BSX_LUA_UI_LISTBOX && bapp.pending_ui[3].int_value == 0);
+                    CHECK(bapp.pending_ui[4].kind == BSX_LUA_UI_INPUT_TEXT && bapp.pending_ui[4].text_value == "Pywel");
+                    // Optimistic write-back updated model
+                    CHECK(read_app_bound_widget(bapp, "artmod", "input_text:Tag", snap) && snap.text_value == "Pywel");
+
+                    bapp.model.script_rows.push_back({"artmod", "Art", "on", true, true});
+                    CHECK(!write_app_bound_widget(bapp, "artmod", "input_text:Tag", wr));
+                    bapp.model.script_rows.pop_back();
+                    auto& leading = bapp.model.script_panels.front().widgets[0];
+                    const auto original = leading;
+                    leading.kind = BSX_LUA_UI_BEGIN_DISABLED;
+                    leading.bool_value = 1;
+                    CHECK(!write_app_bound_widget(bapp, "artmod", "input_text:Tag", wr));
+                    leading = original;
+                    CHECK(bapp.pending_ui.size() == 5);
+
+                    // Skin widget height, backdrop, header, decorations callbacks & replace_default_ui
+                    CHECK(bapp.ui_skins.set_skin_json("artmod", rich_json, 0, false, &serr));
+                    bapp.sync_ui_skins_state();
+                    CHECK(bapp.has_skin_hud.load());
+
+                    static int g_btn_sized = 0, g_h_bal = 0, g_h_push = 0, g_bdrop = 0, g_hdr = 0, g_deco_bg = 0, g_deco_fg = 0;
+                    static float g_btn_h = 0.0f, g_lb_h = 0.0f;
+                    g_btn_sized = g_h_bal = g_h_push = g_bdrop = g_hdr = g_deco_bg = g_deco_fg = 0;
+                    g_btn_h = g_lb_h = 0.0f;
+                    WidgetsV1 hw{};
+                    hw.text = [](const char*) {};
+                    hw.separator = [] {};
+                    hw.header = [](const char*) { return true; };
+                    hw.input = [](char*, size_t) { return false; };
+                    hw.button = [](const char*) { return false; };
+                    hw.checkbox = [](const char*, bool*) { return false; };
+                    hw.slider = [](const char*, float*, float, float) { return false; };
+                    hw.push_id = [](int) {};
+                    hw.pop_id = [] {};
+                    hw.begin_child = [](const char* id, float, float h, bool) {
+                        if (id && std::strncmp(id, "##lb_s_", 7) == 0) g_lb_h = h;
+                        return true;
+                    };
+                    hw.end_child = [] {};
+                    hw.selectable = [](const char*, bool) { return false; };
+                    hw.button_sized = [](const char* lbl, float, float h) {
+                        if (lbl && std::strcmp(lbl, "Cast") == 0) { ++g_btn_sized; g_btn_h = h; }
+                        return false;
+                    };
+                    hw.push_item_height = [](float) { ++g_h_bal; ++g_h_push; };
+                    hw.pop_item_height = [] { --g_h_bal; };
+                    hw.draw_skin_backdrop = [](const UiSkin*) { ++g_bdrop; };
+                    hw.draw_skin_header = [](const UiSkin*) { ++g_hdr; return true; };
+                    hw.draw_skin_decorations = [](const UiSkin*, UiSkinDecoLayer l) {
+                        if (l == UiSkinDecoLayer::MenuBg) ++g_deco_bg;
+                        if (l == UiSkinDecoLayer::MenuFg) ++g_deco_fg;
+                    };
+
+                    contents(bapp, hw);
+                    CHECK(g_btn_sized == 1 && std::fabs(g_btn_h - 44.0f) < 0.5f);
+                    CHECK(std::fabs(g_lb_h - 260.0f) < 0.5f);
+                    CHECK(g_h_bal == 0 && g_h_push > 0);
+                    CHECK(g_bdrop == 1 && g_hdr == 1 && g_deco_bg == 1 && g_deco_fg == 1);
+
+                    // replace_default_ui via CustomUiDoc suppresses artmod's stock panel in Hub
+                    const char* cui_rep = R"({"schema":"bsx.ui/1","id":"rep","replace_default_ui":true,"surfaces":[{"id":"s","kind":"window","children":[]}]})";
+                    CHECK(bapp.custom_ui.mount_json("artmod", "rep", cui_rep, "", nullptr, nullptr, &serr));
+                    CHECK(bapp.is_default_ui_replaced("artmod"));
+                    g_btn_sized = 0;
+                    contents(bapp, hw);
+                    CHECK(g_btn_sized == 0);
+                    CHECK(bapp.custom_ui.unmount("artmod", "rep"));
+                    CHECK(!bapp.is_default_ui_replaced("artmod"));
+
+                    // replace_default_ui via UiSkinWindow also suppresses stock panel
+                    const char* skin_rep = R"({"schema":"bsx.skin/1","owner":"artmod","window":{"replace_default_ui":true}})";
+                    CHECK(bapp.ui_skins.set_skin_json("artmod", skin_rep, 0, false, &serr));
+                    CHECK(bapp.is_default_ui_replaced("artmod"));
+                    g_btn_sized = 0;
+                    contents(bapp, hw);
+                    CHECK(g_btn_sized == 0);
+
+                    // Solo window default x/y must be computed AFTER applying skin w/h overrides
+                    // so wide solo drawers never clip off the right edge of a 1280x720 viewport.
+                    {
+                        auto sapp_ptr = std::make_unique<App>();
+                        App& sapp = *sapp_ptr;
+                        sapp.open = true;
+                        sapp.last_viewport_w = 1280.0f;
+                        sapp.last_viewport_h = 720.0f;
+                        sapp.current_ui_scale = 1.0f;
+                        hydrate_app_panels_from_dump(sapp, parsed_panels, parsed_lists);
+                        const char* wide_solo_skin = R"JSON({
+                            "schema": "bsx.skin/1",
+                            "owner": "artmod",
+                            "enabled": true,
+                            "window": {"mode": "solo", "w": 660, "h": 560}
+                        })JSON";
+                        CHECK(sapp.ui_skins.set_skin_json("artmod", wide_solo_skin, 0, false, &serr));
+
+                        static HudWindowSpec captured_solo{};
+                        static bool saw_solo_win = false;
+                        saw_solo_win = false;
+                        draw_hud_panels_v2(sapp, hw,
+                            [](const HudWindowSpec& spec, float* ox, float* oy, float* ow, float* oh) -> bool {
+                                if (spec.title && std::strstr(spec.title, "###solo_artmod") != nullptr) {
+                                    captured_solo = spec;
+                                    saw_solo_win = true;
+                                    if (ox) *ox = spec.x;
+                                    if (oy) *oy = spec.y;
+                                    if (ow) *ow = spec.w;
+                                    if (oh) *oh = spec.h;
+                                }
+                                return false;
+                            }, [] {});
+                        CHECK(saw_solo_win);
+                        CHECK(std::fabs(captured_solo.w - 660.0f) < 0.5f);
+                        CHECK(std::fabs(captured_solo.h - 560.0f) < 0.5f);
+                        CHECK(std::fabs(captured_solo.x - 596.0f) < 0.5f);
+                        CHECK(std::fabs(captured_solo.y - 80.0f) < 0.5f);
+                        CHECK(captured_solo.x + captured_solo.w <= 1280.0f);
+                        CHECK(captured_solo.force_pos && captured_solo.force_size);
+
+                        // Live reload widening an already-positioned solo drawer also clamps x inside viewport.
+                        sapp.hud_positions["solo_artmod.drawer"] = {816.0f, 79.0f};
+                        const char* wider_solo_skin = R"JSON({
+                            "schema": "bsx.skin/1",
+                            "owner": "artmod",
+                            "enabled": true,
+                            "window": {"mode": "solo", "w": 720, "h": 560}
+                        })JSON";
+                        CHECK(sapp.ui_skins.set_skin_json("artmod", wider_solo_skin, 0, false, &serr));
+                        saw_solo_win = false;
+                        draw_hud_panels_v2(sapp, hw,
+                            [](const HudWindowSpec& spec, float*, float*, float*, float*) -> bool {
+                                if (spec.title && std::strstr(spec.title, "###solo_artmod") != nullptr) {
+                                    captured_solo = spec;
+                                    saw_solo_win = true;
+                                }
+                                return false;
+                            }, [] {});
+                        CHECK(saw_solo_win);
+                        CHECK(std::fabs(captured_solo.w - 720.0f) < 0.5f);
+                        CHECK(captured_solo.x + captured_solo.w <= 1280.0f + 0.5f);
+                        CHECK(captured_solo.force_pos && captured_solo.force_size);
+                    }
+                }
             }
         }
         const auto root = std::filesystem::u8path(argv[1]); std::filesystem::create_directories(root);
