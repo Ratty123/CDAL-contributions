@@ -3280,8 +3280,8 @@ pub fn find_lua_runner_candidates(sdk: Option<&Path>) -> Vec<PathBuf> {
     // before an external SDK folder, which may point at an older release.
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
-            raw.push(dir.join(exe_name));
             raw.push(dir.join("resources").join("bsx").join("bin").join(exe_name));
+            raw.push(dir.join(exe_name));
             raw.push(dir.join("bsx").join("bin").join(exe_name));
             for anc in dir.ancestors().take(7) {
                 raw.push(anc.join("build").join("bsx").join("lua").join("Release").join(exe_name));
@@ -4440,8 +4440,8 @@ pub fn find_overlay_snap_candidates(sdk: Option<&Path>) -> Vec<PathBuf> {
     let mut raw: Vec<PathBuf> = Vec::new();
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
-            raw.push(dir.join(exe_name));
             raw.push(dir.join("resources").join("bsx").join("bin").join(exe_name));
+            raw.push(dir.join(exe_name));
             raw.push(dir.join("bsx").join("bin").join(exe_name));
             for anc in dir.ancestors().take(7) {
                 raw.push(

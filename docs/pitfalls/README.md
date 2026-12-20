@@ -2755,6 +2755,6 @@ Recompose active hooks after restoring persistent tweaks, propagate refused sett
 - **IDs:** none
 - **What broke:** The game theme changed only after reentering Designer. Push Live showed `unknown op: ui_skin_push` even after a skin was saved.
 - **Root cause:** The canvas read display preferences only on entry. The installed Lua bridge predated skin operations. Designer discarded the disk save outcome when the bridge rejected the operation.
-- **Fix or workaround:** Refresh the theme on focus and while visible. Keep fixed previews independent. Report the overlay's file reload path for an unsupported operation after a successful save. Preserve other errors.
-- **Check that catches it now:** Run npm run test:designer, designer_tracks_in_game_theme_edits_without_resetting_on_incomplete_writes and bsx_overlay_model. Cover both a thrown bridge error and a structured rejection.
+- **Fix or workaround:** Refresh the theme on focus and while visible. Keep fixed previews independent. Report the overlay's file reload path for an unsupported operation after a successful save. Preserve other errors. Package the matching Lua and Overlay pair. Prefer bundled helpers and regenerate MCP configuration from the installed location.
+- **Check that catches it now:** Run npm run test:designer, designer_tracks_in_game_theme_edits_without_resetting_on_incomplete_writes and bsx_overlay_model. With both plugins built, run bsx_lua_dev_bridge and the [relocated package check](../maintainers/MAINTAINING.md#ci-on-your-own-pc). Cover both a thrown bridge error and a structured rejection.
 - **Lessons:** A connected bridge need not implement every operation. Distinguish a saved file from a direct acknowledgement.

@@ -97,6 +97,13 @@ if(CDAL_BUILD_TESTS)
     add_test(NAME bsx_overlay_renderer COMMAND bsx_overlay_renderer_tests)
     set_tests_properties(bsx_overlay_renderer PROPERTIES
         ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:cdal_runtime>")
+    if(TARGET bsx_lua_tests)
+        # Exercise the real skin service over the Lua test pipe, including Debug
+        # where LuaJIT and the overlay model use different MSVC runtimes.
+        target_sources(bsx_lua_tests PRIVATE ui_skin.cpp custom_ui_schema.cpp)
+        target_include_directories(bsx_lua_tests PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+        target_compile_definitions(bsx_lua_tests PRIVATE BSX_TEST_OVERLAY_SKINS)
+    endif()
     add_executable(bsx_overlay_tests tests.cpp)
     target_link_libraries(bsx_overlay_tests PRIVATE bsx_overlay_model)
     target_compile_options(bsx_overlay_tests PRIVATE ${CDAL_WARNINGS})

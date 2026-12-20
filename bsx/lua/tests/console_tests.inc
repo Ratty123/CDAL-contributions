@@ -760,6 +760,31 @@ void dev_bridge_test(const fs::path& root) {
         CHECK(clr2.find("\"ok\":true") != std::string::npos);
         CHECK(clr2.find("\"deleted\":true") != std::string::npos);
         CHECK(fake_skin.last_delete == 1);
+
+#ifdef BSX_TEST_OVERLAY_SKINS
+        // Use the exact string-valued skin_json shape sent by Companion. A
+        // successful transport reply alone cannot prove the overlay applied it.
+        bsx::overlay::UiSkinStore skins;
+        const auto dir = root / "ui_skins";
+        skins.set_skins_dir(dir);
+        f3.services[BSX_UI_SKIN_SERVICE_NAME] = skins.service();
+        const auto live = rt3(R"json({"op":"ui_skin_push","owner":"ui_mod","skin_json":"{\"schema\":\"bsx.skin/1\",\"owner\":\"ui_mod\",\"window\":{\"mode\":\"solo\",\"section_min_width\":365}}","persist":true})json");
+        CHECK(live.find("\"persisted\":true") != std::string::npos);
+        const auto loaded = rt3(R"({"op":"ui_skin_get","owner":"ui_mod"})");
+        CHECK(loaded.find("\"found\":true") != std::string::npos);
+        CHECK(loaded.find("\"section_min_width\":365") != std::string::npos);
+        const auto revision = skins.revision();
+        const auto rejected = rt3(R"json({"op":"ui_skin_push","owner":"ui_mod","skin_json":"{\"schema\":\"bsx.skin/1\",\"owner\":\"other_mod\"}","persist":true})json");
+        CHECK(rejected.find("\"ok\":false") != std::string::npos);
+        CHECK(skins.revision() == revision);
+        bsx::overlay::UiSkinStore reopened;
+        reopened.set_skins_dir(dir);
+        CHECK(reopened.load_all_from_disk() == 1);
+        std::string saved;
+        CHECK(reopened.get_skin_json("ui_mod", saved));
+        CHECK(saved.find("\"section_min_width\":365") != std::string::npos);
+        f3.services.erase(BSX_UI_SKIN_SERVICE_NAME);
+#endif
     }
 
     // Pipe closed cleanly on shutdown.

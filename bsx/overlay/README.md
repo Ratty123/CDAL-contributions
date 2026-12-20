@@ -158,7 +158,7 @@ The Lua and C++ examples use the visibility and initial state from `ui.json`. Lu
 
 ### Design with MCP
 
-Open an authoring folder in UI Designer. Select **MCP** and copy the configuration into a stdio MCP client. The equivalent command is `cdal-studio mcp --ui-root "D:\Mods\MyMod"`. Without a folder, use in-memory templates. The server keeps one draft per session. Save before starting or opening another draft.
+Open an authoring folder in UI Designer. Select **MCP** and copy the configuration into a stdio MCP client. Companion locates its bundled server when it starts. After moving Companion or switching projects, copy the new configuration and restart the server. The equivalent command is `cdal-studio mcp --ui-root "D:\Mods\MyMod"`. Without a folder, use in-memory templates. The server keeps one draft per session. Save before starting or opening another draft.
 
 1. Call `ui_catalog` to discover templates, palettes, paint links and properties. In an empty folder call `ui_new` with `{"template":"photo"}`. To resume an existing file, use `ui_open` with `{"file":"ui.json"}` or `{"file":"skin.json"}`.
 2. Use `ui_inspect` to find IDs. Try `ui_patch` with `{"target":"photo","patch":{"style":{"corners":[0,18,0,18]}}}`. Use `ui_insert`, `ui_move`, `ui_duplicate` and `ui_delete` for structure, `ui_assets` for available files and `ui_bind` for behavior. `ui_batch` applies up to 64 edits together or rolls them all back. `ui_undo` and `ui_redo` step through edit history.

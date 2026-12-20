@@ -1,5 +1,8 @@
 #include "host_internal.hpp"
 #include "ui_dump.hpp"
+#ifdef BSX_TEST_OVERLAY_SKINS
+#include "../../overlay/ui_skin.hpp"
+#endif
 #include "focus_view.hpp"
 #include "adapter_decode.hpp"
 #include "action_reader.hpp"

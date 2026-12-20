@@ -4,6 +4,8 @@ Library and tool versions follow the `vX.Y.Z` release tags. Database updates for
 
 ## Unreleased
 
+- **[UI Designer](bsx/overlay/README.md#design-with-mcp)** now prefers its bundled tools. Release checks exercise the Lua bridge, skin persistence, native preview and MCP edits from a relocated copy.
+
 - **[UI Designer](bsx/overlay/README.md#design-a-player-page)** follows overlay theme changes while open. A fixed preview theme stays put. **Push Live** uses the overlay's watched skin file when the Lua bridge lacks the direct skin command.
 
 - **[UI Designer](bsx/overlay/README.md#design-a-player-page)** opens at the last game resolution and BSX UI scale, theme and opacity. Use **Display → Match game** after trying another size. [BSX Overlay](bsx/overlay/README.md) makes buttons, fields and selected tabs easier to see in all four themes. Custom controls follow their palette across dark and light backgrounds.

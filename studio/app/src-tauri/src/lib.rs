@@ -1593,8 +1593,15 @@ fn bsx_designer_launch() -> bool {
 fn bsx_designer_cli() -> Option<String> {
     let exe = std::env::current_exe().ok()?;
     let dir = exe.parent()?;
-    [dir.join("cdal-studio.exe"), dir.join("resources/bsx/bin/cdal-studio.exe")]
-        .into_iter().find(|p| p.is_file()).map(|p| p.to_string_lossy().into_owned())
+    designer_cli_path(dir).map(|p| p.to_string_lossy().into_owned())
+}
+
+// Prefer the server built with this copy of Designer, even if an older
+// standalone CLI was unpacked beside the application.
+fn designer_cli_path(dir: &Path) -> Option<PathBuf> {
+    [dir.join("resources/bsx/bin/cdal-studio.exe"), dir.join("cdal-studio.exe")]
+        .into_iter()
+        .find(|p| p.is_file())
 }
 
 #[tauri::command]
@@ -3104,6 +3111,21 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::{clean_win_path, decode_preview_text, discover_asi_entries, find_asi_companions, is_bin64_relevant, resolve_in_game_root, url_allowed};
+
+    #[test]
+    fn designer_finds_the_bundled_cli_after_a_move() {
+        let dir = std::env::temp_dir().join(format!("cdal MCP test {}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        let loose = dir.join("cdal-studio.exe");
+        let bundled = dir.join("resources/bsx/bin/cdal-studio.exe");
+        assert_eq!(super::designer_cli_path(&dir), None);
+        std::fs::write(&loose, b"old").unwrap();
+        assert_eq!(super::designer_cli_path(&dir), Some(loose));
+        std::fs::create_dir_all(bundled.parent().unwrap()).unwrap();
+        std::fs::write(&bundled, b"packaged").unwrap();
+        assert_eq!(super::designer_cli_path(&dir), Some(bundled));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 
     #[test]
     fn open_url_allowlist_permits_discord_and_github() {
