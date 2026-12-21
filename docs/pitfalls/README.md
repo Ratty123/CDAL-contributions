@@ -221,7 +221,8 @@ It is for everyone who handles a report or a patch: the maintainer, AI agents wo
 | [PF-191](#pf-191-designer-forgot-the-game-display-and-controls-blended-into-panels) | Designer forgot the game display and controls blended into panels | tool | fixed |
 | [PF-192](#pf-192-open-designer-kept-the-old-theme-and-push-live-reported-an-unknown-operation) | Open Designer kept the old theme and Push Live reported an unknown operation | tool | fixed |
 | [PF-193](#pf-193-the-base-input-hooks-missed-the-horses-action-checks) | The base input hooks missed the horse's action checks | contract | workaround |
-| [PF-194](#pf-194-guides-assumed-bsx-calls-an-unload-export) | Guides assumed BSX calls an unload export | contract | fixed |
+| [PF-194](#pf-194-a-capsule-hit-led-to-a-scene-node) | A capsule hit led to a scene node | contract | workaround |
+| [PF-195](#pf-195-guides-assumed-bsx-calls-an-unload-export) | Guides assumed BSX calls an unload export | contract | fixed |
 
 Kinds: **layout** (struct offsets, row sizes, slots), **value** (an ID got the wrong address), **contract** (registers, arguments or meaning), **hook** (the hook manager), **tool** (CDAL's own tools), **process** (how we work), **other mod** (a clash with, or a bug in, another mod or loader).
 
@@ -2776,7 +2777,22 @@ Recompose active hooks after restoring persistent tweaks, propagate refused sett
 
   On foot the same probe produced a visible walk with forward alone, a jog with 750 Run responses across two F5 holds, and a sprint with 1,093 Run responses, 88 Press responses and five acceleration pulses across two F7 holds. No Once or Dash responses were supplied. No mount samples appeared. Some diagnostics dropped under contention.
 
-### PF-194: Guides assumed BSX calls an unload export
+### PF-194: A capsule hit led to a scene node
+
+- **Status:** workaround
+- **Kind:** contract
+- **Reported:** 2026-12-21, [local obstacle avoidance during automatic travel](https://github.com/cdal-dev/CDAL/issues/50).
+- **Builds:** The native example checks the layout on 1.0.0.4090 only. The layout and behavior on 1.0.0.3850 remain unverified.
+- **IDs:** 1, 6, 33, 193, 194, 304, 305, 306, 307, 512, 513, 514, 700, 1200, 2299, 5915, 6199, 6243
+- **What broke:** The first moving capsule tests returned valid contacts without actor keys. A query named TerrainAndOtherCharacter missed the ridden horse on a line where Character hit it.
+- **Root cause:** Following the hit source to its first scene reference can leave the lookup at a scene node. Its actor binding leads to a separate scope. Query layer names alone cannot establish collision ownership.
+- **Fix or workaround:** [Check the scene binding and match the live actor and key](../guides/CAPSULE_SWEEPS.md). Keep unknown contacts blocking. Check each opposing pair against the intended actor and one body in the same frame. Discard borrowed references before leaving the callback.
+- **Check that catches it now:** [Offline tests](../../examples/capsule_sweep_probe/tests.cpp) exercise stale keys, invalid scopes, cycles, mixed bodies, missing dispatches and mismatched hit slots. Four in-game studies with the development probe totaled 1,526 casts with one lower dispatch each. The two horse studies matched the same key on 11 hits nearby and 26 while mounted. All six opposing contacts matched one body within each sample. Repeating the line while omitting that one source changed hits at 2.2700 m and 2.2705 m to misses.
+- **Lessons:** The horse's sampled X/Z/Y spans were 1.100/1.100/2.090 m nearby and 1.101/1.100/2.475 m while mounted. The two poses and locations differed. These cross-sections cannot establish full animal length or a wagon's turning clearance. The rider's origin was 1.51 m above the horse's during the mounted measurement.
+
+  From one embedded start, travel of 1, 3 and 8 m gave the same type-5 depth of about 0.114 m. Outward travel could miss. A type-2 zero gave no depth. For 24 warm ground groups at each size, median times for one, four and eight independent calls were 9.5, 18.9 and 30.75 µs. The initial player snapshot and worker logging were outside those timings. No external lock sharing was tested.
+
+### PF-195: Guides assumed BSX calls an unload export
 
 - **Status:** fixed
 - **Kind:** contract

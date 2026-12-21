@@ -384,6 +384,8 @@ void* row = GetRow(&key);
 
 For equipment calls, follow the [checked equipment contracts](../research/ITEMS_EQUIPMENT.md#equipment-call-contracts-ids-280-285). `ClientEquipment::Equip` takes bucket, inventory index and a fifth stack argument for the slot tag. The actor wrapper (280) instead takes an existing item view with an index at `+0xCA`. Neither accepts a bare item-row ID. The insert/remove completion sites are internal owned-storage operations, not replacement request APIs. Resolve the instance, preserve the native game context and confirm completion separately before enabling a scripted change.
 
+For local clearance, follow the [native capsule sweep example](../guides/CAPSULE_SWEEPS.md). Check the layout before calling `ShapeBufferQuery` and keep borrowed results inside the game frame.
+
 ## Recipe 7. Checking an object's class or finding a vtable
 
 Before: a hardcoded vtable address, or a vtable pattern.
