@@ -4849,6 +4849,7 @@
 ---| '"pa::ItemPushInventory::vftable"'
 ---| '"pa::ItemUseData_CustomizeCharacter::vftable"'
 ---| '"pa::KnowledgeInfoManager::vftable"'
+---| '"pa::MissionStateData::vftable"'
 ---| '"pa::MoveItemBehavior_InventoryToOtherInventory::vftable"'
 ---| '"pa::OrContentsLogicFunction::Slot1"'
 ---| '"pa::PhotoCamera::vftable"'
@@ -10338,6 +10339,7 @@ local ids = {
     ["pa::ItemPushInventory::vftable"] = "pa::ItemPushInventory::vftable",
     ["pa::ItemUseData_CustomizeCharacter::vftable"] = "pa::ItemUseData_CustomizeCharacter::vftable",
     ["pa::KnowledgeInfoManager::vftable"] = "pa::KnowledgeInfoManager::vftable",
+    ["pa::MissionStateData::vftable"] = "pa::MissionStateData::vftable",
     ["pa::MoveItemBehavior_InventoryToOtherInventory::vftable"] = "pa::MoveItemBehavior_InventoryToOtherInventory::vftable",
     ["pa::OrContentsLogicFunction::Slot1"] = "pa::OrContentsLogicFunction::Slot1",
     ["pa::PhotoCamera::vftable"] = "pa::PhotoCamera::vftable",

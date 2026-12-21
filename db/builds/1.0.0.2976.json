@@ -4578,6 +4578,10 @@
     "6670": {
       "value": "0x84D",
       "status": "resolved"
+    },
+    "6671": {
+      "value": "0x5604FF0",
+      "status": "resolved"
     }
   },
   "checked_ids": [

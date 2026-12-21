@@ -22132,6 +22132,10 @@
     "6670": {
       "name": "ClientRequest::SetFieldTimePacketKind",
       "kind": "offset"
+    },
+    "6671": {
+      "name": "pa::MissionStateData::vftable",
+      "kind": "vtable"
     }
   }
 }

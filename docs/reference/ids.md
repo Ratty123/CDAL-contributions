@@ -15,9 +15,9 @@ The value is an RVA (offset from the start of `CrimsonDesert.exe`) for `function
 
 Function entries may include a **Prototype**: a checked Win64 calling shape, with ordered arguments, stack count, result register and the builds checked. Absence means unknown. It does not establish thread safety or permission to call from Lua; read the description and [prototype format](FORMAT.md#function-prototypes) before using it.
 
-**Found by** and **Checked with** credit other mods' work: **Found by: CDAL** means the game's own code alone gave the address (2193 IDs); **Checked with** names the mods whose published pattern or hook location the address was checked against (3099 IDs); **unlisted** (195 IDs) covers opted-out authors who asked not to be named, successors of earlier IDs, and early research records without a named credit. [credits.md](credits.md) lists every mod and project with its IDs; [Recording who found an ID](../agents/ID_FINDING.md#recording-who-found-an-id) has the rules.
+**Found by** and **Checked with** credit other mods' work: **Found by: CDAL** means the game's own code alone gave the address (2193 IDs); **Checked with** names the mods whose published pattern or hook location the address was checked against (3100 IDs); **unlisted** (195 IDs) covers opted-out authors who asked not to be named, successors of earlier IDs, and early research records without a named credit. [credits.md](credits.md) lists every mod and project with its IDs; [Recording who found an ID](../agents/ID_FINDING.md#recording-who-found-an-id) has the rules.
 
-**Game code** records how CDAL found 5432 of the 5487 active IDs from the game's own code, including IDs a mod helped find first. Each record lists the builds where the cited signature found the stored value. Check the build columns for availability on other builds. [Proving an ID from game code](../agents/ID_FINDING.md#proving-an-id-from-game-code) has the rules.
+**Game code** records how CDAL found 5433 of the 5488 active IDs from the game's own code, including IDs a mod helped find first. Each record lists the builds where the cited signature found the stored value. Check the build columns for availability on other builds. [Proving an ID from game code](../agents/ID_FINDING.md#proving-an-id-from-game-code) has the rules.
 
 ## Builds
 
@@ -25,25 +25,25 @@ Function entries may include a **Prototype**: a checked Win64 calling shape, wit
 
 | Executable | Game version | Coverage | Stored values | Adapted | Verified | Held | Changed or removed | Lost |
 |---|---|---:|---:|---:|---:|---:|---:|---|
-| `1.0.0.2976` | 2.03.01 and 2.03.02 | 1143 of 5487 | 1143 | 0 | 100 | 0 | 0 | 0 |
-| `1.0.0.3392` | 2.04.00 | 1028 of 5487 | 1028 | 0 | 15 | 0 | 0 | 168 (168 not found) |
-| `1.0.0.3424` | 2.04.00 | 1029 of 5487 | 1029 | 0 | 15 | 0 | 0 | 0 |
-| `1.0.0.3446` | 2.04.02 | 1030 of 5487 | 1030 | 0 | 16 | 0 | 0 | 0 |
-| `1.0.0.3460` | 2.04.03 | 1031 of 5487 | 1031 | 0 | 15 | 0 | 0 | 1 (1 not found) |
-| `1.0.0.3462` | 2.04.04 | 1031 of 5487 | 1031 | 0 | 15 | 0 | 0 | 0 |
-| `1.0.0.3479` | 2.04.05 | 2009 of 5487 | 2009 | 0 | 0 | 0 | 0 | 0 |
-| `1.0.0.3527` | 2.04.06 | 2008 of 5487 | 2008 | 0 | 0 | 0 | 0 | 2 (2 not found) |
-| `1.0.0.3576` | 2.04.08 | 3861 of 5487 | 3861 | 0 | 0 | 0 | 0 | 0 |
-| `1.0.0.3663` | 2.05.00 | 4907 of 5432 | 4907 | 0 | 0 | 0 | 55 | 61 (50 changed meaning, 3 removed by the game, 8 not found) |
-| `1.0.0.3732` | 2.05.01 | 4907 of 5431 | 4907 | 0 | 0 | 0 | 56 | 1 (1 changed meaning) |
-| `1.0.0.3840` | 2.06.00 | 5023 of 5304 | 5023 | 0 | 0 | 0 | 183 | 130 (101 changed meaning, 27 removed by the game, 2 not found) |
-| `1.0.0.3850` | 2.06.01 | 5134 of 5304 | 5134 | 0 | 31 | 0 | 183 | 0 |
-| `1.0.0.3999` | 2.07.00 | 5227 of 5289 | 5217 | 10 | 0 | 1 | 197 | 19 (1 held, 18 changed meaning) |
-| `1.0.0.4014` | 2.07.01 | 5289 of 5289 | 5279 | 10 | 0 | 1 | 197 | 0 |
-| `1.0.0.4084` | 2.07.02 | 5200 of 5289 | 5190 | 10 | 0 | 1 | 197 | 89 (88 quarantined (under review), 1 not found) |
-| `1.0.0.4090` | 2.07.03 | 5289 of 5289 | 5279 | 10 | 0 | 1 | 197 | 0 |
+| `1.0.0.2976` | 2.03.01 and 2.03.02 | 1144 of 5488 | 1144 | 0 | 100 | 0 | 0 | 0 |
+| `1.0.0.3392` | 2.04.00 | 1029 of 5488 | 1029 | 0 | 15 | 0 | 0 | 168 (168 not found) |
+| `1.0.0.3424` | 2.04.00 | 1030 of 5488 | 1030 | 0 | 15 | 0 | 0 | 0 |
+| `1.0.0.3446` | 2.04.02 | 1031 of 5488 | 1031 | 0 | 16 | 0 | 0 | 0 |
+| `1.0.0.3460` | 2.04.03 | 1032 of 5488 | 1032 | 0 | 15 | 0 | 0 | 1 (1 not found) |
+| `1.0.0.3462` | 2.04.04 | 1032 of 5488 | 1032 | 0 | 15 | 0 | 0 | 0 |
+| `1.0.0.3479` | 2.04.05 | 2010 of 5488 | 2010 | 0 | 0 | 0 | 0 | 0 |
+| `1.0.0.3527` | 2.04.06 | 2009 of 5488 | 2009 | 0 | 0 | 0 | 0 | 2 (2 not found) |
+| `1.0.0.3576` | 2.04.08 | 3862 of 5488 | 3862 | 0 | 0 | 0 | 0 | 0 |
+| `1.0.0.3663` | 2.05.00 | 4907 of 5433 | 4907 | 0 | 0 | 0 | 55 | 62 (50 changed meaning, 3 removed by the game, 9 not found) |
+| `1.0.0.3732` | 2.05.01 | 4907 of 5432 | 4907 | 0 | 0 | 0 | 56 | 1 (1 changed meaning) |
+| `1.0.0.3840` | 2.06.00 | 5023 of 5305 | 5023 | 0 | 0 | 0 | 183 | 130 (101 changed meaning, 27 removed by the game, 2 not found) |
+| `1.0.0.3850` | 2.06.01 | 5134 of 5305 | 5134 | 0 | 31 | 0 | 183 | 0 |
+| `1.0.0.3999` | 2.07.00 | 5228 of 5290 | 5218 | 10 | 0 | 1 | 197 | 19 (1 held, 18 changed meaning) |
+| `1.0.0.4014` | 2.07.01 | 5290 of 5290 | 5280 | 10 | 0 | 1 | 197 | 0 |
+| `1.0.0.4084` | 2.07.02 | 5200 of 5290 | 5190 | 10 | 0 | 1 | 197 | 90 (88 quarantined (under review), 2 not found) |
+| `1.0.0.4090` | 2.07.03 | 5290 of 5290 | 5280 | 10 | 0 | 1 | 197 | 0 |
 
-5533 IDs in total, 46 of them retired.
+5534 IDs in total, 46 of them retired.
 
 ## Areas
 
@@ -2688,6 +2688,7 @@ From `db/symbols/mission_mapping.json`.
 | ID | Name | Kind | `1.0.0.2976` | `1.0.0.3392` | `1.0.0.3424` | `1.0.0.3446` | `1.0.0.3460` | `1.0.0.3462` | `1.0.0.3479` | `1.0.0.3527` | `1.0.0.3576` | `1.0.0.3663` | `1.0.0.3732` | `1.0.0.3840` | `1.0.0.3850` | `1.0.0.3999` | `1.0.0.4014` | `1.0.0.4084` | `1.0.0.4090` | What it is |
 |---:|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | 1336 | `Mission::CollectControlledRows` | function | **found** `0x659570` | **found** `0x725320` | **found** `0x725A60` | **found** `0x725A50` | **found** `0x7263F0` | **found** `0x7263F0` | **found** `0x7263F0` | **found** `0x726D30` | **found** `0x727390` | **found** `0x753780` | **found** `0x753B40` | **found** `0x78CF00` | **found** `0x78CF00` | **found** `0x7A7D40` | **found** `0x7A7D40` | **found** `0x7A8000` | **found** `0x7A8000` | Appends 16-bit values used as MissionInfo rows to a native vector supplied in RDX. On 2976 and 3479, it obtains a controlled-actor scope from WorldSystem, takes a native actor scope, copies 32-bit entries from the actor component at [[actor+0x68]+0x168], maps them through a native lookup and appends the resulting words; an absent mapping appends 0xFFFF. The component's source vector is at +0x120/+0x128 on 2976 and +0x158/+0x160 on 3479. Native callers subsequently look up the returned words in MissionInfo. The exact mission-state meaning, complete calling convention, ownership and calling thread are not established; this is not an equipment-effect refresh. Trinity's non-unique refresh pattern also matches this function, and its scanner can select it first. Unique signatures resolve on 2976/3392/3424/3446/3460/3462/3479; no in-game validation. See docs/research/TRINITY_PATTERN_REVIEW.md. Used by XeTrinityz/Trinity (byte pattern; from CDAL's research records, commit 90cd57f1). On 1.0.0.3999 moved to 0x7A7D40 (was 0x78CF00 on 1.0.0.3850); identical prologue and arguments.<br>**Checked with:** XeTrinityz/Trinity (pattern)<br>**Game code:** On both builds the function enters a native actor scope, copies 32-bit entries from the vector at +0x158/+0x160 of [[actor+0x68]+0x168], and appends each mapped 16-bit row or 0xFFFF on a miss to the vector passed in RDX. Slot 136 (+0x440) of pa::uiCommonScript::UIGamePlayControlRootChallengeQuest2 reaches the function through two direct calls, and the intermediate caller passes the output words to a row accessor whose load path names "MissionInfo". (signature 3, checked on 1.0.0.3663, 1.0.0.3732) |
+| 6671 | `pa::MissionStateData::vftable` | vtable | **found** `0x5604FF0` | **found** `0x5983EA8` | **found** `0x5987608` | **found** `0x59896B8` | **found** `0x598C980` | **found** `0x598D980` | **found** `0x598D980` | **found** `0x5993C78` | **found** `0x59957F0` | none | none | none | none | **found** `0x5BE8FF0` | **found** `0x5BE8FF0` | none | **found** `0x5BEBDD8` | Primary vtable of pa::MissionStateData (RTTI .?AVMissionStateData@pa@@ on pre-strip builds, inheriting pa::ReflectDerive<pa::MissionStateData, pa::ReflectObjectExtension> -> pa::ReflectObjectExtension -> pa::ReflectObjectElement -> pa::ReflectObject). Stored at +0x0 of each constructed 0xD8-byte pa::MissionStateData record (overwriting the intermediate ReflectDerive base vtable), both inside CommonQuestManager's mission hash map (payload at node+8, read by CommonQuestManager::HasStartedMission, ID 3801) and inside contiguous 0xD8-stride MissionStateData arrays. Read-only table (non-writable section) with 60+ virtual function slots starting with the scalar deleting destructor (slot 0, calling the destructor that frees +0x80 and +0x58) and the GetReflectClassInfo thunk (slot 1, jumping to MissionStateData::GetReflectClassInfo). ReflectClassInfo<MissionStateData> (slot 4) registers 12 fields: _key (+0x28, u32), _state (+0x2C, QuestStateType u8, default 0), _uiState (+0x2D, MissionUIState u8, default 2), _branchedTime, _completedTime, _delayedTime, _delayedFromMissionKey, _uiPosition (float3), _usedTagList (StringInfoKey list), _completeCount (u32), _overlapTargetList (u64 list), and _newAlarm (bool). Resolves to 0x5604FF0 (2976), 0x5983EA8 (3392), 0x5987608 (3424), 0x59896B8 (3446), 0x598C980 (3460), 0x598D980 (3462/3479), 0x5993C78 (3527), 0x59957F0 (3576), 0x5BE8FF0 (3999/4014), and 0x5BEBDD8 (4090). Not established: caller synchronization, lifetime of external array views, or safe mutation. Checked offline across 12 builds (1.0.0.2976 through 1.0.0.3576, 1.0.0.3999, 1.0.0.4014, and 1.0.0.4090); no in-game validation. Used by Quests To Do (byte pattern; requested in cdal-dev/CDAL#47).<br>**Checked with:** Quests To Do (pattern)<br>**Game code:** The unique "MissionStateData" reflection registration loads MissionStateData::GetReflectClassInfo, whose ReflectClassInfo<MissionStateData> vtable slot 1 (+0x8) allocates 0xD8 bytes and calls the default constructor storing pa::MissionStateData::vftable at [RCX]. Independently confirmed by the parameterized constructor, the non-deleting destructor, and MSVC RTTI (.?AVMissionStateData@pa@@) on pre-strip builds; all agreeing routes match on all 12 checked builds (1.0.0.2976 through 1.0.0.3576, 1.0.0.3999, 1.0.0.4014, and 1.0.0.4090). (signature 1, checked on 1.0.0.2976, 1.0.0.3392, 1.0.0.3424, 1.0.0.3446, 1.0.0.3460, 1.0.0.3462, 1.0.0.3479, 1.0.0.3527, 1.0.0.3576, 1.0.0.3999, 1.0.0.4014, 1.0.0.4090) |
 
 ## mod_gaps
 
