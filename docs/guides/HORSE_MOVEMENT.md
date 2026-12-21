@@ -1,34 +1,35 @@
-# Walking, trotting and galloping without simulating Shift
+# Movement on foot and horseback without simulating Shift
 
-The rider and horse can both receive movement updates. **Check the horse's own
-input component first.** A full vector on the rider tells you nothing about what
-the horse stored. Once the horse walks, keep steering and let its movement
-conditions ask for Run. Multiplying the vector cannot answer those checks.
+The same input hooks can request a walk, jog or sprint on foot and a walk,
+trot or gallop on horseback. Keep the steering vector constant and change
+which native action queries you answer. Walking alone can reach input
+band 3.
 
 The [standalone C++ example](../../examples/horse_input_probe/README.md) uses CDAL
 hooks. It sends no W, Shift or controller events. These are experimental input
 requests. The game still chooses the gait, applies its timing and stamina rules
-and handles braking. See the [mounted test results](../pitfalls/README.md#pf-193-the-base-input-hooks-missed-the-horses-action-checks)
+and handles braking. See the [on-foot and mounted test results](../pitfalls/README.md#pf-193-the-base-input-hooks-missed-the-horses-action-checks)
 for the builds and limits of the evidence.
 
 ## What to request
 
-Hold one test key at a time on clear ground. Let the horse stop between trials.
-Each row keeps the same forward vector. The keys select experiments in the example.
+Hold one key at a time on clear ground. Release it and come to a stop between
+trials. The example uses the same forward vector for each test. The gait
+columns describe what the tester saw. The probe records input and conditions.
 
-| Test | Horse movement conditions | Movement worker |
-|---|---|---|
-| F3 · Walk | Leave every action unchanged. | Leave every action unchanged. |
-| F5 · Trot | Answer `Key_Run` when asked. | Answer `Key_Run` if asked. |
-| F6 · Trot with acceleration | Same as F5. | Keep Run. Also allow one `Key_Run_Once_AccByInput` response per actor every 500 ms. |
-| F7 · Gallop, Standard controls | Keep Run. Allow `Key_Run_Press` after 200 ms and `Key_Run_Once` only on the first accepted forward update. | Same as F6. |
+| Key | On foot | On horseback | What to supply when the game asks |
+|---|---|---|---|
+| F3 | Walk | Walk | Forward only. Leave all action answers unchanged. |
+| F5 | Jog | Trot | Add `Key_Run` for matching movement conditions and worker queries. |
+| F6 | Untested | Trot with acceleration | Keep Run. Also allow `Key_Run_Once_AccByInput` in the movement worker. |
+| F7 | Sprint | Gallop | Keep Run and worker acceleration. For movement conditions under Standard controls, allow `Key_Run_Press` after 200 ms and `Key_Run_Once` only on the first accepted forward update. |
 
-Allow the first eligible acceleration request immediately. Start the cooldown
-only when the probe supplies a response. Keep it per actor and per command,
-even when the game changes threads. The 500 ms spacing is a test setting.
-The Press threshold comes from the input map. The gallop trial used Press
-without supplying Once. Leave Dash and Brake alone. Classic controls may
-take a different branch.
+Allow the first eligible acceleration request immediately. Start a 500 ms
+cooldown only when you supply an acceleration response. Keep it per actor
+and per command, even when the game changes threads. This spacing is a test
+setting. The Press threshold comes from the input map. Both sprint and gallop
+triggered Press queries. The probe supplied no Once response.
+Leave Dash and Brake alone. Classic controls may take a different branch.
 
 ## 1. Follow the vector through the copy
 
@@ -43,11 +44,17 @@ Verify the observed layouts and calling conventions again after a patch.
 | 6553 | `ClientInputActorComponent::MoveVectorAfterRead` | RAX points to a borrowed pair of floats. Redirect RAX to a stable, mod-owned pair for this copy only. Never write into the original pair. |
 | 5276 | `Unclassified::ProperHorseControlsSiteD` | Check the pair stored at component +0x48. This site can also run when the update skipped the read. Require a matching redirect first. |
 
-The probe supplies `(0, 1)` to both the local rider and the verified mount.
-It needed no extra `MoveUp` or `VehicleAccelerate` response to start walking.
+**On foot**, supply `(0, 1)` to the controlled player's input component.
+Check for `player-forward` and the stored pair on the local line. No mount
+or seat lookup is required for this owner.
+
+**On horseback**, check the horse's own component. Both the rider and the
+horse can receive updates in the same controller mode. The probe supplied
+forward to both verified owners. The horse started walking without an extra
+`MoveUp` or `VehicleAccelerate` response.
+
 At 5276 the processed pair at +0x38 and the strength band at +0x94 still
-describe the previous update. Look across several updates. A walking horse
-can already reach band 3.
+describe the previous update. Look across several updates.
 
 **For camera-independent steering**, keep your direction calculation.
 Replace both the fixed pair in `onAfter()` and the exact-forward `straight()`
@@ -69,15 +76,17 @@ identify the caller in two places.
 
 Resolve the controlled actor through `WorldSystem::sInstance` (1),
 `WorldSystem::ActorManager` (193) and `ClientActorManager::ControlledActor` (194).
-Use `Actor::Components` (195) and `Actor::Key` (306). The
+Use `Actor::Components` (195) and `Actor::Key` (306). On foot, match the
+input owner directly to the controlled player. For a second owner, the
 [`paired()` check](../../examples/horse_input_probe/probe.hpp) requires the
 rider's link to name this mount and seat zero, the mount's enabled driver
 seat to name the rider, and the mount's input slot to match this component.
 
 Keep a record per owner only after confirming the vector copy. Match the
 command, owner, component and input context on the querying thread. The
-example expires records after 80 ms and rechecks the live seat and input
-blocks. An address saved for comparison grants no ownership of a game object.
+example expires records after 80 ms and rechecks input blocks for both
+owners and the driver's seat for the mount. Saving an address for comparison
+does not keep the game object alive.
 
 ## 3. Hook the reader the game actually uses
 
@@ -85,7 +94,7 @@ The same virtual slots have two implementations. The layered functions have
 historical names in CDAL. Hooking only the [base readers](../research/INPUT_SYSTEM.md#call-and-ownership-contracts)
 can leave both counters at zero even while 2337 checks Run.
 
-| Virtual slot | Base context | Layered context seen on horseback |
+| Virtual slot | Base context | Layered context seen in both tests |
 |---|---|---|
 | +0x48 · vector | 408 `InputContext::ReadActionVector` | 2303 `RadialCursor::CheckActionB` |
 | +0x40 · active | 409 `InputContext::IsActionActive` | 5126 `Unclassified::KeepTwoHandedWeaponSelectedFunctionE` |
@@ -96,7 +105,7 @@ use separate layouts. The active and mask bytes are +0x5E and +0x78 on the
 layered action, +0x1C and +0x1D on the base action.
 
 In the active hook, call the original `bool(context, uint32_t hash)` first.
-Preserve true. Only add true for a matching request in the table above when
+Preserve true. Only add true for a [requested action](#what-to-request) when
 the action is known, inactive and unmasked. Respect `InputContext::AcceptEvents`
 (411), `ClientInputActorComponent::MoveBlocked` (413), its adjacent action
 block, real steering, brake, focus loss and release. Never force 2337 to pass

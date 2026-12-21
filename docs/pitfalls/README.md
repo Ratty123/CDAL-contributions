@@ -2765,10 +2765,12 @@ Recompose active hooks after restoring persistent tweaks, propagate refused sett
 - **Status:** workaround
 - **Kind:** contract
 - **Reported:** 2026-12-21, a mod author testing mounted movement.
-- **Builds:** 1.0.0.4014 and 1.0.0.4090 checked offline. Mounted trials on 1.0.0.4090.
+- **Builds:** 1.0.0.4014 and 1.0.0.4090 checked offline. Mounted and on-foot trials on 1.0.0.4090.
 - **IDs:** 185, 408, 409, 411, 413, 414, 764, 1125, 1913, 2303, 2337, 5126, 5276, 6553
 - **What broke:** The rider and horse both reported mode 8. The horse walked, and 2337 evaluated Run 314 times, but hooks on 408 and 409 recorded no calls.
 - **Root cause:** The layered context dispatches the same two virtual slots to 2303 and 5126. The movement worker also queries acceleration outside the chart callback. A full input band alone does not select a gait.
-- **Fix or workaround:** [Verify the mount's input and match the actual reader](../guides/HORSE_MOVEMENT.md). Correlate chart queries with the actor and action at 2337. Match the movement owner at 1913 inside 1125 before answering worker queries.
-- **Check that catches it now:** Compare the reader counters and the mount's stored vector in the [standalone probe](../../examples/horse_input_probe/README.md). Across F5–F7 all 6,481 recorded vector reads hit 2303 and all 15,592 recorded active queries hit 5126. The base counters stayed at zero. These totals include other actors and actions.
+- **Fix or workaround:** [Verify the input owner and match the actual reader](../guides/HORSE_MOVEMENT.md). Correlate chart queries with the actor and action at 2337. Match the movement owner at 1913 inside 1125 before answering worker queries.
+- **Check that catches it now:** Compare the reader counters and the mount's stored vector in the [standalone probe](../../examples/horse_input_probe/README.md). The layered readers 2303 and 5126 handled all recorded vector reads and active queries. Mounted F5–F7 tests recorded 6,481 reads and 15,592 queries. Two on-foot rounds of F3, F5 and F7 recorded 14,581 reads and 100,176 queries, excluding a separate 78 ms tap. Both base counters stayed at zero. These totals include unrelated input.
 - **Lessons:** Count delivery and condition results separately. The F5 retry and sustained F6 hold each passed 17 of 17 mount Run checks. F6 supplied eight acceleration pulses. F7 passed 131 of 143 Press checks with no Once supplied, and the worker received 83 Run answers and eight acceleration pulses. The tester observed the expected gaits. The log records no animation names.
+
+  On foot the same probe produced a visible walk with forward alone, a jog with 750 Run responses across two F5 holds, and a sprint with 1,093 Run responses, 88 Press responses and five acceleration pulses across two F7 holds. No Once or Dash responses were supplied. No mount samples appeared. Some diagnostics dropped under contention.
