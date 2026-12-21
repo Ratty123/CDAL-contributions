@@ -220,6 +220,7 @@ It is for everyone who handles a report or a patch: the maintainer, AI agents wo
 | [PF-190](#pf-190-crimson-frame-stacked-controls-across-a-wide-panel) | Crimson Frame stacked controls across a wide panel | tool | fixed |
 | [PF-191](#pf-191-designer-forgot-the-game-display-and-controls-blended-into-panels) | Designer forgot the game display and controls blended into panels | tool | fixed |
 | [PF-192](#pf-192-open-designer-kept-the-old-theme-and-push-live-reported-an-unknown-operation) | Open Designer kept the old theme and Push Live reported an unknown operation | tool | fixed |
+| [PF-193](#pf-193-guides-assumed-bsx-calls-an-unload-export) | Guides assumed BSX calls an unload export | contract | fixed |
 
 Kinds: **layout** (struct offsets, row sizes, slots), **value** (an ID got the wrong address), **contract** (registers, arguments or meaning), **hook** (the hook manager), **tool** (CDAL's own tools), **process** (how we work), **other mod** (a clash with, or a bug in, another mod or loader).
 
@@ -2758,3 +2759,16 @@ Recompose active hooks after restoring persistent tweaks, propagate refused sett
 - **Fix or workaround:** Refresh the theme on focus and while visible. Keep fixed previews independent. Report the overlay's file reload path for an unsupported operation after a successful save. Preserve other errors. Package the matching Lua and Overlay pair. Prefer bundled helpers and regenerate MCP configuration from the installed location.
 - **Check that catches it now:** Run npm run test:designer, designer_tracks_in_game_theme_edits_without_resetting_on_incomplete_writes and bsx_overlay_model. With both plugins built, run bsx_lua_dev_bridge and the [relocated package check](../maintainers/MAINTAINING.md#ci-on-your-own-pc). Cover both a thrown bridge error and a structured rejection.
 - **Lessons:** A connected bridge need not implement every operation. Distinguish a saved file from a direct acknowledgement.
+
+### PF-193: Guides assumed BSX calls an unload export
+
+- **Status:** fixed
+- **Kind:** contract
+- **Reported:** 2026-12-21, native hot reload review.
+- **Builds:** all builds with BSX API 3.
+- **IDs:** none
+- **What broke:** Two guides told authors to rely on an unload callback for UI or service teardown. The loader never calls it.
+- **Root cause:** An example exported a cleanup function and its offline test called it directly. The loader only queries and loads plugins. Other plugins can retain service pointers for the process lifetime.
+- **Fix or workaround:** Corrected both guides. Keep plugins resident and use [native hot reload](../../bsx/examples/reload_starter/README.md) for a synchronous calculation on copied data.
+- **Check that catches it now:** The Windows bsx_combat_report test uses the real loader and overlay store across DLL changes. The bsx_reload test checks failed trials and an externally held reference.
+- **Lessons:** A cleanup function alone cannot establish that all callback and service users have released a DLL.

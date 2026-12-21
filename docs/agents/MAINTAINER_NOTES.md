@@ -88,6 +88,8 @@ The two scanners (`cdal.hpp` with `cdal-resolve`, and `python/cdal_tools/pattern
 
 ## BSX events, services and self-test traces
 
+[Native hot reload](../../bsx/examples/reload_starter/README.md) belongs to the SDK. API 3 keeps loaded plugins resident and never calls an unload export. Never pass a companion pointer to BSX, game code, the overlay or deferred work. Only the wrapped FRAME can try or commit a new calculation. The worker loads and releases private companions, and an uncertain release stops future swaps. Keep watching opt-in. Run the Windows `bsx_reload`, `bsx_combat_report` and `bsx_reload_sdk` tests. The last builds the standalone starter and publishes an edit while the plugin stays loaded.
+
 After a program update, compare the installed Lua host with the retained manifests. Keep malformed versions distinct from unsupported integer versions. Test both before running scripts. If MSBuild reports MSB8029, rebuild affected targets and verify a changed behavior in the staged DLL before packaging (PF-182).
 
 Before extending `focus::reviewedLayout`, compare the transfer arguments, loader decisions, save witness, lock and roster reads against the previous verified image. Check exact and fallback matches separately and keep the opt-in plugin disabled on unknown layouts. Run a manual title load and a primary-character control on a spare save before claiming live recovery.

@@ -1,0 +1,37 @@
+# Windows DLL lifetimes are part of these tests. Never run against installed mods.
+add_executable(bsx_combat_report_tests test_combat_report.cpp ../../overlay/native_ui.cpp)
+target_link_libraries(bsx_combat_report_tests PRIVATE bsx_loader)
+target_compile_options(bsx_combat_report_tests PRIVATE ${CDAL_WARNINGS})
+add_dependencies(bsx_combat_report_tests CombatReport)
+add_test(NAME bsx_combat_report COMMAND bsx_combat_report_tests
+    $<TARGET_FILE:CombatReport> $<TARGET_FILE:CombatReport_logic> $<TARGET_FILE:CombatReport_alternate>)
+set_tests_properties(bsx_combat_report PROPERTIES TIMEOUT 60 ENVIRONMENT_MODIFICATION
+    "PATH=path_list_prepend:$<TARGET_FILE_DIR:cdal_runtime>")
+
+add_executable(bsx_reload_tests test_reload.cpp ../../include/bsx/reload/host.cpp)
+target_link_libraries(bsx_reload_tests PRIVATE bsx_headers)
+target_compile_features(bsx_reload_tests PRIVATE cxx_std_17)
+target_compile_options(bsx_reload_tests PRIVATE ${CDAL_WARNINGS})
+target_compile_definitions(bsx_reload_tests PRIVATE BSX_RELOAD_OWNER="Probe" BSX_RELOAD_WATCH=1)
+foreach(case IN ITEMS valid declined revision)
+    add_library(reload_${case} MODULE logic.c)
+    target_link_libraries(reload_${case} PRIVATE bsx_headers)
+    target_compile_definitions(reload_${case} PRIVATE BSX_RELOAD_OWNER="Probe" TEST_${case}=1)
+    target_compile_options(reload_${case} PRIVATE ${CDAL_WARNINGS})
+    set_target_properties(reload_${case} PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)
+    add_dependencies(bsx_reload_tests reload_${case})
+endforeach()
+add_dependencies(bsx_reload_tests CombatReport)
+add_test(NAME bsx_reload COMMAND bsx_reload_tests $<TARGET_FILE:reload_valid>
+    $<TARGET_FILE:reload_declined> $<TARGET_FILE:reload_revision> $<TARGET_FILE:CombatReport>
+    $<TARGET_FILE:CombatReport_logic>)
+set_tests_properties(bsx_reload PROPERTIES TIMEOUT 30)
+
+add_executable(bsx_reload_starter_tests test_starter.cpp)
+target_link_libraries(bsx_reload_starter_tests PRIVATE bsx_loader)
+target_compile_options(bsx_reload_starter_tests PRIVATE ${CDAL_WARNINGS})
+add_test(NAME bsx_reload_sdk COMMAND "${Python3_EXECUTABLE}" -I -B
+    "${CMAKE_CURRENT_SOURCE_DIR}/test_sdk.py" "${CMAKE_COMMAND}" "${CMAKE_GENERATOR}"
+    "${CMAKE_GENERATOR_PLATFORM}" "$<CONFIG>" "$<TARGET_FILE:bsx_reload_starter_tests>")
+set_tests_properties(bsx_reload_sdk PROPERTIES TIMEOUT 180 WORKING_DIRECTORY "${CMAKE_BINARY_DIR}"
+    ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:cdal_runtime>")

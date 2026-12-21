@@ -340,6 +340,12 @@ BSX_EXPORT const bsx_plugin_info* bsx_plugin_query(void);  /* no game access her
 BSX_EXPORT int bsx_plugin_load(const bsx_interface* bsx);  /* nonzero = loaded */
 ```
 
+For optional [native logic reload](../../bsx/examples/reload_starter/README.md) include [bsx/reload.h](../../bsx/include/bsx/reload.h) and call `bsx_enable_reload(target LOGIC file)` in CMake. This SDK helper is separate from the loader ABI. Setting `BSX_RELOAD_PLUGINS` to the development `BSX/plugins` directory enables `<target>_install` with the game closed and `<target>_reload` while playing. Leave it unset for distribution.
+
+- `BSX_RELOAD_MODEL(Type, revision)` declares one fixed, pointer-free model shared with the companion. `BSX_RELOAD_EXPORT(fn)` publishes its synchronous `int fn(Type*)` calculation.
+- `bsx_reload_subscribe(api, frame, user)` wraps one permanent FRAME subscription and returns a `bsx_result`. Only its handler may call `bsx_reload_update(&model)` (one on success, zero for fallback) and `bsx_reload_status()` (generation, slot, busy, stopped, borrowed message).
+- `bsx_reload_request()` queues an A/B switch from a resident callback. A development build can also consume a complete pending DLL from the CMake publish target. Keep plugin registrations, service pointers and state resident.
+
 `bsx_plugin_info`: `struct_size, api_version (BSX_API_VERSION), name (unique), version, author, cdal_ids, cdal_id_count, requires_plugins (NULL-terminated), load_after (NULL-terminated), flags (BSX_PLUGIN_EARLY)`. BSX loads the plugin only when every listed CDAL ID resolves and every required plugin loaded, after it has called `cdal_init`.
 
 `bsx_interface`: `log(self, level, message)`, `subscribe(self, event, fn, user)`, `plugin_count()`, `plugin_at(i, out)`, `is_loaded(name)`, plus `self`, `bsx_version`, `plugin_dir_utf8`. `subscribe` returns `BSX_E_UNAVAILABLE` when the event's game hook can't be placed on this build. Callbacks start once `bsx_plugin_load` returns nonzero; a plugin whose load failed gets none, and its `subscribe` returns `BSX_E_ARGS`. A C++ exception from `bsx_plugin_query` or `bsx_plugin_load` marks the plugin failed; one from a callback stops that plugin's events. Both are logged, and the game keeps running.

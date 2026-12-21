@@ -22,6 +22,8 @@ Declare Lua dependencies in `requires` and check the result of each `game.hooks`
 
 For quests, read [the focused character](bsx/lua/GAME_READS.md#focused-character-observation-gamefocused_player-and-character_changed) after WORLD_READY. Check CoSave access separately. Keep primary actor operations and automatic recovery separate from these reads.
 
+For [native hot reload](bsx/examples/reload_starter/README.md), keep BSX callbacks and ownership in the resident plugin. Only synchronous calculations over copied values belong in the replaceable DLL.
+
 ## Files to read, in this order
 
 | File | What you get from it |

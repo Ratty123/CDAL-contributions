@@ -4,6 +4,8 @@ Library and tool versions follow the `vX.Y.Z` release tags. Database updates for
 
 ## Unreleased
 
+- **[Native BSX hot reload](bsx/examples/reload_starter/README.md)** lets C and C++ authors rebuild a calculation while playing. The original plugin keeps its callbacks and data. The SDK includes a small starter, CMake install and reload targets, and [Combat Report](bsx/examples/combat_report/README.md) for testing with live events and an overlay. Corrected two guides that assumed BSX calls an unload export.
+
 - **[UI Designer](bsx/overlay/README.md#design-with-mcp)** now prefers its bundled tools. Release checks exercise the Lua bridge, skin persistence, native preview and MCP edits from a relocated copy.
 
 - **[UI Designer](bsx/overlay/README.md#design-a-player-page)** follows overlay theme changes while open. A fixed preview theme stays put. **Push Live** uses the overlay's watched skin file when the Lua bridge lacks the direct skin command.
