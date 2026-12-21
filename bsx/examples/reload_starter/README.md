@@ -98,7 +98,7 @@ Change `10u` to `20u` in the starter calculation. Save and run this one command 
 cmake --build build-dev --config Release --target "${mod}_reload"
 ```
 
-The target builds only the calculation and publishes a complete file. The helper checks for updates about twice a second while FRAME is running. Look for `#2 [1] DLL 1 active.`, `points=40` with a higher update count, and `DLL A unloaded. Ready.` Further edits alternate between slots 1 and 2. A queued file alone does not confirm activation.
+The target builds only the calculation and publishes a complete file. Visual Studio development projects force compilation so an edit to an included header also takes effect. The helper checks for updates about twice a second while FRAME is running. Look for `#2 [1] DLL 1 active.`, `points=40` with a higher update count, and `DLL A unloaded. Ready.` Further edits alternate between slots 1 and 2. A queued file alone does not confirm activation.
 
 | What changed | Can I reload it while playing? |
 |---|---|

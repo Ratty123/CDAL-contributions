@@ -59,6 +59,15 @@ function(bsx_enable_reload target)
         if(CMAKE_VERSION VERSION_LESS 3.21)
             message(FATAL_ERROR "Publishing live builds requires CMake 3.21 or later")
         endif()
+        # MSBuild's file tracker can ignore headers under Windows Temp.
+        # Force compilation in development projects, even for header-only edits.
+        # The reload target still builds only the primary companion.
+        if(CMAKE_GENERATOR MATCHES "^Visual Studio")
+            set_property(TARGET ${target} ${target}_logic PROPERTY VS_GLOBAL_ForceRebuild true)
+            if(arg_ALTERNATE)
+                set_property(TARGET ${target}_alternate PROPERTY VS_GLOBAL_ForceRebuild true)
+            endif()
+        endif()
         # Reuse the install component so the first deployment includes the
         # author's resources. Never install anything as part of a normal build.
         get_filename_component(plugins "${BSX_RELOAD_PLUGINS}" ABSOLUTE)

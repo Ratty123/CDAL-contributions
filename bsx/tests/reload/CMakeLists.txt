@@ -3,9 +3,10 @@ add_executable(bsx_combat_report_tests test_combat_report.cpp ../../overlay/nati
 target_link_libraries(bsx_combat_report_tests PRIVATE bsx_loader)
 target_compile_options(bsx_combat_report_tests PRIVATE ${CDAL_WARNINGS})
 add_dependencies(bsx_combat_report_tests CombatReport)
-add_test(NAME bsx_combat_report COMMAND bsx_combat_report_tests
+add_test(NAME bsx_combat_report COMMAND "${Python3_EXECUTABLE}" -I -B
+    "${CMAKE_CURRENT_SOURCE_DIR}/run_isolated.py" 60 $<TARGET_FILE:bsx_combat_report_tests>
     $<TARGET_FILE:CombatReport> $<TARGET_FILE:CombatReport_logic> $<TARGET_FILE:CombatReport_alternate>)
-set_tests_properties(bsx_combat_report PROPERTIES TIMEOUT 60 ENVIRONMENT_MODIFICATION
+set_tests_properties(bsx_combat_report PROPERTIES TIMEOUT 75 ENVIRONMENT_MODIFICATION
     "PATH=path_list_prepend:$<TARGET_FILE_DIR:cdal_runtime>")
 
 add_executable(bsx_reload_tests test_reload.cpp ../../include/bsx/reload/host.cpp)
@@ -22,10 +23,12 @@ foreach(case IN ITEMS valid declined revision)
     add_dependencies(bsx_reload_tests reload_${case})
 endforeach()
 add_dependencies(bsx_reload_tests CombatReport)
-add_test(NAME bsx_reload COMMAND bsx_reload_tests $<TARGET_FILE:reload_valid>
+add_test(NAME bsx_reload COMMAND "${Python3_EXECUTABLE}" -I -B
+    "${CMAKE_CURRENT_SOURCE_DIR}/run_isolated.py" 30 $<TARGET_FILE:bsx_reload_tests>
+    $<TARGET_FILE:reload_valid>
     $<TARGET_FILE:reload_declined> $<TARGET_FILE:reload_revision> $<TARGET_FILE:CombatReport>
     $<TARGET_FILE:CombatReport_logic>)
-set_tests_properties(bsx_reload PROPERTIES TIMEOUT 30)
+set_tests_properties(bsx_reload PROPERTIES TIMEOUT 45)
 
 add_executable(bsx_reload_starter_tests test_starter.cpp)
 target_link_libraries(bsx_reload_starter_tests PRIVATE bsx_loader)

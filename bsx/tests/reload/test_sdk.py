@@ -61,6 +61,20 @@ def run_sdk(root, cmake, generator, platform, config, runner):
             assert re.search(r"points=40 updates=([2-9]|\d{2,})\b", text), text
             assert not pending.exists() and (folder / "ReloadStarter.1.dll").read_bytes() != original[1]
             assert (host.read_bytes(), first.read_bytes()) == original
+
+            # MSBuild can overlook headers under Temp and silently republish
+            # the previous DLL. Change only the schema, then recover in place.
+            header = source / "model.h"
+            model = header.read_bytes()
+            revised = model.replace(b"BSX_RELOAD_MODEL(Score, 1)", b"BSX_RELOAD_MODEL(Score, 2)")
+            assert revised != model
+            header.write_bytes(revised)
+            subprocess.run(publish, check=True, timeout=40)
+            wait_for(process, log, "Check model, version and owner. Previous DLL kept.")
+            header.write_bytes(model)
+            subprocess.run(publish, check=True, timeout=40)
+            wait_for(process, log, "#3 [2] DLL 1 unloaded. Ready.")
+            assert (host.read_bytes(), first.read_bytes()) == original
         except BaseException:
             if log.exists():
                 print(log.read_text(encoding="utf-8", errors="replace")[-2000:])

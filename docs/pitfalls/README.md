@@ -2625,9 +2625,9 @@ Recompose active hooks after restoring persistent tweaks, propagate refused sett
 - **Builds:** 1.0.0.4090 test build, Visual Studio 2022 Release x64.
 - **IDs:** none
 - **What broke:** MSBuild reported success and the existing tests passed after changes to included companion files. The staged Lua DLL still lacked the new build name and trace labels. Its output timestamp predated those edits. The packaging check stopped before installation.
-- **Root cause:** The incremental build reused earlier outputs. MSBuild warned with MSB8029 that intermediate or output paths under the temporary directory can interfere with incremental builds. The exact dependency tracking failure was not isolated.
-- **Fix or workaround:** Rebuild affected libraries, modules and test executables from clean inputs. In disposable build directories, explicitly rebuild each affected target when project references are disabled.
-- **Check that catches it now:** Before packaging, check that the compiled host and tests contain the new build-specific behavior, verify the expected imports, run the rebuilt tests and compare the packaged hashes with the checked outputs.
+- **Root cause:** The incremental build reused earlier outputs. MSBuild warned with MSB8029 that intermediate or output paths under the temporary directory can interfere with incremental builds. The exact dependency tracking failure was not isolated. In a separate native reload test, MSBuild omitted a model header under Windows Temp from its dependency log and published an unchanged companion DLL.
+- **Fix or workaround:** Rebuild affected libraries, modules and test executables from clean inputs. In disposable build directories, explicitly rebuild each affected target when project references are disabled. Native reload development targets force compilation with Visual Studio. The reload target still builds only the logic DLL.
+- **Check that catches it now:** Before packaging, check that the compiled host and tests contain the new build-specific behavior, verify the expected imports, run the rebuilt tests and compare the packaged hashes with the checked outputs. The bsx_reload_sdk test changes only the model revision and requires rejection followed by recovery.
 - **Lessons:** A passing test run can describe the previous build. Confirm which binaries ran before treating it as evidence for a new patch.
 
 ### PF-183: cdal request and compat attached incidental call targets when a pattern already matched a CDAL ID
