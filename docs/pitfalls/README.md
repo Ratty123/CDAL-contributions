@@ -220,6 +220,7 @@ It is for everyone who handles a report or a patch: the maintainer, AI agents wo
 | [PF-190](#pf-190-crimson-frame-stacked-controls-across-a-wide-panel) | Crimson Frame stacked controls across a wide panel | tool | fixed |
 | [PF-191](#pf-191-designer-forgot-the-game-display-and-controls-blended-into-panels) | Designer forgot the game display and controls blended into panels | tool | fixed |
 | [PF-192](#pf-192-open-designer-kept-the-old-theme-and-push-live-reported-an-unknown-operation) | Open Designer kept the old theme and Push Live reported an unknown operation | tool | fixed |
+| [PF-193](#pf-193-the-base-input-hooks-missed-the-horses-action-checks) | The base input hooks missed the horse's action checks | contract | workaround |
 
 Kinds: **layout** (struct offsets, row sizes, slots), **value** (an ID got the wrong address), **contract** (registers, arguments or meaning), **hook** (the hook manager), **tool** (CDAL's own tools), **process** (how we work), **other mod** (a clash with, or a bug in, another mod or loader).
 
@@ -2758,3 +2759,16 @@ Recompose active hooks after restoring persistent tweaks, propagate refused sett
 - **Fix or workaround:** Refresh the theme on focus and while visible. Keep fixed previews independent. Report the overlay's file reload path for an unsupported operation after a successful save. Preserve other errors. Package the matching Lua and Overlay pair. Prefer bundled helpers and regenerate MCP configuration from the installed location.
 - **Check that catches it now:** Run npm run test:designer, designer_tracks_in_game_theme_edits_without_resetting_on_incomplete_writes and bsx_overlay_model. With both plugins built, run bsx_lua_dev_bridge and the [relocated package check](../maintainers/MAINTAINING.md#ci-on-your-own-pc). Cover both a thrown bridge error and a structured rejection.
 - **Lessons:** A connected bridge need not implement every operation. Distinguish a saved file from a direct acknowledgement.
+
+### PF-193: The base input hooks missed the horse's action checks
+
+- **Status:** workaround
+- **Kind:** contract
+- **Reported:** 2026-12-21, a mod author testing mounted movement.
+- **Builds:** 1.0.0.4014 and 1.0.0.4090 checked offline. Mounted trials on 1.0.0.4090.
+- **IDs:** 185, 408, 409, 411, 413, 414, 764, 1125, 1913, 2303, 2337, 5126, 5276, 6553
+- **What broke:** The rider and horse both reported mode 8. The horse walked, and 2337 evaluated Run 314 times, but hooks on 408 and 409 recorded no calls.
+- **Root cause:** The layered context dispatches the same two virtual slots to 2303 and 5126. The movement worker also queries acceleration outside the chart callback. A full input band alone does not select a gait.
+- **Fix or workaround:** [Verify the mount's input and match the actual reader](../guides/HORSE_MOVEMENT.md). Correlate chart queries with the actor and action at 2337. Match the movement owner at 1913 inside 1125 before answering worker queries.
+- **Check that catches it now:** Compare the reader counters and the mount's stored vector in the [standalone probe](../../examples/horse_input_probe/README.md). Across F5–F7 all 6,481 recorded vector reads hit 2303 and all 15,592 recorded active queries hit 5126. The base counters stayed at zero. These totals include other actors and actions.
+- **Lessons:** Count delivery and condition results separately. The F5 retry and sustained F6 hold each passed 17 of 17 mount Run checks. F6 supplied eight acceleration pulses. F7 passed 131 of 143 Press checks with no Once supplied, and the worker received 83 Run answers and eight acceleration pulses. The tester observed the expected gaits. The log records no animation names.

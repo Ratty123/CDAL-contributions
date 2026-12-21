@@ -4,6 +4,8 @@ Library and tool versions follow the `vX.Y.Z` release tags. Database updates for
 
 ## Unreleased
 
+- **[Horse movement](docs/guides/HORSE_MOVEMENT.md)** documents how to test walk, trot and gallop without simulating Shift. A standalone C++ example traces the rider and mount separately and shows which input readers the game calls.
+
 - **[UI Designer](bsx/overlay/README.md#design-with-mcp)** now prefers its bundled tools. Release checks exercise the Lua bridge, skin persistence, native preview and MCP edits from a relocated copy.
 
 - **[UI Designer](bsx/overlay/README.md#design-a-player-page)** follows overlay theme changes while open. A fixed preview theme stays put. **Push Live** uses the overlay's watched skin file when the Lua bridge lacks the direct skin command.
