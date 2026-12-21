@@ -223,6 +223,7 @@ It is for everyone who handles a report or a patch: the maintainer, AI agents wo
 | [PF-193](#pf-193-the-base-input-hooks-missed-the-horses-action-checks) | The base input hooks missed the horse's action checks | contract | workaround |
 | [PF-194](#pf-194-a-capsule-hit-led-to-a-scene-node) | A capsule hit led to a scene node | contract | workaround |
 | [PF-195](#pf-195-guides-assumed-bsx-calls-an-unload-export) | Guides assumed BSX calls an unload export | contract | fixed |
+| [PF-196](#pf-196-a-delayed-heal-click-could-reach-a-different-player) | A delayed heal click could reach a different player | contract | fixed |
 
 Kinds: **layout** (struct offsets, row sizes, slots), **value** (an ID got the wrong address), **contract** (registers, arguments or meaning), **hook** (the hook manager), **tool** (CDAL's own tools), **process** (how we work), **other mod** (a clash with, or a bug in, another mod or loader).
 
@@ -2804,3 +2805,16 @@ Recompose active hooks after restoring persistent tweaks, propagate refused sett
 - **Fix or workaround:** Corrected both guides. Keep plugins resident and use [native hot reload](../../bsx/examples/reload_starter/README.md) for synchronous logic on copied data. The optional LIVE helper also keeps overlay actions and event subscriptions in the resident DLL.
 - **Check that catches it now:** The Windows bsx_combat_report test uses the real loader and overlay store across DLL changes. The bsx_reload test checks failed trials, a decision still running on another thread and an externally held reference. The bsx_world_hud_live test checks stale clicks and player changes before queuing a command.
 - **Lessons:** A cleanup function alone cannot establish that all callback and service users have released a DLL.
+
+### PF-196: A delayed heal click could reach a different player
+
+- **Status:** fixed
+- **Kind:** contract
+- **Reported:** 2026-12-21, offline World HUD Live regression test.
+- **Builds:** all builds using the native LIVE helper with player snapshots.
+- **IDs:** none
+- **What broke:** A heal click on one injured character could queue healing for the next injured character.
+- **Root cause:** A click arrived after FRAME drained the deferred queue and before the new player snapshot reached the panel. The layout stayed the same, so the button kept its handle. By the time the click arrived on the next FRAME, both player checks saw the new character.
+- **Fix or workaround:** Rebuild the controls when the sampled player key changes. Clearing the panel removes queued clicks and fresh handles invalidate actions from earlier snapshots. Keep the player and HP checks before queuing a heal.
+- **Check that catches it now:** [bsx_world_hud_live](../../bsx/tests/reload/test_world_live.cpp) queues a click during sampling and resubmits the old handle after refresh. Neither queues a heal. A fresh click queues only the missing HP.
+- **Lessons:** Check whose controls produced the action as well as who is active when it runs.

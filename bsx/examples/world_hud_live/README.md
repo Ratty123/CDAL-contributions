@@ -20,7 +20,7 @@ cmake --build build-dev --config Release --target WorldHudReload_install
 4. With **Track equipment** on, change gear, then check **Equipment changes**. Turn tracking off, change gear again and check that the count holds. Re-enable it to resume. Each changed slot can produce an observation. Save and world counts cover completions observed while B is active.
 5. The sample runs the same decision as the resident battle HUD callback using a fixed input. Only **Live HUD calls** counts actual requests. Entering or leaving combat may produce several requests. A request alone cannot establish the battle outcome.
 
-If a service or event is unavailable, check `BSX/bsx.log`. Reload and preview work without the world service. Optional **Heal missing HP** requests a real change when injured with preview off. Use it only if you want to heal. It needs the existing BSX.Lua server command settings and a supported build. Check the HP bar separately after a queued request.
+If a service or event is unavailable, check `BSX/bsx.log`. Reload and preview work without the world service. Optional **Heal missing HP** requests a real change when injured with preview off. Use it only if you want to heal. After switching characters, wait for the new HP reading and click again if needed. It needs the existing BSX.Lua server command settings and a supported build. Check the HP bar separately after a queued request.
 
 ## Edit while playing
 

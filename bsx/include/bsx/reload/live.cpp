@@ -135,7 +135,7 @@ const bsx_overlay_ui_service_v1* ui = nullptr;
 bsx_live_panel visible{};
 uint64_t panel = 0, handles[BSX_OVERLAY_UI_MAX_WIDGETS]{}, drawn_generation = 0;
 bool refresh_values = false;
-uint32_t drawn_player_key = 0;
+uint32_t player_key = 0, drawn_player_key = 0;
 
 void action(uint64_t pid, uint64_t wid, uint32_t kind, uint8_t checked, float value,
             int32_t, const char*, void*) {
@@ -204,7 +204,10 @@ bool present(bsx_live_panel& p, const bsx_reload_info& state) {
         ui = service;
     }
     auto* ctx = ui->context;
-    const bool rebuild = !panel || state.generation != drawn_generation || !matching(p);
+    // A click can arrive after FRAME drained the queue but before this refresh.
+    // Give the new player fresh widget handles even when the layout is identical.
+    const bool rebuild = !panel || state.generation != drawn_generation ||
+                         player_key != drawn_player_key || !matching(p);
     if (!panel) {
         if (ui->create_panel(ctx, owner, p.title, &panel) != BSX_OK || !panel) return false;
     } else if (rebuild && ui->clear_panel(ctx, panel) != BSX_OK) return false;
@@ -244,7 +247,7 @@ const Binding* binding(uint32_t id) {
 }
 
 bool world_enabled = false;
-uint32_t watched_stat = 0, player_key = 0, sample_delay = 0;
+uint32_t watched_stat = 0, sample_delay = 0;
 bsx_live_world snapshot{};
 bsx_live_receipt receipt{};
 

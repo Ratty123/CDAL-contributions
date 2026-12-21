@@ -7,21 +7,28 @@ namespace {
 int64_t hp = 72, delta = 0;
 uint32_t key = 123, attempts = 0;
 bool deny = true, dead = false;
-bsx_world_service_v1 world() {
+NativeUiAction during_sample{};
+bsx_world_service_v1 world(NativeUiStore& ui) {
     bsx_world_service_v1 service{};
     service.struct_size = sizeof(service);
     service.api_version = 1;
-    service.snapshot_player_state = [](void*, bsx_world_player_state_v1* out, char*, size_t) {
+    service.context = &ui;
+    service.snapshot_player_state = [](void* context, bsx_world_player_state_v1* out, char*, size_t) {
         CHECK(out->struct_size == sizeof(*out));
+        if (during_sample.widget_id) {
+            // FRAME has drained its deferred actions, but the old panel is still visible.
+            static_cast<NativeUiStore*>(context)->enqueue_action(during_sample);
+            during_sample = {};
+        }
         out->world_ready = out->has_position = out->has_controlled_dead = 1;
-        out->controlled_actor = 345;
+        out->controlled_actor = 1000u + key;
         out->controlled_key = key;
         out->controlled_dead = dead;
         out->position[0] = 123.5;
         return BSX_OK;
     };
     service.read_stat = [](void*, uint64_t actor, uint32_t stat, bsx_world_stat_v1* out, char*, size_t) {
-        CHECK(actor == 345 && !stat && out->struct_size == sizeof(*out));
+        CHECK(actor == 1000u + key && !stat && out->struct_size == sizeof(*out));
         out->current = hp;
         out->max = 100;
         return BSX_OK;
@@ -91,25 +98,29 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "expected %s, got %s\n", expected, text().c_str());
         std::exit(1);
     };
-    auto click = [&](const char* name, bool on = true, float value = 0.f) {
+    auto action_for = [&](const char* name) {
         const auto p = ui.snapshot().at(0);
         for (const auto& w : p.widgets) if (std::string(w.label) == name) {
             NativeUiAction act;
             act.panel_id = p.panel_id;
             act.widget_id = w.widget_id;
             act.kind = w.kind;
-            act.bool_value = on;
-            act.float_value = value;
-            ui.enqueue_action(act);
-            tick();
             return act;
         }
         std::fprintf(stderr, "no control %s in %s\n", name, text().c_str());
         std::exit(1);
     };
+    auto click = [&](const char* name, bool on = true, float value = 0.f) {
+        auto act = action_for(name);
+        act.bool_value = on;
+        act.float_value = value;
+        ui.enqueue_action(act);
+        tick();
+        return act;
+    };
     wait("Hook sample 10");
     CHECK(has("Waiting for live HP") && !has("Heal missing"));
-    auto service = world();
+    auto service = world(ui);
     CHECK(loader.register_service(&provider, BSX_WORLD_SERVICE_V1, &service) == BSX_OK);
     wait("HP 72 / 100");
     CHECK(has("Position  123.5"));
@@ -178,6 +189,22 @@ int main(int argc, char** argv) {
     CHECK(attempts == 1);
     tick();
     deny = false;
+
+    // Both players are injured, so the button stays in the same position.
+    // A click during refresh and a later click from the old UI snapshot must both expire.
+    const auto previous_heal = action_for("Heal missing HP");
+    during_sample = previous_heal;
+    ++key;
+    hp = 40;
+    wait("HP 40 / 100");
+    CHECK(!during_sample.widget_id && attempts == 1);
+    tick();
+    CHECK(attempts == 1 && delta == 0);
+    ui.enqueue_action(previous_heal);
+    tick();
+    CHECK(attempts == 1 && delta == 0);
+    CHECK(action_for("Heal missing HP").widget_id != previous_heal.widget_id);
+
     hp = 90; // HP changed since the last sample. Only the fresh deficit may be queued.
     click("Heal missing HP");
     tick();

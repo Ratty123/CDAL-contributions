@@ -181,7 +181,7 @@ Add `BSX_LIVE_WORLD` to the resident allowlist, outside the panel's event mask. 
 
 1. Reserve a stable button ID for each operation. In the resident plugin call `bsx_reload_live_bind_heal(10)` before subscribing. Check for `BSX_OK`. This binding explicitly opts into real healing.
 2. In your companion add `bsx_live_button(ui, 10, "Heal 50 HP")` when injured. For its click call `bsx_live_request(ui, 10, 50)`. No request runs during a trial. One request per update is allowed and the host checks the original button click before accepting.
-3. On the next update check `ui->receipt.button == 10` and `ui->receipt.result`. The built-in handler rechecks the player and HP, caps the amount at the missing HP and respects BSX.Lua's existing server command gates. Request 1 to 1,000,000 HP. `BSX_OK` means queued. Observe HP separately.
+3. On the next update check `ui->receipt.button == 10` and `ui->receipt.result`. When the sampled player key changes, the helper replaces the controls and discards pending clicks from the old panel. The built-in handler rechecks the player and HP, caps the amount at the missing HP and respects BSX.Lua's existing server command gates. Request 1 to 1,000,000 HP. `BSX_OK` means queued. Observe HP separately.
 
 For another service, use `bsx_reload_live_bind(id, handler, user)` with a permanent `bsx_result handler(int64_t value, void* user)`. Validate the argument, readiness and permissions in that resident function. It runs synchronously on FRAME after acceptance. Never reuse that ID for a different operation. A new binding requires a restart.
 
