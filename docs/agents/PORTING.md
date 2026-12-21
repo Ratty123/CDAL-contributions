@@ -502,7 +502,7 @@ Only if the author wants a BSX plugin. BSX is a preview and its ABI can still ch
 | `ClientEquipment::Equip` (id 34) | `BSX_EVENT_EQUIP` |
 | `ClientEquipment::Unequip` (id 35) | `BSX_EVENT_UNEQUIP` |
 
-For [native hot reload](../../bsx/examples/reload_starter/README.md), extract a calculation on copied data. Keep plugin entry points, callbacks, hooks and cleanup in the resident DLL. Replace the existing FRAME subscription with `bsx_reload_subscribe` and call `bsx_reload_update` inside that handler.
+For [native hot reload](../../bsx/examples/reload_starter/README.md), extract a calculation on copied data. Keep plugin entry points, callbacks, hooks and cleanup in the resident DLL. Replace the existing FRAME subscription with `bsx_reload_subscribe` and call `bsx_reload_update` inside that handler. For replaceable controls and event handling, follow the [LIVE setup](../../bsx/examples/reload_starter/README.md#reload-a-panel-and-its-event-handlers). The helper owns every callback and supplies copied actions to the companion.
 
 A BSX plugin is a DLL in `BSX/plugins` with two exports, `bsx_plugin_query` and `bsx_plugin_load`. It lists its CDAL IDs in `bsx_plugin_info.cdal_ids`, and BSX only loads it when they all resolve, so it has no `DllMain` thread, no process check and no `cdal::init()`. The events above fire before the game function runs and observe only: a plugin that changes arguments or skips the call still needs a hook (recipe 1). See [bsx/README.md](../../bsx/README.md) and [bsx/examples/hello_bsx.c](../../bsx/examples/hello_bsx.c).
 

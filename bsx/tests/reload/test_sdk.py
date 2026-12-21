@@ -24,7 +24,7 @@ def wait_for(process, log, message):
     raise RuntimeError(f"Missing log message: {message}")
 
 
-def run_sdk(root, cmake, generator, platform, config, runner):
+def run_sdk(root, cmake, generator, platform, config, runner, report_runner):
     sdk, build, game = root / "SDK copy", root / "build", root / "test game"
     plugins = game / "BSX/plugins"
     folder = plugins / "ReloadStarter"
@@ -93,6 +93,23 @@ def run_sdk(root, cmake, generator, platform, config, runner):
     result = subprocess.run(publish, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     assert result.returncode and b"still pending" in result.stdout, result.stdout
     assert pending.read_bytes() == b"already queued"
+
+    # Rebuild an existing overlay's layout and event handler, then exercise
+    # the complete A -> B -> development slot -> A path on the real loader.
+    report = sdk / "bsx/examples/combat_report"
+    shutil.copytree(bsx / "examples/combat_report", report)
+    report_build = root / "report build"
+    subprocess.run([cmake, "-S", report, "-B", report_build, *args,
+                    f"-DBSX_RELOAD_PLUGINS={plugins}"], check=True)
+    make_report = [cmake, "--build", report_build, "--config", config, "--target"]
+    subprocess.run([*make_report, "CombatReport_install"], check=True)
+    # Preserve the older timestamp as a file manager or Copy-Item would.
+    shutil.copy2(report / "variety.c", report / "skills.c")
+    subprocess.run([*make_report, "CombatReport_reload"], check=True)
+    companion = plugins / "CombatReport"
+    subprocess.run([report_runner, plugins / "CombatReport.dll", companion / "CombatReport.A.dll",
+                    companion / "CombatReport.B.dll", companion / "CombatReport.next.dll"],
+                   cwd=root, check=True, timeout=30)
 
     # Existing C++ projects often build with a PCH and unity enabled. Build a
     # clean release from the same starter as a SHARED library in such a project.

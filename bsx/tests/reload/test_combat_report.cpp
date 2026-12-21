@@ -38,7 +38,7 @@ struct Overlay {
 }
 
 int main(int argc, char** argv) {
-    CHECK(argc == 4);
+    CHECK(argc == 4 || argc == 5);
     const auto root = fs::absolute("report " + std::to_string(GetCurrentProcessId()) + "-" +
                                    std::to_string(GetTickCount64()));
     CHECK(fs::create_directory(root));
@@ -76,34 +76,42 @@ int main(int argc, char** argv) {
         auto panels = ui.snapshot();
         CHECK(panels.size() == 1 && std::string(panels.front().owner) == "Combat Report");
         auto& p = panels.front();
-        CHECK(p.widgets.size() == 7 && p.widgets[1].kind == BSX_OVERLAY_UI_PROGRESS);
+        CHECK(p.widgets.size() == 2 || p.widgets.size() == 7 ||
+              p.widgets.size() == 9 || p.widgets.size() == 13);
         if (!original) original = p.panel_id;
         CHECK(p.panel_id == original && GetModuleHandleW(host.c_str()));
         return p;
     };
-    auto click = [&](unsigned index, bool value = true) {
+    auto click = [&](unsigned index, bool value = true, float number = 0.f) {
         const auto p = panel();
+        CHECK(index < p.widgets.size());
         NativeUiAction act;
         act.panel_id = p.panel_id;
         act.widget_id = p.widgets[index].widget_id;
         act.kind = p.widgets[index].kind;
         act.bool_value = value;
+        act.float_value = number;
         ui.enqueue_action(act);
+    };
+    auto status_text = [&] {
+        auto p = panel();
+        return std::string(p.widgets[p.widgets.size() == 2 ? 0 : 6].label);
     };
     auto wait = [&](const char* status) {
         const auto until = std::chrono::steady_clock::now() + 5s;
         do {
             tick();
-            if (!ui.snapshot().empty() && std::string(panel().widgets[6].label).find(status) != std::string::npos)
+            if (!ui.snapshot().empty() && status_text().find(status) != std::string::npos)
                 return;
             std::this_thread::sleep_for(2ms);
         } while (std::chrono::steady_clock::now() < until);
-        std::fprintf(stderr, "expected %s, got %s\n", status, panel().widgets[6].label);
+        std::fprintf(stderr, "expected %s, got %s\n", status, status_text().c_str());
         std::exit(1);
     };
     wait("rejected");
     CHECK(fs::copy_file(argv[2], a));
-    click(5);
+    CHECK(panel().widgets.size() == 2);
+    click(1);
     wait("DLL A active");
     auto hit = [&](uint32_t skill, uint32_t target, uint64_t epoch) {
         bsx_hit_event h{sizeof(h), 0, target, skill, 1, epoch, 0};
@@ -123,6 +131,8 @@ int main(int argc, char** argv) {
     tick();
     auto verify = [&](unsigned n) {
         const auto p = panel();
+        CHECK(p.widgets.size() == (n % 2 ? 7u : 13u));
+        CHECK(p.widgets[1].kind == BSX_OVERLAY_UI_PROGRESS);
         CHECK(p.widgets[3].bool_value && p.widgets[4].bool_value && p.widgets[2].label == totals);
         CHECK(std::string(p.widgets[0].label).find("#" + std::to_string(n)) != std::string::npos);
         CHECK(std::string(p.widgets[0].label).find("Sample  8/8") != std::string::npos);
@@ -138,6 +148,37 @@ int main(int argc, char** argv) {
     click(5); // coalesce
     wait("DLL A unloaded");
     verify(2);
+    const auto first_b = panel();
+    CHECK(std::string(first_b.widgets[11].label) == "Test +1");
+    click(11);
+    click(9, true, 17.f);
+    tick();
+    CHECK(std::string(panel().widgets[7].label).find("Test clicks: 1") != std::string::npos);
+    CHECK(panel().widgets[9].float_value == 17.f);
+    if (argc == 5) {
+        // The SDK test supplies a watched standalone build and a third DLL.
+        click(8);
+        tick();
+        CHECK(panel().widgets[8].bool_value);
+        CHECK(fs::copy_file(argv[4], dir / "stage.tmp"));
+        fs::rename(dir / "stage.tmp", dir / "CombatReport.next.dll");
+        wait("DLL B unloaded");
+        CHECK(!GetModuleHandleW(b.c_str()) && GetModuleHandleW((dir / "CombatReport.1.dll").c_str()));
+        CHECK(panel().widgets.size() == 9 && std::string(panel().widgets[8].label) == "Test +5");
+        CHECK(panel().widgets[3].bool_value && panel().widgets[4].bool_value);
+        CHECK(std::string(panel().widgets[7].label).find("Test clicks: 1") != std::string::npos);
+        click(8);
+        hit(111, 19, 1);
+        tick();
+        CHECK(std::string(panel().widgets[7].label) == "Last live skill: 111  |  Test clicks: 6");
+        click(5);
+        wait("DLL 1 unloaded");
+        CHECK(panel().widgets.size() == 7 && GetModuleHandleW(a.c_str()));
+        CHECK(!GetModuleHandleW((dir / "CombatReport.1.dll").c_str()));
+        CHECK(std::string(panel().widgets[2].label).find("Hits 41   Deaths 1   Revives 1") != std::string::npos);
+        std::puts("PASS: live UI and event handling, A -> B -> published C -> A");
+        return 0;
+    }
     click(3, false);
     tick();
     CHECK(std::string(panel().widgets[1].text_value) == "Target 42 reached 8 in a row out of 8 hits");
@@ -147,11 +188,40 @@ int main(int argc, char** argv) {
         wait(n % 2 ? "DLL B unloaded" : "DLL A unloaded");
         verify(n);
     }
+    // Delayed actions from the first instance of B must not reach this one.
+    NativeUiAction stale;
+    stale.panel_id = original;
+    stale.widget_id = first_b.widgets[11].widget_id;
+    stale.kind = BSX_OVERLAY_UI_BUTTON;
+    ui.enqueue_action(stale);
+    tick();
+    CHECK(std::string(panel().widgets[7].label).find("Test clicks: 1") != std::string::npos);
+    CHECK(panel().widgets[9].float_value == 17.f);
     // A broken build must never replace a working B.
     { std::ofstream out(a, std::ios::binary); out << "incomplete"; }
     click(5);
     wait("rejected");
     verify(102);
+    // Confirm one delivery after 101 swaps and a rejected replacement.
+    hit(2, 1, 1);
+    loader.send(BSX_EVENT_DEATH, &death);
+    tick();
+    CHECK(std::string(panel().widgets[7].label) == "Tracker: 1 live hits  |  Test clicks: 1");
+    click(8);
+    tick();
+    CHECK(std::string(panel().widgets[7].label).find("0 live deaths") != std::string::npos);
+    hit(2, 1, 1);
+    loader.send(BSX_EVENT_DEATH, &death);
+    tick();
+    CHECK(std::string(panel().widgets[7].label).find("1 live deaths") != std::string::npos);
+    click(8, false);
+    tick();
+    CHECK(std::string(panel().widgets[7].label).find("1 live hits") != std::string::npos);
+    CHECK(std::string(panel().widgets[2].label).find("Hits 42   Deaths 3   Revives 1") != std::string::npos);
+    click(12);
+    tick();
+    CHECK(std::string(panel().widgets[7].label) == "Tracker: 0 live hits  |  Test clicks: 0");
+    CHECK(std::string(panel().widgets[2].label).find("Hits 42") != std::string::npos);
     click(3, false);
     hit(0, 0, 2);
     tick();
@@ -160,5 +230,5 @@ int main(int argc, char** argv) {
     loader.send(BSX_EVENT_TITLE_SCREEN, nullptr);
     tick();
     CHECK(std::string(panel().widgets[2].label).find("Hits 0 ") != std::string::npos);
-    std::puts("PASS: missing first build, late UI, history and settings, 101 swaps, rejection, epoch and title");
+    std::puts("PASS: missing first build, late UI, history and settings, 101 swaps, live controls, event changes, rejection, epoch and title");
 }

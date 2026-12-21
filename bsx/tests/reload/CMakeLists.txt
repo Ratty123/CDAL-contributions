@@ -30,11 +30,31 @@ add_test(NAME bsx_reload COMMAND "${Python3_EXECUTABLE}" -I -B
     $<TARGET_FILE:CombatReport_logic>)
 set_tests_properties(bsx_reload PROPERTIES TIMEOUT 45)
 
+add_executable(bsx_live_tests test_live.cpp ../../include/bsx/reload/host.cpp ../../include/bsx/reload/live.cpp)
+target_link_libraries(bsx_live_tests PRIVATE bsx_headers)
+target_compile_features(bsx_live_tests PRIVATE cxx_std_17)
+target_compile_options(bsx_live_tests PRIVATE ${CDAL_WARNINGS})
+target_compile_definitions(bsx_live_tests PRIVATE BSX_RELOAD_OWNER="Live")
+foreach(case IN ITEMS good bad)
+    add_library(live_${case} MODULE live_logic.c)
+    target_link_libraries(live_${case} PRIVATE bsx_headers)
+    target_compile_definitions(live_${case} PRIVATE BSX_RELOAD_OWNER="Live")
+    target_compile_options(live_${case} PRIVATE ${CDAL_WARNINGS})
+    set_target_properties(live_${case} PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)
+    add_dependencies(bsx_live_tests live_${case})
+endforeach()
+target_compile_definitions(live_bad PRIVATE BAD_TRIAL=1)
+add_test(NAME bsx_reload_live COMMAND "${Python3_EXECUTABLE}" -I -B
+    "${CMAKE_CURRENT_SOURCE_DIR}/run_isolated.py" 30 $<TARGET_FILE:bsx_live_tests>
+    $<TARGET_FILE:live_good> $<TARGET_FILE:live_bad>)
+set_tests_properties(bsx_reload_live PROPERTIES TIMEOUT 45)
+
 add_executable(bsx_reload_starter_tests test_starter.cpp)
 target_link_libraries(bsx_reload_starter_tests PRIVATE bsx_loader)
 target_compile_options(bsx_reload_starter_tests PRIVATE ${CDAL_WARNINGS})
 add_test(NAME bsx_reload_sdk COMMAND "${Python3_EXECUTABLE}" -I -B
     "${CMAKE_CURRENT_SOURCE_DIR}/test_sdk.py" "${CMAKE_COMMAND}" "${CMAKE_GENERATOR}"
-    "${CMAKE_GENERATOR_PLATFORM}" "$<CONFIG>" "$<TARGET_FILE:bsx_reload_starter_tests>")
+    "${CMAKE_GENERATOR_PLATFORM}" "$<CONFIG>" "$<TARGET_FILE:bsx_reload_starter_tests>"
+    "$<TARGET_FILE:bsx_combat_report_tests>")
 set_tests_properties(bsx_reload_sdk PROPERTIES TIMEOUT 180 WORKING_DIRECTORY "${CMAKE_BINARY_DIR}"
     ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:cdal_runtime>")

@@ -8,13 +8,13 @@ set(BSX_RELOAD_PLUGINS "" CACHE PATH "Development BSX/plugins folder for <target
 # Add to an existing C or C++ BSX MODULE/SHARED target. The companion
 # targets are independent so the live build never relinks the resident DLL.
 function(bsx_enable_reload target)
-    cmake_parse_arguments(PARSE_ARGV 1 arg "" "" "LOGIC;ALTERNATE")
+    cmake_parse_arguments(PARSE_ARGV 1 arg "LIVE" "" "LOGIC;ALTERNATE")
     if(NOT WIN32 OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8 OR NOT CMAKE_CXX_COMPILER_LOADED)
         message(FATAL_ERROR "BSX reload needs Windows x64 and a C++17 compiler. Use project(... LANGUAGES C CXX).")
     endif()
     if(NOT TARGET "${target}" OR NOT target MATCHES "^[A-Za-z0-9_][A-Za-z0-9_.-]*$" OR target MATCHES "[.]$" OR
        NOT arg_LOGIC OR arg_UNPARSED_ARGUMENTS OR arg_KEYWORDS_MISSING_VALUES)
-        message(FATAL_ERROR "Use bsx_enable_reload(MyPlugin LOGIC logic.cpp [ALTERNATE other.cpp]) after add_library")
+        message(FATAL_ERROR "Use bsx_enable_reload(MyPlugin [LIVE] LOGIC logic.cpp [ALTERNATE other.cpp]) after add_library")
     endif()
     string(LENGTH "${target}" n)
     get_target_property(kind "${target}" TYPE)
@@ -25,9 +25,13 @@ function(bsx_enable_reload target)
     set(here "${CMAKE_CURRENT_FUNCTION_LIST_DIR}")
     # A project's PCH or unity build can introduce the plugin's own FRAME
     # handler and globals into the helper's anonymous namespace.
-    set_source_files_properties("${here}/reload/host.cpp" PROPERTIES
+    set(resident "${here}/reload/host.cpp")
+    if(arg_LIVE)
+        list(APPEND resident "${here}/reload/live.cpp")
+    endif()
+    set_source_files_properties(${resident} PROPERTIES
         SKIP_UNITY_BUILD_INCLUSION ON SKIP_PRECOMPILE_HEADERS ON)
-    target_sources(${target} PRIVATE "${here}/reload/host.cpp")
+    target_sources(${target} PRIVATE ${resident})
     target_include_directories(${target} PRIVATE "${here}/..")
     target_compile_features(${target} PRIVATE cxx_std_17)
     if(CMAKE_C_COMPILER_LOADED)
@@ -67,6 +71,14 @@ function(bsx_enable_reload target)
             if(arg_ALTERNATE)
                 set_property(TARGET ${target}_alternate PROPERTY VS_GLOBAL_ForceRebuild true)
             endif()
+        elseif(CMAKE_GENERATOR MATCHES "Ninja|Makefiles")
+            # A copied example can have an older timestamp than its object.
+            # Only the small development calculation needs this extra input.
+            set(stamp "${CMAKE_CURRENT_BINARY_DIR}/${target}_logic.stamp")
+            add_custom_target(${target}_refresh
+                COMMAND "${CMAKE_COMMAND}" -E touch "${stamp}" BYPRODUCTS "${stamp}" VERBATIM)
+            add_dependencies(${target}_logic ${target}_refresh)
+            set_property(SOURCE ${arg_LOGIC} APPEND PROPERTY OBJECT_DEPENDS "${stamp}")
         endif()
         # Reuse the install component so the first deployment includes the
         # author's resources. Never install anything as part of a normal build.

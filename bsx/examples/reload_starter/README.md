@@ -2,11 +2,11 @@
 
 Change a C or C++ function, build it while playing and see its next result without restarting the game. Your existing plugin stays loaded. It keeps its subscriptions, settings, UI and data. A small companion DLL runs the function on a copy of that data.
 
-Use **Windows x64**, **BSX plugin API 3**, a CDAL SDK containing [reload.h](../../include/bsx/reload.h), Visual Studio 2022 with Desktop development with C++ and CMake 3.21 or later. The helper compiles one C++17 source even with a C11 plugin. You need the plugin's source. BSX.asi and the public plugin ABI stay unchanged.
+Use **Windows x64**, **BSX plugin API 3**, a CDAL SDK containing [reload.h](../../include/bsx/reload.h), Visual Studio 2022 with Desktop development with C++ and CMake 3.21 or later. The resident helper needs C++17 even with a C11 plugin. You need the plugin's source. BSX.asi and the public plugin ABI stay unchanged.
 
 **Want to try it first?** [Build this folder](#build-and-install-once) as `ReloadStarter`. It needs only FRAME and the BSX log. For a panel with live combat data, see [Combat Report](../combat_report/README.md).
 
-[Existing plugin](#add-it-to-an-existing-plugin) · [First install](#build-and-install-once) · [Live edit](#edit-while-playing) · [Visual Studio projects](#keep-a-visual-studio-project) · [Shipping](#package-for-players) · [Troubleshooting](#when-a-reload-fails)
+[Existing plugin](#add-it-to-an-existing-plugin) · [First install](#build-and-install-once) · [Live edit](#edit-while-playing) · [UI and events](#reload-a-panel-and-its-event-handlers) · [Visual Studio projects](#keep-a-visual-studio-project) · [Shipping](#package-for-players) · [Troubleshooting](#when-a-reload-fails)
 
 ## Add it to an existing plugin
 
@@ -98,23 +98,72 @@ Change `10u` to `20u` in the starter calculation. Save and run this one command 
 cmake --build build-dev --config Release --target "${mod}_reload"
 ```
 
-The target builds only the calculation and publishes a complete file. Visual Studio development projects force compilation so an edit to an included header also takes effect. The helper checks for updates about twice a second while FRAME is running. Look for `#2 [1] DLL 1 active.`, `points=40` with a higher update count, and `DLL A unloaded. Ready.` Further edits alternate between slots 1 and 2. A queued file alone does not confirm activation.
+The target builds only the calculation and publishes a complete file. Visual Studio, Ninja and Makefile development builds recompile the calculation even when a copied source keeps an older timestamp. The helper checks for updates about twice a second while FRAME is running. Look for `#2 [1] DLL 1 active.`, `points=40` with a higher update count, and `DLL A unloaded. Ready.` Further edits alternate between slots 1 and 2. A queued file alone does not confirm activation.
 
 | What changed | Can I reload it while playing? |
 |---|---|
 | A score, filter or rule in the companion | Yes. Build the reload target. |
 | A HUD label, color or position | Yes, if the companion returns that value and the existing panel already uses it. |
-| A new panel, draw callback, event subscription, hook, service or game call | No. Keep these in the resident plugin and restart after rebuilding. |
+| A panel layout, controls, actions or supported event selections | Yes, after enabling [LIVE](#reload-a-panel-and-its-event-handlers) once. |
+| A raw draw callback, new event source, hook, service or game call | No. Keep these in the resident plugin and restart after rebuilding. |
 | Shared fields or their meaning, even at the same size | No. Bump the model revision and install both DLLs with the game closed. |
 | Other resident code or dependencies | No. Rebuild and install with the game closed. |
 | Switch between two installed calculations | Yes. Add `ALTERNATE other.cpp` after the LOGIC sources. Call `bsx_reload_request()` from a resident callback. See [Combat Report](../combat_report/README.md). |
+
+## Reload a panel and its event handlers
+
+With `LIVE`, a companion can describe one overlay panel and choose which supported events it wants. The SDK keeps the actual BSX callbacks and widget handles in your plugin. Try [Combat Report](../combat_report/README.md) to see a button, checkbox, slider and event counter change while playing.
+
+1. In your shared header include [reload_live.h](../../include/bsx/reload_live.h) and add a `bsx_live` field. Use the live model macro in place of the ordinary one. Increment the revision if converting an existing model.
+
+```c
+#include <bsx/reload_live.h>
+typedef struct Meter {
+    bsx_live live;
+    uint64_t hits;
+} Meter;
+BSX_RELOAD_LIVE_MODEL(Meter, 2, live);
+```
+
+2. Use `bsx_enable_reload(MyMod LIVE LOGIC logic.c)`. While loading, call `bsx_reload_live_subscribe(api, frame, user, "My Mod", BSX_LIVE_HIT)` once and check for `BSX_OK`. In your FRAME handler, keep a zero-initialized `static Meter meter` and call `bsx_reload_live_update(&meter)` every FRAME. Check its return for fallback as above. Install both DLLs with the game closed.
+3. Put your controls and handlers in the companion. For example, start with this function and then change the button or calculation and build `MyMod_reload`.
+
+```c
+#include "model.h"
+#include <stdio.h>
+
+static int calculate(Meter* m) {
+    bsx_live* ui = &m->live;
+    for (uint32_t i = 0; i < ui->inbox.count; ++i) {
+        const bsx_live_event* e = &ui->inbox.events[i];
+        if (e->type == BSX_EVENT_HIT) ++m->hits;
+        if (e->type == BSX_LIVE_ACTION && e->data.action.id == 1) m->hits = 0;
+    }
+    char text[80];
+    snprintf(text, sizeof(text), "Observed hits %llu", (unsigned long long)m->hits);
+    bsx_live_begin(ui, "My Mod", BSX_LIVE_HIT);
+    bsx_live_text(ui, ui->unavailable ? "Hit events unavailable" : text);
+    bsx_live_button(ui, 1, "Reset");
+    bsx_live_status(ui);
+    return 1;
+}
+BSX_RELOAD_EXPORT(calculate)
+```
+
+The last argument to `bsx_reload_live_subscribe` sets the allowed events. Combine `BSX_LIVE_HIT`, `BSX_LIVE_DEATH`, `BSX_LIVE_REVIVE` and `BSX_LIVE_KEY` with `|`, or use zero for UI only. Pass any subset to `bsx_live_begin` on each update. The resident plugin adds and removes subscriptions after accepting the result. Check `unavailable` on subsequent updates. Toggle a failed subscription off and on to retry. Key events are passive observations.
+
+Use the event's `type` to choose `data.hit`, `data.death`, `data.revive`, `data.key` or `data.action`. The inbox keeps the first 64 observations and UI actions in order. Check `inbox.dropped` for overflow. Inputs belong to one update. A new build starts with an empty inbox so a queued click cannot trigger a new control. A rejected trial leaves the original batch for the previous build. Keep essential history in the resident plugin if it must also cover the switch.
+
+Use a distinct nonzero ID for each button, checkbox and slider. `data.action.value` is 1 for a click, 0 or 1 for a checkbox and the current value for a slider. Reserve `BSX_LIVE_SWAP` for an A/B button. See [the common controls](../combat_report/view.h) and [the switchable tracker](../combat_report/targets.cpp).
+
+Call `bsx_live_begin` with an empty title and no widgets to remove the panel. Enable BSX Overlay to see it. Use up to 32 widgets and 127 UTF-8 bytes per label. Malformed descriptions and disallowed subscriptions reject the update. If the overlay is absent or full, logic can run while the helper retries the panel.
 
 ## Keep a Visual Studio project
 
 After steps 1 and 2, you can keep your existing `.vcxproj`. Use CMake only to publish a completed build.
 
 1. In both x64 DLL projects, add the SDK's `bsx/include` to **Additional Include Directories**. Create a shared header containing `#define BSX_RELOAD_OWNER "MyMod"`. Under **C/C++ → Advanced → Forced Include File**, give both projects the **absolute path** to that header. The owner must match the subfolder and companion prefix.
-2. In your existing plugin, compile [host.cpp](../../include/bsx/reload/host.cpp) separately with C++17, C++ exceptions enabled and precompiled headers off for this file. Define `BSX_RELOAD_WATCH=1` for development only.
+2. In your existing plugin, compile [host.cpp](../../include/bsx/reload/host.cpp) separately with C++17, C++ exceptions enabled and precompiled headers off for this file. For live UI and events, compile [live.cpp](../../include/bsx/reload/live.cpp) with the same settings. Define `BSX_RELOAD_WATCH=1` for development only.
 3. Build the calculation alone as `MyMod.A.dll` with C11 or C++17. With the game closed, copy `MyMod.dll` to `BSX/plugins` and `MyMod.A.dll` to `BSX/plugins/MyMod`. Keep compiler output outside the game.
 4. While playing, rebuild only the calculation project. Set `$bin` and `$sdk` as above and run this in PowerShell from the folder containing the rebuilt DLL.
 

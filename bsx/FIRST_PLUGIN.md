@@ -76,7 +76,7 @@ It prints `fight_tally: all checks passed`.
 
 ## 6. Make it your own
 
-To edit C or C++ while playing, start with [Reload Starter](examples/reload_starter/README.md). [Combat Report](examples/combat_report/README.md) adds an overlay and a button to switch calculations.
+To edit C or C++ while playing, start with [Reload Starter](examples/reload_starter/README.md). [Combat Report](examples/combat_report/README.md) switches overlay controls and event handlers in the same session.
 
 1. Copy the `fight_tally` folder, rename the `.c`, `.ini` and the target in `CMakeLists.txt`, and give the plugin its own `name` in `bsx_plugin_info`. The name must be unique among the player's plugins.
 2. Pick the events you need from [Game events](README.md#game-events). Read what each one proves: request events see a call, they don't prove it succeeded.

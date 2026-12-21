@@ -9,6 +9,7 @@
 #endif
 #include <windows.h>
 #include <bsx/reload.h>
+#include "dispatch.hpp"
 #include <atomic>
 #include <cstdio>
 #include <cstring>
@@ -245,9 +246,11 @@ void frame(uint32_t event, const void* data, void*) {
     callback(event, data, context);
 }
 
-bool invoke(const Image& image, void* data) {
+bool invoke(const Image& image, void* data, bsx_reload_detail::Dispatch dispatch, bool trial) {
+    if (!image.update) return false;
     try {
-        return image.update && image.update(data) == 1;
+        if (dispatch) return dispatch(image.update, data, trial, image.slot, generation + trial) == 1;
+        return image.update(data) == 1;
     } catch (...) {
         return false;
     }
@@ -279,15 +282,23 @@ bsx_reload_info bsx_reload_status() {
 }
 
 int bsx_reload_update_v1(void* data, uint32_t revision, uint32_t bytes, uint32_t alignment) {
-    if (caller.load() != GetCurrentThreadId() || updating || !data ||
-        !schema.matches(revision, bytes, alignment)) return 0;
+    return bsx_reload_detail::run(data, revision, bytes, alignment, nullptr);
+}
+
+bool bsx_reload_detail::ready(uint32_t revision, uint32_t bytes, uint32_t alignment) {
+    return caller.load() == GetCurrentThreadId() && !updating && schema.matches(revision, bytes, alignment);
+}
+
+int bsx_reload_detail::run(void* data, uint32_t revision, uint32_t bytes, uint32_t alignment,
+                           Dispatch dispatch) {
+    if (!data || !ready(revision, bytes, alignment)) return 0;
     updating = true;
     struct Exit { ~Exit() { updating = false; } } guard;
-    if (phase.load(std::memory_order_acquire) != Phase::trial) return invoke(active, data);
+    if (phase.load(std::memory_order_acquire) != Phase::trial) return invoke(active, data, dispatch, false);
 
     // All previous calls have returned. Commit only after the new code has
     // produced its first result on a copy of this exact model.
-    const bool accepted = invoke(job.image, data);
+    const bool accepted = invoke(job.image, data, dispatch, true);
     if (accepted) {
         auto old = active;
         active = job.image;
@@ -302,5 +313,5 @@ int bsx_reload_update_v1(void* data, uint32_t revision, uint32_t bytes, uint32_t
     job.image.update = nullptr;
     if (job.image.handle) submit(Phase::retiring);
     else phase.store(Phase::idle, std::memory_order_release);
-    return accepted || invoke(active, data);
+    return accepted || invoke(active, data, dispatch, false);
 }
