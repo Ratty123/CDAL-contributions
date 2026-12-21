@@ -5535,5 +5535,6 @@
 #define CDAL_ID_pa_uiCommonScript_UIGamePlayControlRootGameOver_CheckStillnessForRevive 6668u /* function */
 #define CDAL_ID_pa_uiCommonScript_UIGamePlayControlRootGameOver_StillTimer 6669u /* offset */
 #define CDAL_ID_ClientRequest_SetFieldTimePacketKind 6670u /* offset */
+#define CDAL_ID_pa_MissionStateData_vftable 6671u /* vtable */
 
 #endif /* CDAL_IDS_H */
