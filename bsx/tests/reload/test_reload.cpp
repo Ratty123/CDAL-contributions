@@ -2,7 +2,7 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
-#include <bsx/reload.h>
+#include <bsx/reload_hook.h>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -82,6 +82,8 @@ int main(int argc, char** argv) {
         CHECK(GetCurrentThreadId() == owner);
         std::puts(text);
     };
+    bsx_reload_hook packet{1, {12}, -1};
+    CHECK(!bsx_reload_hook_call(&packet) && packet.result == -1);
     CHECK(!bsx_reload_update(&model));
     CHECK(bsx_reload_subscribe(&api, nullptr, nullptr) == BSX_E_ARGS);
     CHECK(bsx_reload_subscribe(&api, frame, &model) == BSX_E_UNAVAILABLE);
@@ -92,6 +94,10 @@ int main(int argc, char** argv) {
     CHECK(model >= 1 && !bsx_reload_update(&model));
     CHECK(bsx_reload_status().generation == 0);
 
+    CHECK(bsx_reload_hook_call(&packet) && packet.result == 13 && packet.input[0] == 12);
+    packet.kind = 3;
+    packet.result = -1;
+    CHECK(!bsx_reload_hook_call(&packet) && packet.result == -1);
     for (int i = 2; i < argc; ++i) {
         CHECK(fs::copy_file(argv[i], b, fs::copy_options::overwrite_existing));
         bsx_reload_request();
@@ -103,7 +109,30 @@ int main(int argc, char** argv) {
         CHECK(fs::copy_file(argv[1], dir / "stage.tmp"));
         fs::rename(dir / "stage.tmp", dir / "Probe.next.dll");
     };
-    for (unsigned n = 2; n <= 4; ++n) {
+    auto gate = reinterpret_cast<LONG(*)(LONG)>(
+        reinterpret_cast<void(*)()>(GetProcAddress(GetModuleHandleW(a.c_str()), "test_gate")));
+    CHECK(gate);
+    packet.kind = 2;
+    std::thread caller([&] { CHECK(bsx_reload_hook_call(&packet)); });
+    const auto deadline = std::chrono::steady_clock::now() + 6s;
+    while (!gate(0) && std::chrono::steady_clock::now() < deadline) std::this_thread::sleep_for(1ms);
+    CHECK(gate(0) == 1);
+    publish();
+    const auto next = dir / "Probe.1.dll";
+    while (!GetModuleHandleW(next.c_str()) && std::chrono::steady_clock::now() < deadline) {
+        send(BSX_EVENT_FRAME, nullptr, nullptr);
+        std::this_thread::sleep_for(2ms);
+    }
+    CHECK(GetModuleHandleW(next.c_str()));
+    auto previous = model;
+    for (int i = 0; i < 10; ++i) send(BSX_EVENT_FRAME, nullptr, nullptr);
+    CHECK(state.busy && state.generation == 1 && model == previous + 10 && GetModuleHandleW(a.c_str()));
+    CHECK(gate(1) == 1);
+    caller.join();
+    CHECK(packet.result == 13);
+    wait([] { return state.generation == 2; });
+    CHECK(state.slot == '1' && !GetModuleHandleW(a.c_str()));
+    for (unsigned n = 3; n <= 4; ++n) {
         publish();
         wait([&] { return state.generation == n; });
         CHECK(state.slot == (n % 2 ? '2' : '1'));

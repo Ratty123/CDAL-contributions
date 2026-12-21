@@ -2786,5 +2786,5 @@ Recompose active hooks after restoring persistent tweaks, propagate refused sett
 - **What broke:** Two guides told authors to rely on an unload callback for UI or service teardown. The loader never calls it.
 - **Root cause:** An example exported a cleanup function and its offline test called it directly. The loader only queries and loads plugins. Other plugins can retain service pointers for the process lifetime.
 - **Fix or workaround:** Corrected both guides. Keep plugins resident and use [native hot reload](../../bsx/examples/reload_starter/README.md) for synchronous logic on copied data. The optional LIVE helper also keeps overlay actions and event subscriptions in the resident DLL.
-- **Check that catches it now:** The Windows bsx_combat_report test uses the real loader and overlay store across DLL changes. The bsx_reload test checks failed trials and an externally held reference.
+- **Check that catches it now:** The Windows bsx_combat_report test uses the real loader and overlay store across DLL changes. The bsx_reload test checks failed trials, a decision still running on another thread and an externally held reference. The bsx_world_hud_live test checks stale clicks and player changes before queuing a command.
 - **Lessons:** A cleanup function alone cannot establish that all callback and service users have released a DLL.

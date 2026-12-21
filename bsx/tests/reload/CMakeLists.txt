@@ -9,6 +9,16 @@ add_test(NAME bsx_combat_report COMMAND "${Python3_EXECUTABLE}" -I -B
 set_tests_properties(bsx_combat_report PROPERTIES TIMEOUT 75 ENVIRONMENT_MODIFICATION
     "PATH=path_list_prepend:$<TARGET_FILE_DIR:cdal_runtime>")
 
+add_executable(bsx_world_live_tests test_world_live.cpp ../../overlay/native_ui.cpp)
+target_link_libraries(bsx_world_live_tests PRIVATE bsx_loader)
+target_compile_options(bsx_world_live_tests PRIVATE ${CDAL_WARNINGS})
+add_dependencies(bsx_world_live_tests WorldHudReload)
+add_test(NAME bsx_world_hud_live COMMAND "${Python3_EXECUTABLE}" -I -B
+    "${CMAKE_CURRENT_SOURCE_DIR}/run_isolated.py" 45 $<TARGET_FILE:bsx_world_live_tests>
+    $<TARGET_FILE:WorldHudReload> $<TARGET_FILE:WorldHudReload_logic> $<TARGET_FILE:WorldHudReload_alternate>)
+set_tests_properties(bsx_world_hud_live PROPERTIES TIMEOUT 60 ENVIRONMENT_MODIFICATION
+    "PATH=path_list_prepend:$<TARGET_FILE_DIR:cdal_runtime>")
+
 add_executable(bsx_reload_tests test_reload.cpp ../../include/bsx/reload/host.cpp)
 target_link_libraries(bsx_reload_tests PRIVATE bsx_headers)
 target_compile_features(bsx_reload_tests PRIVATE cxx_std_17)
@@ -55,6 +65,6 @@ target_compile_options(bsx_reload_starter_tests PRIVATE ${CDAL_WARNINGS})
 add_test(NAME bsx_reload_sdk COMMAND "${Python3_EXECUTABLE}" -I -B
     "${CMAKE_CURRENT_SOURCE_DIR}/test_sdk.py" "${CMAKE_COMMAND}" "${CMAKE_GENERATOR}"
     "${CMAKE_GENERATOR_PLATFORM}" "$<CONFIG>" "$<TARGET_FILE:bsx_reload_starter_tests>"
-    "$<TARGET_FILE:bsx_combat_report_tests>")
+    "$<TARGET_FILE:bsx_combat_report_tests>" "$<TARGET_FILE:bsx_world_live_tests>")
 set_tests_properties(bsx_reload_sdk PROPERTIES TIMEOUT 180 WORKING_DIRECTORY "${CMAKE_BINARY_DIR}"
     ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:cdal_runtime>")

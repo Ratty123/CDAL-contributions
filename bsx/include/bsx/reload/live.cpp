@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-CDAL-BSX-Source-Available-1.0
 // Optional resident bridge. No service, UI handle or registration belongs to a companion.
 #include <bsx/reload_live.h>
+#include <bsx/world.h>
 #include "dispatch.hpp"
 #include <cmath>
 #include <cstdio>
@@ -17,8 +18,15 @@ uint64_t last_generation = 0;
 struct Source { uint32_t mask, event; };
 constexpr Source sources[] = {
     {BSX_LIVE_HIT, BSX_EVENT_HIT}, {BSX_LIVE_DEATH, BSX_EVENT_DEATH},
-    {BSX_LIVE_REVIVE, BSX_EVENT_REVIVE}, {BSX_LIVE_KEY, BSX_EVENT_KEY}
+    {BSX_LIVE_REVIVE, BSX_EVENT_REVIVE}, {BSX_LIVE_KEY, BSX_EVENT_KEY},
+    {BSX_LIVE_WORLD_READY, BSX_EVENT_WORLD_READY}, {BSX_LIVE_SAVE_LOADED, BSX_EVENT_SAVE_LOADED},
+    {BSX_LIVE_EQUIP, BSX_EVENT_EQUIP_APPLIED}, {BSX_LIVE_UNEQUIP, BSX_EVENT_UNEQUIP_APPLIED}
 };
+constexpr uint32_t event_mask() {
+    uint32_t mask = 0;
+    for (auto s : sources) mask |= s.mask;
+    return mask;
+}
 bsx_live_inbox pending{};
 void push(const bsx_live_event& event) {
     if (pending.count < BSX_LIVE_CAPACITY) pending.events[pending.count++] = event;
@@ -44,6 +52,27 @@ void receive(uint32_t type, const void* data, void*) {
     case BSX_EVENT_DEATH:  if (!read(data, event.data.death)) return; break;
     case BSX_EVENT_REVIVE: if (!read(data, event.data.revive)) return; break;
     case BSX_EVENT_KEY:    if (!read(data, event.data.key)) return; break;
+    case BSX_EVENT_WORLD_READY: {
+        const auto* e = static_cast<const bsx_world_ready_event*>(data);
+        if (!e || e->struct_size < sizeof(*e)) return;
+        event.data.world = {e->generation, e->requested_stage, e->follows_save};
+        break;
+    }
+    case BSX_EVENT_SAVE_LOADED: {
+        const auto* e = static_cast<const bsx_save_loaded_event*>(data);
+        if (!e || e->struct_size < sizeof(*e)) return;
+        event.data.save = {e->generation, e->key, e->argument};
+        break;
+    }
+    case BSX_EVENT_EQUIP_APPLIED:
+    case BSX_EVENT_UNEQUIP_APPLIED: {
+        const auto* e = static_cast<const bsx_equipment_applied_event*>(data);
+        constexpr auto prefix = offsetof(bsx_equipment_applied_event, player_flags);
+        if (!e || e->struct_size < prefix) return;
+        const auto flags = e->struct_size >= prefix + sizeof(e->player_flags) ? e->player_flags : 0u;
+        event.data.equipment = {e->generation, e->count, e->cause, flags, e->tag, e->row};
+        break;
+    }
     default: return;
     }
     push(event);
@@ -106,6 +135,7 @@ const bsx_overlay_ui_service_v1* ui = nullptr;
 bsx_live_panel visible{};
 uint64_t panel = 0, handles[BSX_OVERLAY_UI_MAX_WIDGETS]{}, drawn_generation = 0;
 bool refresh_values = false;
+uint32_t drawn_player_key = 0;
 
 void action(uint64_t pid, uint64_t wid, uint32_t kind, uint8_t checked, float value,
             int32_t, const char*, void*) {
@@ -117,6 +147,7 @@ void action(uint64_t pid, uint64_t wid, uint32_t kind, uint8_t checked, float va
         bsx_live_event event{};
         event.type = BSX_LIVE_ACTION;
         event.data.action.id = w.id;
+        event.data.action.kind = kind;
         event.data.action.value = kind == BSX_OVERLAY_UI_CHECKBOX ? float(checked != 0) :
                                   kind == BSX_OVERLAY_UI_SLIDER ? value : 1.f;
         refresh_values = true;
@@ -204,6 +235,112 @@ bool present(bsx_live_panel& p, const bsx_reload_info& state) {
     return true;
 }
 
+// Permissions are fixed by the resident plugin before its FRAME registration.
+struct Binding { uint32_t button; bsx_live_handler handler; void* user; };
+Binding bindings[BSX_OVERLAY_UI_MAX_WIDGETS]{};
+const Binding* binding(uint32_t id) {
+    for (const auto& entry : bindings) if (entry.button == id) return &entry;
+    return nullptr;
+}
+
+bool world_enabled = false;
+uint32_t watched_stat = 0, player_key = 0, sample_delay = 0;
+bsx_live_world snapshot{};
+bsx_live_receipt receipt{};
+
+const bsx_world_service_v1* world_service() {
+    auto* service = static_cast<const bsx_world_service_v1*>(api->get_service(BSX_WORLD_SERVICE_V1));
+    if (!service || service->struct_size < sizeof(*service) || service->api_version < 1 ||
+        !service->snapshot_player_state || !service->read_stat) return nullptr;
+    return service;
+}
+
+bool read_player(const bsx_world_service_v1* service, bsx_world_player_state_v1& player) {
+    player.struct_size = sizeof(player);
+    return service && service->snapshot_player_state(service->context, &player, nullptr, 0) == BSX_OK &&
+           player.struct_size >= sizeof(player) && player.world_ready && player.controlled_actor;
+}
+
+bool read_stat(const bsx_world_service_v1* service, const bsx_world_player_state_v1& player,
+               uint32_t id, int64_t& current, int64_t& maximum) {
+    bsx_world_stat_v1 stat{};
+    stat.struct_size = sizeof(stat);
+    if (service->read_stat(service->context, player.controlled_actor, id, &stat, nullptr, 0) != BSX_OK ||
+        stat.struct_size < sizeof(stat) || stat.stat_id != id || stat.max <= 0) return false;
+    current = stat.current;
+    maximum = stat.max;
+    return true;
+}
+
+void sample_world() {
+    if (!world_enabled) return;
+    if (sample_delay) { --sample_delay; return; }
+    sample_delay = 11; // Avoid a full player snapshot at render rate.
+    const auto* service = world_service();
+    bsx_world_player_state_v1 player{};
+    snapshot = {};
+    player_key = 0;
+    if (!read_player(service, player)) return;
+    player_key = player.controlled_key;
+    snapshot.ready = 1;
+    snapshot.has_battle = player.has_battle;
+    snapshot.in_battle = player.in_battle;
+    snapshot.has_dead = player.has_controlled_dead;
+    snapshot.dead = player.controlled_dead;
+    if (player.has_position && std::isfinite(player.position[0]) &&
+        std::isfinite(player.position[1]) && std::isfinite(player.position[2])) {
+        snapshot.has_position = 1;
+        std::memcpy(snapshot.position, player.position, sizeof(snapshot.position));
+    }
+    snapshot.has_hp = read_stat(service, player, 0, snapshot.hp, snapshot.max_hp);
+    if (watched_stat) {
+        snapshot.stat_id = watched_stat;
+        snapshot.has_stat = read_stat(service, player, watched_stat, snapshot.stat, snapshot.max_stat);
+    }
+}
+
+bool valid(const bsx_state& state) {
+    if (state.failed) return false;
+    for (const auto& entry : state.entries) {
+        if (!entry.kind) continue;
+        if (entry.kind > BSX_STATE_BOOL || !entry.key[0] || !std::memchr(entry.key, 0, sizeof(entry.key)) ||
+            (entry.kind == BSX_STATE_FLOAT && !std::isfinite(entry.value.f)) ||
+            (entry.kind == BSX_STATE_DOUBLE && !std::isfinite(entry.value.d))) return false;
+        for (const auto& prev : state.entries) {
+            if (&prev == &entry) break;
+            if (prev.kind && !std::strcmp(prev.key, entry.key)) return false;
+        }
+    }
+    return true;
+}
+
+bool authorized(const bsx_live_command& cmd, bool trial, uint64_t generation) {
+    if (!cmd.button) return true;
+    if (trial || cmd.button == BSX_LIVE_SWAP || !binding(cmd.button) || generation != drawn_generation)
+        return false;
+    // Trust only the resident inbox, never the companion's editable copy.
+    for (uint32_t i = 0; i < pending.count; ++i) {
+        const auto& e = pending.events[i];
+        if (e.type == BSX_LIVE_ACTION && e.data.action.kind == BSX_OVERLAY_UI_BUTTON &&
+            e.data.action.id == cmd.button) return true;
+    }
+    return false;
+}
+
+void execute(const bsx_live_command& cmd) {
+    const auto* entry = binding(cmd.button);
+    if (!entry) return;
+    receipt.button = cmd.button;
+    try {
+        receipt.result = entry->handler(cmd.value, entry->user);
+    } catch (...) {
+        receipt.result = BSX_E_UNAVAILABLE;
+    }
+    char line[128];
+    std::snprintf(line, sizeof(line), "reload action %u, result %d", cmd.button, int(receipt.result));
+    api->log(api->self, receipt.result == BSX_OK ? BSX_LOG_INFO : BSX_LOG_WARN, line);
+}
+
 // The regular export copies data back on success. Stage that result until
 // its event mask and complete panel have also passed resident validation.
 struct Call {
@@ -213,22 +350,32 @@ struct Call {
 };
 unsigned char staging[65536]{};
 bsx_live bridge{};
+bsx_state committed{};
 
 int evaluate(int (*update)(void*), void* user, bool trial, char slot, uint64_t generation) {
     auto& call = *static_cast<Call*>(user);
     std::memcpy(staging, call.model, call.bytes);
     bridge = {};
     bridge.slot = slot;
+    bridge.state = committed;
+    bridge.world = snapshot;
     bridge.generation = generation;
     if (!trial) {
+        bridge.receipt = receipt;
         bridge.inbox = pending;
         bridge.unavailable = unavailable;
     }
     std::memcpy(staging + call.offset, &bridge, sizeof(bridge));
     if (update(staging) != 1) return 0;
     std::memcpy(&bridge, staging + call.offset, sizeof(bridge));
-    if ((bridge.listen & ~allowed) || !valid(bridge.panel)) {
-        api->log(api->self, BSX_LOG_WARN, "Invalid reload panel or unsupported event mask");
+    const char* error = nullptr;
+    if (bridge.listen & ~allowed) error = "Unsupported reload event mask";
+    else if (!valid(bridge.panel)) error = "Invalid reload panel";
+    else if (!valid(bridge.state)) error = "Invalid reload state. Check key, type, value and capacity.";
+    else if (!authorized(bridge.command, trial, generation))
+        error = "Reload command needs one bound button click outside a trial";
+    if (error) {
+        api->log(api->self, BSX_LOG_WARN, error);
         return 0;
     }
     std::memcpy(call.model, staging, call.bytes);
@@ -236,15 +383,63 @@ int evaluate(int (*update)(void*), void* user, bool trial, char slot, uint64_t g
 }
 } // namespace
 
+bsx_result bsx_reload_live_bind(uint32_t button, bsx_live_handler handler, void* user) {
+    if (api || (button && binding(button))) return BSX_E_BUSY;
+    if (!handler || !button || button == BSX_LIVE_SWAP) return BSX_E_ARGS;
+    for (auto& entry : bindings) {
+        if (entry.button) continue;
+        entry = {button, handler, user};
+        return BSX_OK;
+    }
+    return BSX_E_BUSY;
+}
+
+bsx_result bsx_reload_live_watch_stat(uint32_t stat_id) {
+    if (api) return BSX_E_BUSY;
+    if (!stat_id || stat_id >= 65535u) return BSX_E_ARGS;
+    watched_stat = stat_id;
+    return BSX_OK;
+}
+
+static bsx_result heal(int64_t amount, void*) {
+    // The sample may have refreshed since this click was queued. Also check
+    // the player whose panel was actually shown before evaluating the request.
+    if (!world_enabled || !player_key || player_key != drawn_player_key || !snapshot.has_hp)
+        return BSX_E_UNAVAILABLE;
+    if (amount <= 0 || amount > 1000000) return BSX_E_ARGS;
+    const auto* service = world_service();
+    bsx_world_player_state_v1 player{};
+    int64_t current = 0, maximum = 0;
+    if (!read_player(service, player) || !service->queue_stat_add || player.controlled_key != player_key ||
+        player.in_movie || (player.has_cutscene && player.in_cutscene) ||
+        (player.has_controlled_dead && player.controlled_dead) ||
+        !read_stat(service, player, 0, current, maximum) || current <= 0 || current >= maximum)
+        return BSX_E_UNAVAILABLE;
+    const auto delta = amount < maximum - current ? amount : maximum - current;
+    char why[128]{}, line[256];
+    const auto rc = service->queue_stat_add(service->context, 0, delta, why, sizeof(why));
+    std::snprintf(line, sizeof(line), "reload heal +%lld at %lld/%lld HP, %s%.127s",
+                  static_cast<long long>(delta), static_cast<long long>(current),
+                  static_cast<long long>(maximum), rc == BSX_OK ? "queued" : "denied ", why);
+    api->log(api->self, rc == BSX_OK ? BSX_LOG_INFO : BSX_LOG_WARN, line);
+    sample_delay = 0;
+    return rc;
+}
+
+bsx_result bsx_reload_live_bind_heal(uint32_t button) {
+    return bsx_reload_live_bind(button, heal, nullptr);
+}
+
 bsx_result bsx_reload_live_subscribe_v1(const bsx_interface* bsx, bsx_event_fn fn, void* user,
                                         const char* name, uint32_t events, uint32_t revision,
                                         uint32_t bytes, uint32_t alignment) {
     if (api) return BSX_E_BUSY;
     if (!bsx || bsx->struct_size < sizeof(*bsx) || !bsx->get_service || !bsx->unsubscribe ||
         !name || !*name || std::strlen(name) >= sizeof(owner) ||
-        (events & ~(BSX_LIVE_HIT | BSX_LIVE_DEATH | BSX_LIVE_REVIVE | BSX_LIVE_KEY))) return BSX_E_ARGS;
+        (events & ~(event_mask() | BSX_LIVE_WORLD))) return BSX_E_ARGS;
     api = bsx;
-    allowed = events;
+    allowed = events & event_mask();
+    world_enabled = (events & BSX_LIVE_WORLD) != 0;
     bsx_live_copy(owner, name);
     auto result = bsx_reload_subscribe_v1(bsx, fn, user, revision, bytes, alignment);
     if (result != BSX_OK) api = nullptr;
@@ -255,13 +450,21 @@ int bsx_reload_live_update_v1(void* data, uint32_t revision, uint32_t bytes,
                                uint32_t alignment, size_t offset) {
     if (!api || !data || offset > bytes || sizeof(bridge) > bytes - offset ||
         !bsx_reload_detail::ready(revision, bytes, alignment)) return 0;
+    static bool delivering = false;
+    if (delivering) return 0;
+    delivering = true;
+    struct Exit { ~Exit() { delivering = false; } } guard;
+    sample_world();
     Call call{data, bytes, offset};
     const int ok = bsx_reload_detail::run(&call, revision, bytes, alignment, evaluate);
     const auto state = bsx_reload_status();
     // Inputs belong to this FRAME. A rejected trial offered them exactly
     // once to the previous implementation. Never replay them on a new one.
     pending = {};
+    receipt = {};
     if (ok) {
+        committed = bridge.state;
+        if (bridge.command.button) execute(bridge.command);
         reconcile(bridge.listen, state.generation);
     } else if (!state.generation) {
         if (state.busy && !panel) return 0;
@@ -278,8 +481,9 @@ int bsx_reload_live_update_v1(void* data, uint32_t revision, uint32_t bytes,
         if (!waiting) api->log(api->self, BSX_LOG_WARN, "Waiting for BSX.Overlay.UI/1 or a free panel");
         waiting = true;
         if (!remove_panel()) visible.count = 0;
-    } else if (waiting) {
-        api->log(api->self, BSX_LOG_INFO, "Reload panel available");
+    } else {
+        drawn_player_key = player_key;
+        if (waiting) api->log(api->self, BSX_LOG_INFO, "Reload panel available");
         waiting = false;
     }
     return ok;

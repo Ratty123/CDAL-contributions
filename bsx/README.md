@@ -34,6 +34,7 @@ Lua API 3 can [browse cached item and stat definitions](lua/GAME_READS.md#defini
 | `examples/hello_bsx.c` | The smallest plugin, in C. |
 | [Reload Starter](examples/reload_starter/README.md) | Add hot reload to an existing C or C++ plugin with `include/bsx/reload.h` and `reload.cmake`. Includes a standalone example using only FRAME and the log. |
 | [Combat Report](examples/combat_report/README.md) | Change panel controls and combat event subscriptions while keeping live history. |
+| [World HUD Live](examples/world_hud_live/README.md) | Add named settings, read the player, request healing and change a resident callback's decision. |
 | `examples/world_hud` | Native C++ HUD plugin consuming `"BSX.Overlay.UI/1"`, `"BSX.World/1"`, and `"BSX.Locale/1"` (all 15 languages with live rebuild). Unavailable HP clears the progress bar. The result of the last heal request has its own line. |
 | `tests/` | The loader test and one test plugin source built 16 ways. |
 
@@ -178,7 +179,7 @@ Input research is documented in the [native input guide](../docs/research/INPUT_
 6. **Report.** `BSX/bsx.log` lists every decision. `plugin_count` and `plugin_at` give the same list to plugins, for a future in-game menu.
 7. **Plugins loaded.** BSX sends `BSX_EVENT_PLUGINS_LOADED` to every subscriber, in subscription order.
 
-Loaded plugins remain resident. BSX API 3 has no unload callback. To replace calculations, panel controls and selected event handlers during development, use [native hot reload](examples/reload_starter/README.md). Keep all registrations in the resident DLL.
+Loaded plugins remain resident. BSX API 3 has no unload callback. To replace calculations, panel controls, selected event handlers and hook decisions during development, use [native hot reload](examples/reload_starter/README.md). Keep all registrations in the resident DLL.
 
 ## Game events
 

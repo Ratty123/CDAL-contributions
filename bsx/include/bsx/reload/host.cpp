@@ -8,7 +8,7 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
-#include <bsx/reload.h>
+#include <bsx/reload_hook.h>
 #include "dispatch.hpp"
 #include <atomic>
 #include <cstdio>
@@ -27,6 +27,7 @@ struct Image {
     HMODULE handle = nullptr;
     char slot = '-';
     int (*update)(void*) = nullptr;
+    int (*hook)(bsx_reload_hook*) = nullptr;
 };
 
 const bsx_interface* bsx = nullptr;
@@ -52,6 +53,8 @@ std::atomic_flag frame_busy = ATOMIC_FLAG_INIT;
 std::atomic<DWORD> caller{0};
 bool updating = false;
 Image active;
+SRWLOCK readers = SRWLOCK_INIT;
+thread_local bool in_hook = false;
 uint64_t generation = 0;
 char message[160] = "Waiting for DLL A";
 
@@ -95,6 +98,8 @@ DWORD inspect(Image& image) {
         std::strncmp(api->owner, owner, sizeof(api->owner)) != 0 ||
         !schema.matches(api->revision, api->bytes, api->alignment)) return ERROR_REVISION_MISMATCH;
     image.update = api->update;
+    image.hook = reinterpret_cast<decltype(image.hook)>(
+        reinterpret_cast<void (*)()>(GetProcAddress(image.handle, "bsx_reload_hook_v1")));
     return ERROR_SUCCESS;
 }
 
@@ -274,6 +279,23 @@ bsx_result bsx_reload_subscribe_v1(const bsx_interface* api, bsx_event_fn fn, vo
 
 void bsx_reload_request() { requested.store(true); }
 
+int bsx_reload_hook_call(bsx_reload_hook* packet) {
+    if (!packet || !packet->kind || in_hook || !TryAcquireSRWLockShared(&readers)) return 0;
+    in_hook = true;
+    struct Exit {
+        ~Exit() { in_hook = false; ReleaseSRWLockShared(&readers); }
+    } guard;
+    if (!active.hook) return 0;
+    auto copy = *packet;
+    try {
+        if (active.hook(&copy) != 1) return 0;
+    } catch (...) {
+        return 0;
+    }
+    packet->result = copy.result;
+    return 1;
+}
+
 bsx_reload_info bsx_reload_status() {
     if (caller.load() != GetCurrentThreadId()) return {0, '-', 0, 0, "Outside FRAME"};
     auto p = phase.load(std::memory_order_acquire);
@@ -296,14 +318,19 @@ int bsx_reload_detail::run(void* data, uint32_t revision, uint32_t bytes, uint32
     struct Exit { ~Exit() { updating = false; } } guard;
     if (phase.load(std::memory_order_acquire) != Phase::trial) return invoke(active, data, dispatch, false);
 
-    // All previous calls have returned. Commit only after the new code has
-    // produced its first result on a copy of this exact model.
+    // A caller-thread decision may still be executing the old image. Defer
+    // the trial by one FRAME instead of blocking either thread. Once the
+    // exclusive lock is released, no new reader can enter a retired image.
+    if (!TryAcquireSRWLockExclusive(&readers)) return invoke(active, data, dispatch, false);
     const bool accepted = invoke(job.image, data, dispatch, true);
     if (accepted) {
         auto old = active;
         active = job.image;
         job.image = old;
         ++generation;
+    }
+    ReleaseSRWLockExclusive(&readers);
+    if (accepted) {
         report(BSX_LOG_INFO, "DLL %c active.", active.slot);
     } else {
         job.declined = true;
@@ -311,6 +338,7 @@ int bsx_reload_detail::run(void* data, uint32_t revision, uint32_t bytes, uint32
                active.handle ? "Previous DLL kept." : "No active DLL.");
     }
     job.image.update = nullptr;
+    job.image.hook = nullptr;
     if (job.image.handle) submit(Phase::retiring);
     else phase.store(Phase::idle, std::memory_order_release);
     return accepted || invoke(active, data, dispatch, false);

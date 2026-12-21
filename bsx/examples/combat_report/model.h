@@ -17,5 +17,5 @@ typedef struct Report {
     uint32_t count_deaths, last_skill;
     float goal;
 } Report;
-BSX_RELOAD_LIVE_MODEL(Report, 2, live);
+BSX_RELOAD_LIVE_MODEL(Report, 3, live);
 #endif

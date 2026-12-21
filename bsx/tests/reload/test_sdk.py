@@ -24,7 +24,7 @@ def wait_for(process, log, message):
     raise RuntimeError(f"Missing log message: {message}")
 
 
-def run_sdk(root, cmake, generator, platform, config, runner, report_runner):
+def run_sdk(root, cmake, generator, platform, config, runner, report_runner, hud_runner):
     sdk, build, game = root / "SDK copy", root / "build", root / "test game"
     plugins = game / "BSX/plugins"
     folder = plugins / "ReloadStarter"
@@ -109,6 +109,31 @@ def run_sdk(root, cmake, generator, platform, config, runner, report_runner):
     companion = plugins / "CombatReport"
     subprocess.run([report_runner, plugins / "CombatReport.dll", companion / "CombatReport.A.dll",
                     companion / "CombatReport.B.dll", companion / "CombatReport.next.dll"],
+                   cwd=root, check=True, timeout=30)
+
+    # Recompile the same model with a brand new key and hook decision. Neither
+    # the installed host nor either packaged companion sees this source change.
+    hud = sdk / "bsx/examples/world_hud_live"
+    shutil.copytree(bsx / "examples/world_hud_live", hud)
+    hud_build = root / "hud build"
+    subprocess.run([cmake, "-S", hud, "-B", hud_build, *args,
+                    f"-DBSX_RELOAD_PLUGINS={plugins}"], check=True)
+    make_hud = [cmake, "--build", hud_build, "--config", config, "--target"]
+    subprocess.run([*make_hud, "WorldHudReload_install"], check=True)
+    resident = plugins / "WorldHudReload.dll"
+    original_hud = resident.read_bytes()
+    edited = (hud / "alerts.cpp").read_text(encoding="utf-8").replace("? 20 : 0", "? 30 : 0")
+    edited = edited.replace("    return 1;\n}", '''
+    std::snprintf(text, sizeof(text), "Extra key %d", state.get("added", 7));
+    bsx_live_text(&ui, text);
+    return 1;
+}''', 1)
+    (hud / "basic.cpp").write_text(edited, encoding="utf-8")
+    subprocess.run([*make_hud, "WorldHudReload_reload"], check=True)
+    assert resident.read_bytes() == original_hud
+    folder = plugins / "WorldHudReload"
+    subprocess.run([hud_runner, resident, folder / "WorldHudReload.A.dll",
+                    folder / "WorldHudReload.B.dll", folder / "WorldHudReload.next.dll"],
                    cwd=root, check=True, timeout=30)
 
     # Existing C++ projects often build with a PCH and unity enabled. Build a

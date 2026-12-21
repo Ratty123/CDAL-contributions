@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-CDAL-BSX-Source-Available-1.0
 #include "live_model.h"
+#include <bsx/world.h>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <string>
 #include <thread>
@@ -65,15 +67,48 @@ int main(int argc, char** argv) {
     api.plugin_dir_utf8 = reinterpret_cast<const char*>(folder.c_str());
     api.subscribe = subscribe;
     api.unsubscribe = unsubscribe;
-    api.get_service = [](const char*) -> void* { return nullptr; };
+    static bsx_world_service_v1 world{};
+    world.api_version = 1;
+    world.struct_size = sizeof(world);
+    world.snapshot_player_state = [](void*, bsx_world_player_state_v1* player, char*, size_t) {
+        player->world_ready = 1;
+        player->controlled_actor = 23;
+        return BSX_OK;
+    };
+    world.read_stat = [](void*, uint64_t actor, uint32_t id, bsx_world_stat_v1* out, char*, size_t) {
+        CHECK(actor == 23 && (id == 0 || id == 91));
+        out->stat_id = id;
+        out->current = 22;
+        out->max = 80;
+        return BSX_OK;
+    };
+    api.get_service = [](const char* name) -> void* {
+        return !std::strcmp(name, BSX_WORLD_SERVICE_V1) ? &world : nullptr;
+    };
     api.log = [](bsx_plugin*, bsx_log_level, const char* text) { std::puts(text); };
-    CHECK(bsx_reload_live_subscribe(&api, update, nullptr, "Probe", 128) == BSX_E_ARGS);
-    CHECK(bsx_reload_live_subscribe(&api, update, nullptr, "Probe", BSX_LIVE_KEY | BSX_LIVE_REVIVE) == BSX_OK);
+    bsx_state bank{};
+    auto& count = bank.get<int>("combo", 3);
+    for (unsigned i = 1; i < BSX_STATE_CAPACITY; ++i) bank.get(std::to_string(i).c_str(), i)++;
+    CHECK(!bank.failed && count == 3 && bank.erase("1") && !bank.erase("1"));
+    CHECK(bank.get("1", false) == false && !bank.failed);
+    bank.get("full", 1.0) = 9.0;
+    CHECK(bank.failed && count == 3);
+    CHECK(bsx_reload_live_watch_stat(65535) == BSX_E_ARGS);
+    CHECK(bsx_reload_live_watch_stat(91) == BSX_OK);
+    CHECK(bsx_reload_live_bind(42, [](int64_t, void*) -> bsx_result { CHECK(false); return BSX_OK; }, nullptr) == BSX_OK);
+    CHECK(bsx_reload_live_bind_heal(42) == BSX_E_BUSY);
+    CHECK(bsx_reload_live_subscribe(&api, update, nullptr, "Probe", 1u << 31) == BSX_E_ARGS);
+    CHECK(bsx_reload_live_subscribe(&api, update, nullptr, "Probe",
+                                    BSX_LIVE_KEY | BSX_LIVE_REVIVE | BSX_LIVE_WORLD) == BSX_OK);
     CHECK(!bsx_reload_live_update(&model));
+    CHECK(bsx_reload_live_bind_heal(7) == BSX_E_BUSY);
+    CHECK(bsx_reload_live_watch_stat(1) == BSX_E_BUSY);
     model.events = BSX_LIVE_KEY | BSX_LIVE_REVIVE;
     wait();
     tick();
     CHECK(ok && attempts == 1 && !key && revive && model.unavailable == BSX_LIVE_KEY);
+    CHECK(model.live.world.has_stat && model.live.world.stat_id == 91 &&
+          model.live.world.stat == 22 && model.live.world.max_stat == 80);
     bsx_revive_event event{sizeof(event), 8, 0, 0, 1};
     for (unsigned i = 0; i < BSX_LIVE_CAPACITY + 3; ++i) revive(BSX_EVENT_REVIVE, &event, nullptr);
     event.struct_size = 1;
@@ -93,7 +128,7 @@ int main(int argc, char** argv) {
     press.virtual_key = 41;
     tick();
     CHECK(model.last == 40 && model.delivered == BSX_LIVE_CAPACITY + 1);
-    for (model.invalid = 1; model.invalid <= 3; ++model.invalid) {
+    for (model.invalid = 1; model.invalid <= 9; ++model.invalid) {
         const auto calls = model.calls;
         tick();
         CHECK(!ok && model.calls == calls && key && !revive);
@@ -110,5 +145,6 @@ int main(int argc, char** argv) {
     model.events = 0;
     tick();
     CHECK(ok && !key && !revive);
+    CHECK(model.live.state.get("updates", 0u) == model.calls);
     std::puts("PASS: live validation, fallback, unavailable events, copied payloads and overflow");
 }

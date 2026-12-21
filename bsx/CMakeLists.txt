@@ -55,6 +55,7 @@ if(WIN32 AND CDAL_BUILD_TOOLS)
     target_compile_options(world_hud PRIVATE ${CDAL_WARNINGS})
     set_target_properties(world_hud PROPERTIES PREFIX "")
     add_subdirectory(examples/combat_report)
+    add_subdirectory(examples/world_hud_live)
     # Same diagnostic in both phases; distinct names and logs allow side-by-side tracing.
     foreach(variant IN ITEMS bsx_selftest bsx_selftest_early)
         add_library(${variant} MODULE examples/bsx_selftest/bsx_selftest.c)

@@ -6,7 +6,7 @@ Use **Windows x64**, **BSX plugin API 3**, a CDAL SDK containing [reload.h](../.
 
 **Want to try it first?** [Build this folder](#build-and-install-once) as `ReloadStarter`. It needs only FRAME and the BSX log. For a panel with live combat data, see [Combat Report](../combat_report/README.md).
 
-[Existing plugin](#add-it-to-an-existing-plugin) · [First install](#build-and-install-once) · [Live edit](#edit-while-playing) · [UI and events](#reload-a-panel-and-its-event-handlers) · [Visual Studio projects](#keep-a-visual-studio-project) · [Shipping](#package-for-players) · [Troubleshooting](#when-a-reload-fails)
+[Existing plugin](#add-it-to-an-existing-plugin) · [First install](#build-and-install-once) · [Live edit](#edit-while-playing) · [UI and events](#reload-a-panel-and-its-event-handlers) · [Named values](#add-named-values-while-playing) · [Player actions](#read-the-player-and-request-an-action) · [Hooks](#change-a-hook-decision) · [Visual Studio projects](#keep-a-visual-studio-project) · [Shipping](#package-for-players) · [Troubleshooting](#when-a-reload-fails)
 
 ## Add it to an existing plugin
 
@@ -105,7 +105,9 @@ The target builds only the calculation and publishes a complete file. Visual Stu
 | A score, filter or rule in the companion | Yes. Build the reload target. |
 | A HUD label, color or position | Yes, if the companion returns that value and the existing panel already uses it. |
 | A panel layout, controls, actions or supported event selections | Yes, after enabling [LIVE](#reload-a-panel-and-its-event-handlers) once. |
-| A raw draw callback, new event source, hook, service or game call | No. Keep these in the resident plugin and restart after rebuilding. |
+| A named setting or counter | Yes. Add a key to the LIVE state in the companion. |
+| A decision in an existing hook or a request for an already bound action | Yes, after connecting the resident callback once. |
+| A raw draw callback, broader event allowlist, new hook, service binding or direct game call | No. Keep these in the resident plugin and restart after rebuilding. |
 | Shared fields or their meaning, even at the same size | No. Bump the model revision and install both DLLs with the game closed. |
 | Other resident code or dependencies | No. Rebuild and install with the game closed. |
 | Switch between two installed calculations | Yes. Add `ALTERNATE other.cpp` after the LOGIC sources. Call `bsx_reload_request()` from a resident callback. See [Combat Report](../combat_report/README.md). |
@@ -150,13 +152,46 @@ static int calculate(Meter* m) {
 BSX_RELOAD_EXPORT(calculate)
 ```
 
-The last argument to `bsx_reload_live_subscribe` sets the allowed events. Combine `BSX_LIVE_HIT`, `BSX_LIVE_DEATH`, `BSX_LIVE_REVIVE` and `BSX_LIVE_KEY` with `|`, or use zero for UI only. Pass any subset to `bsx_live_begin` on each update. The resident plugin adds and removes subscriptions after accepting the result. Check `unavailable` on subsequent updates. Toggle a failed subscription off and on to retry. Key events are passive observations.
+The last argument to `bsx_reload_live_subscribe` sets the allowed events. Combine `BSX_LIVE_HIT`, `BSX_LIVE_DEATH`, `BSX_LIVE_REVIVE`, `BSX_LIVE_KEY`, `BSX_LIVE_WORLD_READY`, `BSX_LIVE_SAVE_LOADED`, `BSX_LIVE_EQUIP` and `BSX_LIVE_UNEQUIP` with `|`, or use zero for UI only. Pass any subset to `bsx_live_begin` on each update. The resident plugin adds and removes subscriptions after accepting the result. Check `unavailable` on subsequent updates. Toggle a failed subscription off and on to retry. Key events are passive observations.
 
-Use the event's `type` to choose `data.hit`, `data.death`, `data.revive`, `data.key` or `data.action`. The inbox keeps the first 64 observations and UI actions in order. Check `inbox.dropped` for overflow. Inputs belong to one update. A new build starts with an empty inbox so a queued click cannot trigger a new control. A rejected trial leaves the original batch for the previous build. Keep essential history in the resident plugin if it must also cover the switch.
+Use the event's `type` to choose `data.hit`, `data.death`, `data.revive`, `data.key`, `data.world`, `data.save`, `data.equipment` or `data.action`. The equipment flags select EQUIP_APPLIED and UNEQUIP_APPLIED. World, save and equipment observations omit borrowed pointers. The inbox keeps the first 64 observations and UI actions in order. Check `inbox.dropped` for overflow. Inputs belong to one update. A new build starts with an empty inbox so a queued click cannot trigger a new control. A rejected trial leaves the original batch for the previous build. Keep essential history in the resident plugin if it must also cover the switch.
 
 Use a distinct nonzero ID for each button, checkbox and slider. `data.action.value` is 1 for a click, 0 or 1 for a checkbox and the current value for a slider. Reserve `BSX_LIVE_SWAP` for an A/B button. See [the common controls](../combat_report/view.h) and [the switchable tracker](../combat_report/targets.cpp).
 
 Call `bsx_live_begin` with an empty title and no widgets to remove the panel. Enable BSX Overlay to see it. Use up to 32 widgets and 127 UTF-8 bytes per label. Malformed descriptions and disallowed subscriptions reject the update. If the overlay is absent or full, logic can run while the helper retries the panel.
+
+## Add named values while playing
+
+Rebuild your resident plugin and companions together once when adopting this LIVE header. Increment the shared revision. From then on, add scalar settings inside the companion without editing the shared struct. In [World HUD Live](../world_hud_live/README.md), only the second DLL knows the alert settings.
+
+```cpp
+auto& state = hud->live.state;
+auto& combo = state.get<int>("combo", 0);
+auto& limit = state.get("limit", 35.f);
+if (landed_hit) ++combo;
+```
+
+C uses `int32_t* combo = bsx_state_int(&hud->live.state, "combo", 0);`. The [state helpers](../../include/bsx/reload_state.h) support signed and unsigned 32-bit and 64-bit integers, float, double and bool. Use up to 48 nonempty, case-sensitive keys of at most 47 bytes each. A default applies only to a new key. Keep references local to this update.
+
+Unused keys survive A → B → A until game exit. A type mismatch, invalid key, full store or nonfinite value rejects the update. For a new meaning, use a new key. To migrate, read the old value with its original type, copy it by value, then call `state.erase("combo")` or `bsx_state_erase` before storing the converted value. Only a successful update commits changes.
+
+## Read the player and request an action
+
+Add `BSX_LIVE_WORLD` to the resident allowlist, outside the panel's event mask. On FRAME the helper samples `BSX.World/1` every 12 updates. Read `live.world` after checking `ready` and the relevant `has_hp`, `has_position`, `has_dead` or `has_battle` flag. For one extra stat call `bsx_reload_live_watch_stat(id)` before subscribing and check `has_stat`. Missing services leave flags clear.
+
+1. Reserve a stable button ID for each operation. In the resident plugin call `bsx_reload_live_bind_heal(10)` before subscribing. Check for `BSX_OK`. This binding explicitly opts into real healing.
+2. In your companion add `bsx_live_button(ui, 10, "Heal 50 HP")` when injured. For its click call `bsx_live_request(ui, 10, 50)`. No request runs during a trial. One request per update is allowed and the host checks the original button click before accepting.
+3. On the next update check `ui->receipt.button == 10` and `ui->receipt.result`. The built-in handler rechecks the player and HP, caps the amount at the missing HP and respects BSX.Lua's existing server command gates. Request 1 to 1,000,000 HP. `BSX_OK` means queued. Observe HP separately.
+
+For another service, use `bsx_reload_live_bind(id, handler, user)` with a permanent `bsx_result handler(int64_t value, void* user)`. Validate the argument, readiness and permissions in that resident function. It runs synchronously on FRAME after acceptance. Never reuse that ID for a different operation. A new binding requires a restart.
+
+## Change a hook decision
+
+Keep the hook, callback, ownership and fallback in the resident plugin. Include [reload_hook.h](../../include/bsx/reload_hook.h) on both sides. This works with or without LIVE. See [the resident callback](../world_hud_live/plugin.cpp) and [the replaceable decision](../world_hud_live/alerts.cpp).
+
+1. In the callback initialize `bsx_reload_hook event = {0};`. Set a nonzero `kind`, up to four signed 64-bit scalar inputs and a fallback `result`. Call `bsx_reload_hook_call(&event)`. Use the fallback on zero.
+2. In the companion add `BSX_RELOAD_HOOK(decide)`. Implement `int decide(bsx_reload_hook* event)` to write `result` and return 1, or return 0 to decline. Keep it short and thread-safe. It can run concurrently with other decisions and the FRAME calculation. Use only inputs and constants.
+3. Rebuild the companion. FRAME defers a swap while an old decision runs. During a swap, on recursive entry or without the export, callers immediately get their fallback. Only the result crosses back. Never pass addresses, retain a packet or access the LIVE state here.
 
 ## Keep a Visual Studio project
 
